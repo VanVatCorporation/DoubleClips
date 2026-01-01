@@ -47,6 +47,10 @@
             android:layout_height="wrap_content"
             android:layout_below="@id/top_bar"
             app:sectionTitle="@string/advanced">
+            <RelativeLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content">
+
 
                 <Button
                     android:id="@+id/generateCmdButton"
@@ -54,14 +58,22 @@
                     android:layout_height="wrap_content"
                     android:text="Gen cmd" />
 
-                <EditText
-                    android:id="@+id/exportCommand"
-                    android:layout_width="match_parent"
-                    android:layout_height="200dp"
-                    android:gravity="top"
-                    android:hint="FFmpeg Command..."
-                    android:scrollbarSize="20dp"
-                    android:textSize="12sp" />
+                <Button
+                    android:id="@+id/generateTemplateCmdButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_toEndOf="@id/generateCmdButton"
+                    android:text="Gen template cmd" />
+            </RelativeLayout>
+
+            <EditText
+                android:id="@+id/exportCommand"
+                android:layout_width="match_parent"
+                android:layout_height="200dp"
+                android:gravity="top"
+                android:hint="FFmpeg Command..."
+                android:scrollbarSize="20dp"
+                android:textSize="12sp" />
 
 
         </com.vanvatcorporation.doubleclips.impl.SectionView>

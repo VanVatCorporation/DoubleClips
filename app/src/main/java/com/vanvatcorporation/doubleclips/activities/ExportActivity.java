@@ -1,6 +1,6 @@
 package com.vanvatcorporation.doubleclips.activities;
 
-import static com.vanvatcorporation.doubleclips.FFmpegEdit.generateExportCmdFull;
+import static com.vanvatcorporation.doubleclips.FFmpegEdit.generateCmdFull;
 import static com.vanvatcorporation.doubleclips.FFmpegEdit.runAnyCommand;
 
 import android.animation.ValueAnimator;
@@ -136,6 +136,9 @@ public class ExportActivity extends AppCompatActivityImpl {
         findViewById(R.id.generateCmdButton).setOnClickListener(v -> {
             generateCommand();
         });
+        findViewById(R.id.generateTemplateCmdButton).setOnClickListener(v -> {
+            generateTemplateCommand();
+        });
         findViewById(R.id.exportButton).setOnClickListener(v -> {
             exportClip();
         });
@@ -246,7 +249,11 @@ public class ExportActivity extends AppCompatActivityImpl {
     }
 
     private void generateCommand() {
-        String cmd = generateExportCmdFull(this, settings, timeline, properties);
+        String cmd = generateCmdFull(this, settings, timeline, properties, false);
+        commandText.setText(cmd);
+    }
+    private void generateTemplateCommand() {
+        String cmd = generateCmdFull(this, settings, timeline, properties, true);
         commandText.setText(cmd);
     }
 
