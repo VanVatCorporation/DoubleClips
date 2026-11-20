@@ -59,6 +59,13 @@
             app:navText="@string/files" />
 
         <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
+            android:id="@+id/voiceoverButton"
+            android:layout_width="64dp"
+            android:layout_height="match_parent"
+            app:navIcon="@drawable/baseline_mic_24"
+            app:navText="@string/voiceover" />
+
+        <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
             android:id="@+id/importTrackButton"
             android:layout_width="64dp"
             android:layout_height="match_parent"
