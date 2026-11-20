@@ -127,6 +127,9 @@ import com.vanvatcorporation.doubleclips.impl.PreviewGizmoView;
 import com.vanvatcorporation.doubleclips.activities.main.MainAreaScreen;
 import com.vanvatcorporation.doubleclips.commands.CommandManager;
 import com.vanvatcorporation.doubleclips.commands.AddClipCommand;
+import com.vanvatcorporation.doubleclips.voiceover.VoiceoverController;
+import com.vanvatcorporation.doubleclips.voiceover.VoiceoverLiveClipView;
+import com.vanvatcorporation.doubleclips.voiceover.VoiceoverReference;
 import com.vanvatcorporation.doubleclips.commands.AddClipsCommand;
 import com.vanvatcorporation.doubleclips.commands.DeleteClipsCommand;
 import com.vanvatcorporation.doubleclips.commands.MoveTrackCommand;
@@ -302,6 +305,21 @@ public class EditingActivity extends AppCompatActivityImpl {
         }
     };
     private boolean isPlaying = false;
+
+    // ---- Voiceover (voiceover package): a take records while the timeline plays past its end ----
+    private VoiceoverController voiceover;
+    private VoiceoverLiveClipView voiceoverLive;
+    private boolean voiceoverRecording;
+    private float voiceoverSavedFps = -1f;
+    private boolean voiceoverSavedReverse;
+    private Runnable voiceoverPermissionGranted;
+    private final ActivityResultLauncher<String> micPermissionLauncher = registerForActivityResult(
+            new ActivityResultContracts.RequestPermission(), granted -> {
+                Runnable next = voiceoverPermissionGranted;
+                voiceoverPermissionGranted = null;
+                if (granted && next != null) next.run();
+                else if (!granted) LoggingManager.LogToToast(this, getString(R.string.voiceover_permission_denied));
+            });
     private boolean isPlayingInReverse = false;
     private boolean keepPlayingWhenClipSelected = false;
     private float previewFpsRuntime = -1f;
@@ -1194,6 +1212,12 @@ public class EditingActivity extends AppCompatActivityImpl {
         playPauseButton = findViewById(R.id.playPauseButton);
         playPauseButton.setOnClickListener(v -> {
 
+            // While a voiceover take runs, the play button ends the take (the same as the record button).
+            if (voiceover != null && voiceover.isRecording()) {
+                voiceover.stopFromEditor();
+                return;
+            }
+
             isPlaying = !isPlaying;
 
             if (isPlaying) {
@@ -1511,6 +1535,11 @@ public class EditingActivity extends AppCompatActivityImpl {
         });
         toolbarDefault.findViewById(R.id.importTrackButton).setOnClickListener(v -> {
             importSingularTrack();
+        });
+        toolbarDefault.findViewById(R.id.voiceoverButton).setOnClickListener(v -> {
+            if (isPlaying && !voiceoverRecording) stopPlayback(false);
+            if (voiceover == null) voiceover = new VoiceoverController(createVoiceoverHost());
+            voiceover.open();
         });
 
 
@@ -2585,14 +2614,15 @@ public class EditingActivity extends AppCompatActivityImpl {
 
                 if (selectedClip != null) {
                     if (selectedClip.startTime > currentTime || currentTime > selectedClip.startTime + selectedClip.duration) {
-                        if (!keepPlayingWhenClipSelected) {
+                        if (!keepPlayingWhenClipSelected && !voiceoverRecording) {
                             stopPlayback(false);
                             return;
                         }
                     }
                 }
 
-                if (currentTime >= timeline.duration || (currentTime <= 0f && isPlayingInReverse)) {
+                // A voiceover take keeps the clock running past the end of the last clip: the take ends it, not the timeline.
+                if (!voiceoverRecording && (currentTime >= timeline.duration || (currentTime <= 0f && isPlayingInReverse))) {
                     currentTime = isPlayingInReverse ? timeline.duration : 0f;
                     stopPlayback(true);
                     return; // avoid scheduling after stop
@@ -2727,6 +2757,7 @@ public class EditingActivity extends AppCompatActivityImpl {
     public void onPause() {
         super.onPause();
 
+        if (voiceover != null) voiceover.stopFromEditor();   // the app is leaving the screen: end the take and keep it
         stopPlayback(false);
         releaseTimelineRenderer();
         Timeline.saveTimeline(this, timeline, properties, settings);
@@ -2747,6 +2778,116 @@ public class EditingActivity extends AppCompatActivityImpl {
             addClipToTrackUi(track.viewRef, clip);
         }
     }
+    /** What the Voiceover controller needs from the editor. */
+    private VoiceoverController.Host createVoiceoverHost() {
+        return new VoiceoverController.Host() {
+            @Override public android.app.Activity activity() { return EditingActivity.this; }
+
+            @Override public ViewGroup panelHost() { return (ViewGroup) findViewById(android.R.id.content); }
+
+            @Override public float playhead() { return currentTime; }
+
+            @Override public int chooseTrack(float start) {
+                // The first track that holds only audio clips and is free from `start` on; otherwise a new one at the end.
+                for (int i = 0; i < timeline.tracks.size(); i++) {
+                    Track t = timeline.tracks.get(i);
+                    boolean ok = true;
+                    for (Clip c : t.clips) {
+                        if (c.type != ClipType.AUDIO || c.startTime + c.duration > start) { ok = false; break; }
+                    }
+                    if (ok) return i;
+                }
+                Track track = addNewTrack();                       // shows as a blank row while recording
+                track.viewRef.trackInfo = track;
+                return timeline.tracks.indexOf(track);
+            }
+
+            @Override public void beginPlayback() {
+                if (isPlaying) stopPlayback(false);
+                deselectingClip();                                 // a selected clip would limit playback to itself
+                voiceoverSavedFps = previewFpsRuntime;
+                voiceoverSavedReverse = isPlayingInReverse;
+                previewFpsRuntime = settings.frameRate;            // normal speed ...
+                isPlayingInReverse = false;                        // ... forward
+                voiceoverRecording = true;
+                isPlaying = true;
+                playPauseButton.setImageResource(R.drawable.baseline_pause_circle_24);
+                startPlayback();
+            }
+
+            @Override public void endPlayback() {
+                voiceoverRecording = false;
+                stopPlayback(false);
+                if (voiceoverSavedFps > 0) previewFpsRuntime = voiceoverSavedFps;
+                isPlayingInReverse = voiceoverSavedReverse;
+            }
+
+            @Override public void setProjectMuted(boolean muted) {
+                if (timelineRenderer != null) timelineRenderer.setProjectMuted(muted);
+            }
+
+            @Override public void liveShow(int track, float start) {
+                liveHide();
+                if (track < 0 || track >= timeline.tracks.size()) return;
+                voiceoverLive = new VoiceoverLiveClipView(EditingActivity.this, getString(R.string.voiceover));
+                TrackFrameLayout.LayoutParams params = new TrackFrameLayout.LayoutParams(2, TRACK_HEIGHT - 4);
+                voiceoverLive.setX(getTimeInX(start));
+                voiceoverLive.setLayoutParams(params);
+                timeline.tracks.get(track).viewRef.addView(voiceoverLive);
+            }
+
+            @Override public void liveUpdate(double seconds, float[] peaks, int blocks) {
+                if (voiceoverLive == null) return;
+                voiceoverLive.update((float) pixelsPerSecond, seconds, peaks, blocks);
+                // The take runs past the last clip: widen the timeline with it so the playhead keeps scrolling.
+                int end = (int) (voiceoverLive.getX() + seconds * pixelsPerSecond);
+                if (end > currentTimelineEnd) {
+                    currentTimelineEnd = end;
+                    for (Track t : timeline.tracks) {
+                        updateEndSpacer(t);
+                        updateTrackWidth(t);
+                    }
+                }
+            }
+
+            @Override public void liveHide() {
+                if (voiceoverLive != null && voiceoverLive.getParent() instanceof ViewGroup)
+                    ((ViewGroup) voiceoverLive.getParent()).removeView(voiceoverLive);
+                voiceoverLive = null;
+                updateCurrentClipEnd();                            // the timeline's length goes back to what the clips say
+            }
+
+            @Override public float[] audioReference(double t0, double seconds, int rate) {
+                return VoiceoverReference.render(timeline, properties.getProjectPath(), t0, seconds, rate);
+            }
+
+            @Override public String projectPath() { return properties.getProjectPath(); }
+
+            @Override public void addClip(String fileName, float start, float duration, int trackIndex) {
+                Track track = timeline.tracks.get(trackIndex);
+                Clip clip = new Clip(fileName, start, duration, track.timelineIndex, ClipType.AUDIO, true, 0, 0);
+                executeCommand(new AddClipCommand(EditingActivity.this, track, clip));   // "Add Clip: Voiceover1.wav"
+                selectingClip(clip, false);
+                Timeline.saveTimeline(EditingActivity.this, timeline, properties, settings);
+            }
+
+            @Override public void showError(String message) {
+                new AlertDialog.Builder(EditingActivity.this).setTitle(R.string.voiceover).setMessage(message)
+                        .setPositiveButton(android.R.string.ok, null).show();
+            }
+
+            @Override public void ensureMicPermission(Runnable granted) {
+                if (androidx.core.content.ContextCompat.checkSelfPermission(EditingActivity.this, android.Manifest.permission.RECORD_AUDIO)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    granted.run();
+                } else {
+                    voiceoverPermissionGranted = granted;
+                    micPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO);
+                }
+            }
+        };
+    }
+
     private Track addNewTrack() {
         Track trackInfo = new Track();
         loadExistingTrack(trackInfo);
@@ -3046,6 +3187,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         if (reverseStatusListener != null) ClipProcessingTracker.get().removeListener(reverseStatusListener);
         if (reverseManager != null) reverseManager.shutdown();
         if (previewMedia != null) previewMedia.destroy();
+        if (voiceover != null) voiceover.shutdown();
         super.onDestroy();
     }
 
@@ -8202,6 +8344,16 @@ frameRate = 60;
         private MediaExtractor audioExtractor;
         private AudioTrack audioTrack;
 
+        /** Applies "Mute project" to this clip's audio track (volume 0 while a voiceover take records). */
+        void applyProjectMute() {
+            AudioTrack t = audioTrack;
+            if (t == null) return;
+            try {
+                t.setVolume(TimelineRenderer.projectMuted ? 0f : 1f);
+            } catch (RuntimeException ignored) {
+            }
+        }
+
         // Preallocate once as a field — not every call
         private ByteBuffer audioBuffer = ByteBuffer.allocate(32768); // larger for WAV chunks
         private byte[] audioChunk = new byte[32768];
@@ -8690,6 +8842,7 @@ frameRate = 60;
                     // 3. MUST call play() before a blocking write loop, otherwise it deadlocks
                     // when the internal hardware buffer fills up!
                     audioTrack.play();
+                    applyProjectMute();
 
                     // Allocate a reusable buffer
                     ByteBuffer buffer = ByteBuffer.allocate(65536);
@@ -8769,6 +8922,7 @@ frameRate = 60;
 
                     audioExtractor.seekTo(ptsUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
                     audioTrack.play();
+                    applyProjectMute();
 
                     // The extractor lands on the chunk at or before the wanted time: skip to the exact frame inside it.
                     long chunkStartUs = audioExtractor.getSampleTime();
@@ -9454,6 +9608,17 @@ frameRate = 60;
 
 
     public static class TimelineRenderer {
+        /** "Mute project" of a voiceover take: every clip's preview sound is silent (the clock keeps running). */
+        static volatile boolean projectMuted;
+
+        /** Silences / restores the preview sound of all clips, also the ones already playing. */
+        public void setProjectMuted(boolean muted) {
+            projectMuted = muted;
+            for (List<ClipRenderer> track : trackLayers) {
+                for (ClipRenderer cr : track) if (cr != null) cr.applyProjectMute();
+            }
+        }
+
         private final Context context;
         private List<List<ClipRenderer>> trackLayers = new ArrayList<>();
 
