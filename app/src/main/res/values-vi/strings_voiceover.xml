@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voiceover">Lồng tiếng</string>
+    <string name="voiceover_settings">Cài đặt</string>
+    <string name="voiceover_start_recording">Nhấn để bắt đầu ghi âm</string>
+    <string name="voiceover_end_recording">Nhấn để kết thúc ghi âm</string>
+    <string name="voiceover_not_started">Chưa ghi âm</string>
+    <string name="voiceover_waiting">Đang chờ ghi âm</string>
+    <string name="voiceover_recording">Đang ghi âm</string>
+    <string name="voiceover_processing">Đang xử lý...</string>
+    <string name="voiceover_reducing_echo">Đang giảm tiếng vang... %1$d%%</string>
+    <string name="voiceover_enhancing">Đang cải thiện giọng nói... %1$d%%</string>
+    <string name="voiceover_mic_connected">Đã kết nối micro</string>
+    <string name="voiceover_no_mic">Không tìm thấy micro</string>
+    <string name="voiceover_system_default">Mặc định của hệ thống</string>
+    <string name="voiceover_input_device">Thiết bị đầu vào</string>
+    <string name="voiceover_volume">Âm lượng</string>
+    <string name="voiceover_echo_reduction">Giảm tiếng vang</string>
+    <string name="voiceover_echo_hint">Loại bỏ âm thanh của dự án khỏi bản ghi khi nó phát qua loa (hiệu quả tương đối; dùng tai nghe sẽ tốt hơn).</string>
+    <string name="voiceover_mute_project">Tắt tiếng dự án</string>
+    <string name="voiceover_mute_hint">Âm thanh của tất cả clip sẽ được tắt trong khi ghi âm.</string>
+    <string name="voiceover_enhance">Cải thiện giọng nói</string>
+    <string name="voiceover_enhance_hint">Tự động loại bỏ tiếng ồn nền, tiếng ù, tiếng bụp và tiếng chép miệng, đồng thời cân bằng âm lượng.</string>
+    <string name="voiceover_no_sound">Không có âm thanh vào - hãy kiểm tra micro và quyền truy cập micro</string>
+    <string name="voiceover_permission_denied">Cần quyền micro để ghi âm lồng tiếng.</string>
+    <string name="voiceover_open_failed">Không thể mở micro: %1$s</string>
+    <string name="voiceover_stopped">Ghi âm đã dừng: %1$s</string>
+    <string name="voiceover_save_failed">Không thể lưu bản ghi: %1$s</string>
+    <string name="voiceover_add_failed">Bản ghi đã được lưu thành %1$s nhưng không thể thêm vào dòng thời gian: %2$s</string>
+    <string name="voiceover_done_note">Xong (%1$s)</string>
+    <string name="voiceover_no_echo_found">không tìm thấy tiếng vang</string>
+</resources>

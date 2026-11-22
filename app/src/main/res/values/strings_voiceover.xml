@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Voiceover panel (same wording as the desktop and iOS panels) -->
+    <string name="voiceover">Voiceover</string>
+    <string name="voiceover_settings">Settings</string>
+    <string name="voiceover_start_recording">Click to start recording</string>
+    <string name="voiceover_end_recording">Click to end recording</string>
+    <string name="voiceover_not_started">Recording not started</string>
+    <string name="voiceover_waiting">Waiting to record</string>
+    <string name="voiceover_recording">Recording</string>
+    <string name="voiceover_processing">Processing...</string>
+    <string name="voiceover_reducing_echo">Reducing echo... %1$d%%</string>
+    <string name="voiceover_enhancing">Enhancing voice... %1$d%%</string>
+    <string name="voiceover_mic_connected">Microphone connected</string>
+    <string name="voiceover_no_mic">No microphone found</string>
+    <string name="voiceover_system_default">System default</string>
+    <string name="voiceover_input_device">Input device</string>
+    <string name="voiceover_volume">Volume</string>
+    <string name="voiceover_echo_reduction">Echo reduction</string>
+    <string name="voiceover_echo_hint">Removes the project\'s sound from the recording when it is played through speakers (best effort; headphones are better).</string>
+    <string name="voiceover_mute_project">Mute project</string>
+    <string name="voiceover_mute_hint">Sounds in all clips will be turned off while recording.</string>
+    <string name="voiceover_enhance">Enhance voice</string>
+    <string name="voiceover_enhance_hint">Automatically removes background noise, rumble, pops and mouth clicks, and evens out the level.</string>
+    <string name="voiceover_no_sound">No sound is coming in - check the microphone and its permission</string>
+    <string name="voiceover_permission_denied">The microphone permission is needed to record a voiceover.</string>
+    <string name="voiceover_open_failed">The microphone could not be opened: %1$s</string>
+    <string name="voiceover_stopped">Recording stopped: %1$s</string>
+    <string name="voiceover_save_failed">The recording could not be saved: %1$s</string>
+    <string name="voiceover_add_failed">The recording was saved as %1$s but adding it to the timeline failed: %2$s</string>
+    <string name="voiceover_done_note">Done (%1$s)</string>
+    <string name="voiceover_no_echo_found">no echo was found</string>
+</resources>
