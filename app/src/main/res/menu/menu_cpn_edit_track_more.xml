@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/action_duplicate_track" android:title="@string/track_duplicate" />
+    <item android:id="@+id/action_close_gaps" android:title="@string/track_close_gaps" />
+    <item android:id="@+id/action_mute_track" android:title="@string/track_mute" />
     <item android:id="@+id/action_move_up" android:title="@string/menu_cpn_edit_track_move_up" />
     <item android:id="@+id/action_move_down" android:title="@string/menu_cpn_edit_track_move_down" />
+    <item android:id="@+id/action_delete_track" android:title="@string/track_delete" />
 </menu>

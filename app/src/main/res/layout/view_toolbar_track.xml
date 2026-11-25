@@ -45,6 +45,20 @@
             app:navText="@string/delete" />
 
         <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
+            android:id="@+id/duplicateTrackButton"
+            android:layout_width="64dp"
+            android:layout_height="match_parent"
+            app:navIcon="@drawable/baseline_library_add_24"
+            app:navText="@string/track_duplicate" />
+
+        <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
+            android:id="@+id/muteTrackButton"
+            android:layout_width="64dp"
+            android:layout_height="match_parent"
+            app:navIcon="@drawable/baseline_volume_off_24"
+            app:navText="@string/track_mute" />
+
+        <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
             android:id="@+id/splitMediaButton"
             android:layout_width="64dp"
             android:layout_height="match_parent"

@@ -590,6 +590,8 @@ public class FFmpegEdit {
                     break;
 
                 case AUDIO:
+                    // A muted track gives no sound to the export (the preview agrees). Its input stays, unused.
+                    if (isTrackMuted(templateSettings, clip)) break;
                     // 🎵 Pure audio clip logic
                     int delayMs = (int) (clip.startTime * 1000);
                     // At a speed other than 1 the source the clip consumes is cut and played at that speed first (as Desktop does,
@@ -615,7 +617,7 @@ public class FFmpegEdit {
             }
 
             // 🔊 Handle embedded audio in VIDEO
-            if (clip.type == EditingActivity.ClipType.VIDEO && clip.isClipHasAudio() && !clip.isMute()) {
+            if (clip.type == EditingActivity.ClipType.VIDEO && clip.isClipHasAudio() && !clip.isMute() && !isTrackMuted(templateSettings, clip)) {
 
                 // Transition extension: Same for clip
                 int delayMs = (int) (clip.startTime * 1000);
@@ -1837,6 +1839,15 @@ public class FFmpegEdit {
 
         }
 
+    }
+
+    /** True when the clip sits on a muted track: that track's sound is off in the export, as in the preview. */
+    static boolean isTrackMuted(RenderSettings rs, EditingActivity.Clip clip) {
+        if (rs == null || rs.timeline == null || rs.timeline.tracks == null) return false;
+        for (EditingActivity.Track t : rs.timeline.tracks) {
+            if (t != null && t.muted && t.clips != null && t.clips.contains(clip)) return true;
+        }
+        return false;
     }
 
     public static class RenderSettings {
