@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Track actions (same set as Desktop's track menu) -->
+    <string name="track_duplicate">Duplicate track</string>
+    <string name="track_close_gaps">Close gaps</string>
+    <string name="track_mute">Mute track</string>
+    <string name="track_unmute">Unmute track</string>
+    <string name="track_delete">Delete track</string>
+    <string name="track_sound_off">Track sound off</string>
+    <string name="track_sound_on">Track sound on</string>
+</resources>

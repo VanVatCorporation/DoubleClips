@@ -127,6 +127,10 @@ import com.vanvatcorporation.doubleclips.impl.PreviewGizmoView;
 import com.vanvatcorporation.doubleclips.activities.main.MainAreaScreen;
 import com.vanvatcorporation.doubleclips.commands.CommandManager;
 import com.vanvatcorporation.doubleclips.commands.AddClipCommand;
+import com.vanvatcorporation.doubleclips.commands.CloseTrackGapsCommand;
+import com.vanvatcorporation.doubleclips.commands.DeleteTrackCommand;
+import com.vanvatcorporation.doubleclips.commands.DuplicateTrackCommand;
+import com.vanvatcorporation.doubleclips.commands.MuteTrackCommand;
 import com.vanvatcorporation.doubleclips.voiceover.VoiceoverController;
 import com.vanvatcorporation.doubleclips.voiceover.VoiceoverLiveClipView;
 import com.vanvatcorporation.doubleclips.voiceover.VoiceoverReference;
@@ -1565,8 +1569,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         });
         toolbarTrack.findViewById(R.id.deleteTrackButton).setOnClickListener(v -> {
             if(selectedTrack != null) {
-                selectedTrack.delete(timeline, timelineTracksContainer, trackInfoLayout, this);
-                updateCurrentClipEnd();
+                executeCommand(new DeleteTrackCommand(this, selectedTrack));   // one undo step
             }
             else new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_a_clip_first).show();
 
@@ -1636,18 +1639,16 @@ public class EditingActivity extends AppCompatActivityImpl {
         });
         toolbarTrack.findViewById(R.id.autoSnapButton).setOnClickListener(v -> {
             if(selectedTrack != null) {
-                selectedTrack.sortClips();
-                List<Clip> clips = selectedTrack.clips;
-                for (int i = 1; i < clips.size(); i++) {
-                    Clip clip = clips.get(i);
-                    Clip prevClip = clips.get(i - 1);
-
-                    clip.startTime = prevClip.startTime + prevClip.duration;
-                }
-
-                updateClipLayouts();
-                updateCurrentClipEnd();
+                closeTrackGaps(selectedTrack);
             }
+            else new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_a_track_first).show();
+        });
+        toolbarTrack.findViewById(R.id.duplicateTrackButton).setOnClickListener(v -> {
+            if(selectedTrack != null) duplicateTrack(selectedTrack);
+            else new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_a_track_first).show();
+        });
+        toolbarTrack.findViewById(R.id.muteTrackButton).setOnClickListener(v -> {
+            if(selectedTrack != null) executeCommand(new MuteTrackCommand(this, selectedTrack, !selectedTrack.muted));
             else new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_a_track_first).show();
         });
         toolbarTrack.findViewById(R.id.importClipButton).setOnClickListener(v -> {
@@ -2928,28 +2929,8 @@ public class EditingActivity extends AppCompatActivityImpl {
         trackInfoView.setText( "Track " + trackCount);
 
 
-        final int finalTrackIndex = trackCount;
-        trackInfoView.setOnClickListener(v -> {
-
-            PopupMenu popup = new PopupMenu(this, v);
-            popup.getMenuInflater().inflate(R.menu.menu_cpn_edit_track_more, popup.getMenu());
-
-            popup.setOnMenuItemClickListener(item -> {
-                if(item.getItemId() == R.id.action_move_up)
-                {
-                    moveTrackByOne(finalTrackIndex, -1);
-                    return true;
-                }
-                if(item.getItemId() == R.id.action_move_down)
-                {
-                    moveTrackByOne(finalTrackIndex, +1);
-                    return true;
-                }
-                return false;
-            });
-
-            popup.show();
-        });
+        final TrackFrameLayout finalRow = track;
+        trackInfoView.setOnClickListener(v -> showTrackMenu(v, finalRow));   // the row is looked up at the click: positions change
 
 
 
@@ -2976,6 +2957,133 @@ public class EditingActivity extends AppCompatActivityImpl {
 
     private TrackReorderController trackReorder;
     private NavigationIconLayout reorderTracksButton;
+
+    // ------------------------------------  track actions  ------------------------------------
+    // Mute / duplicate / delete / close gaps / move: the same set as Desktop's track menu, each ONE undo step.
+
+    private int trackPositionOf(TrackFrameLayout row) {
+        for (int i = 0; i < timeline.tracks.size(); i++) if (timeline.tracks.get(i).viewRef == row) return i;
+        return -1;
+    }
+
+    /** The menu of a track's label (tap "Track N"). Positions are looked up now: they change with every move / delete. */
+    private void showTrackMenu(View anchor, TrackFrameLayout row) {
+        final int position = trackPositionOf(row);
+        if (position < 0) return;
+        final Track track = timeline.tracks.get(position);
+        PopupMenu popup = new PopupMenu(this, anchor);
+        popup.getMenuInflater().inflate(R.menu.menu_cpn_edit_track_more, popup.getMenu());
+        android.view.Menu menu = popup.getMenu();
+        menu.findItem(R.id.action_mute_track).setTitle(track.muted ? R.string.track_unmute : R.string.track_mute);
+        menu.findItem(R.id.action_close_gaps).setEnabled(track.clips.size() > 1);
+        menu.findItem(R.id.action_move_up).setEnabled(position > 0);
+        menu.findItem(R.id.action_move_down).setEnabled(position < timeline.tracks.size() - 1);
+
+        popup.setOnMenuItemClickListener(item -> {
+            int id = item.getItemId();
+            if (id == R.id.action_move_up) { moveTrackByOne(position, -1); return true; }
+            if (id == R.id.action_move_down) { moveTrackByOne(position, +1); return true; }
+            if (id == R.id.action_duplicate_track) { duplicateTrack(track); return true; }
+            if (id == R.id.action_close_gaps) { closeTrackGaps(track); return true; }
+            if (id == R.id.action_mute_track) { executeCommand(new MuteTrackCommand(this, track, !track.muted)); return true; }
+            if (id == R.id.action_delete_track) { executeCommand(new DeleteTrackCommand(this, track)); return true; }
+            return false;
+        });
+        popup.show();
+    }
+
+    /** The copy goes right below the original and becomes the selected track. */
+    private void duplicateTrack(Track track) {
+        DuplicateTrackCommand cmd = new DuplicateTrackCommand(this, track);
+        executeCommand(cmd);
+        if (cmd.getCopy() != null) selectingTrack(cmd.getCopy());
+    }
+
+    private void closeTrackGaps(Track track) {
+        CloseTrackGapsCommand cmd = new CloseTrackGapsCommand(this, track);
+        if (cmd.hasChanges()) executeCommand(cmd);        // nothing to close: no empty undo step
+    }
+
+    /** MuteTrackCommand: the model flag, the preview sound, the label's speaker icon and the toolbar button. */
+    public void setTrackMutedUi(Track track, boolean muted) {
+        track.muted = muted;
+        if (timelineRenderer != null) timelineRenderer.setTrackMuted(track);
+        refreshTrackLabels();
+        refreshMuteButton();
+        LoggingManager.LogToToast(this, getString(muted ? R.string.track_sound_off : R.string.track_sound_on));
+    }
+
+    /** A muted track's label carries a speaker-off icon. Labels are generic ("Track N"), one per position, in track order. */
+    private void refreshTrackLabels() {
+        for (int i = 0; i < timeline.tracks.size() && i < trackInfoLayout.getChildCount(); i++) {
+            View v = trackInfoLayout.getChildAt(i);
+            if (!(v instanceof TextView)) continue;
+            ((TextView) v).setCompoundDrawablesWithIntrinsicBounds(0, timeline.tracks.get(i).muted ? R.drawable.baseline_volume_off_24 : 0, 0, 0);
+        }
+    }
+
+    /** The track toolbar's mute button says what a tap will do. */
+    private void refreshMuteButton() {
+        if (toolbarTrack == null) return;
+        NavigationIconLayout button = toolbarTrack.findViewById(R.id.muteTrackButton);
+        if (button == null) return;
+        boolean muted = selectedTrack != null && selectedTrack.muted;
+        button.getIconView().setImageResource(muted ? R.drawable.baseline_volume_up_24 : R.drawable.baseline_volume_off_24);
+        button.getTextView().setText(muted ? R.string.track_unmute : R.string.track_mute);
+    }
+
+    /**
+     * Puts a track that already exists as a model object (a duplicate, or one that was deleted) at position {@code at}: its
+     * row, its clip views and its label. Called by DuplicateTrackCommand and by the undo of DeleteTrackCommand.
+     */
+    public void insertTrackUi(Track track, int at) {
+        at = Math.max(0, Math.min(at, timeline.tracks.size()));
+        timeline.tracks.add(at, track);
+        timeline.reloadTrackIndex();                          // the clips and transitions learn their track number
+        loadExistingTrack(track);                             // the row (appended after the last one), its clip views, one more label
+        if (track.viewRef != null && track.viewRef.getParent() == timelineTracksContainer) {
+            timelineTracksContainer.removeView(track.viewRef);
+            timelineTracksContainer.addView(track.viewRef, at);
+        }
+        finishTrackListChange();
+    }
+
+    /** Takes a track out of the timeline and the screen (DeleteTrackCommand, and the undo of a duplicate). */
+    public void removeTrackUi(Track track) {
+        if (!timeline.tracks.contains(track)) return;
+        if (selectedTrack == track) { deselectingTrack(); selectedTrack = null; }
+        if (selectedClip != null && track.clips.contains(selectedClip)) deselectingClip();
+        timeline.tracks.remove(track);
+        timeline.reloadTrackIndex();
+        if (track.viewRef != null) timelineTracksContainer.removeView(track.viewRef);
+        // The labels are generic ("Track N"): the last one goes (the add-track button is after it).
+        if (trackInfoLayout.getChildCount() >= 2) trackInfoLayout.removeView(trackInfoLayout.getChildAt(trackInfoLayout.getChildCount() - 2));
+        trackCount--;
+        finishTrackListChange();
+    }
+
+    private void finishTrackListChange() {
+        timeline.recalculateDuration();
+        if (trackReorder != null) trackReorder.refresh();
+        refreshTrackLabels();
+        afterGroupEdit();
+        if (timelineRenderer != null) regeneratingTimelineRenderer();   // clips were added / removed: their sound too
+    }
+
+    /** CloseTrackGapsCommand: moves the clips (and their end transitions with them) to the given starts. */
+    public void applyClipStarts(List<Clip> clips, List<Float> starts) {
+        for (int i = 0; i < clips.size(); i++) {
+            Clip c = clips.get(i);
+            float shift = starts.get(i) - c.startTime;
+            c.startTime = starts.get(i);
+            if (c.endTransition != null && shift != 0f) {
+                c.endTransition.startTime += shift;
+                if (c.endTransition.effect != null) c.endTransition.effect.offset += shift;   // the effect's offset mirrors the transition's start
+            }
+        }
+        for (Clip c : clips) placeClipUi(c);
+        afterGroupEdit();
+    }
 
     /** The menu's "Move up / down": one row (towards the first row = underneath, towards the last = on top). */
     private void moveTrackByOne(int position, int delta) {
@@ -5272,6 +5380,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             selectedTrack.select();
             this.selectedTrack = selectedTrack;
             toolbarTrack.setVisibility(View.VISIBLE);
+            refreshMuteButton();
         }
     }
     private void selectingKnot(TransitionClip selectedKnot)
@@ -5759,6 +5868,10 @@ public class EditingActivity extends AppCompatActivityImpl {
         public int timelineIndex;
         @Expose
         public List<Clip> clips = new ArrayList<>();
+
+        /** The track's sound is off in the preview and in the export (Desktop: track.muted). Missing in older projects = false. */
+        @Expose
+        public boolean muted;
 
         //Not serializing
         public transient TrackFrameLayout viewRef;
@@ -8345,11 +8458,14 @@ frameRate = 60;
         private AudioTrack audioTrack;
 
         /** Applies "Mute project" to this clip's audio track (volume 0 while a voiceover take records). */
+        /** The clip's track is muted (set when the renderer is built and when the track's switch changes). */
+        volatile boolean trackMuted;
+
         void applyProjectMute() {
             AudioTrack t = audioTrack;
             if (t == null) return;
             try {
-                t.setVolume(TimelineRenderer.projectMuted ? 0f : 1f);
+                t.setVolume(TimelineRenderer.projectMuted || trackMuted ? 0f : 1f);
             } catch (RuntimeException ignored) {
             }
         }
@@ -9611,6 +9727,18 @@ frameRate = 60;
         /** "Mute project" of a voiceover take: every clip's preview sound is silent (the clock keeps running). */
         static volatile boolean projectMuted;
 
+        /** A track's mute switch changed: its clips' preview sound follows at once (matched by clip, so a reorder cannot confuse it). */
+        public void setTrackMuted(Track track) {
+            for (List<ClipRenderer> layer : trackLayers) {
+                for (ClipRenderer cr : layer) {
+                    if (cr != null && track.clips.contains(cr.clip)) {
+                        cr.trackMuted = track.muted;
+                        cr.applyProjectMute();
+                    }
+                }
+            }
+        }
+
         /** Silences / restores the preview sound of all clips, also the ones already playing. */
         public void setProjectMuted(boolean muted) {
             projectMuted = muted;
@@ -9824,6 +9952,7 @@ frameRate = 60;
                         case IMAGE:
                         case SCENE_3D:
                             ClipRenderer clipRenderer = new ClipRenderer(context, clip, properties, settings, editingActivity, previewViewGroup, textCanvasControllerInfo, engine != null);
+                            clipRenderer.trackMuted = track.muted;
                             renderers.add(clipRenderer);
                             break;
                     }

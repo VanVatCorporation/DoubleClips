@@ -543,7 +543,7 @@ public class ExportActivity extends AppCompatActivityImpl {
     private boolean timelineHasAudio() {
         if (timeline == null || timeline.tracks == null) return false;
         for (EditingActivity.Track track : timeline.tracks) {
-            if (track == null || track.clips == null) continue;
+            if (track == null || track.clips == null || track.muted) continue;     // a muted track adds no sound
             for (EditingActivity.Clip clip : track.clips) {
                 if (clip == null) continue;
                 if (clip.type == EditingActivity.ClipType.AUDIO) return true;

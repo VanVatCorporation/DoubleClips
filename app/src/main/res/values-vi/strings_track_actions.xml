@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="track_duplicate">Nhân đôi track</string>
+    <string name="track_close_gaps">Xóa khoảng trống</string>
+    <string name="track_mute">Tắt tiếng track</string>
+    <string name="track_unmute">Bật tiếng track</string>
+    <string name="track_delete">Xóa track</string>
+    <string name="track_sound_off">Đã tắt tiếng track</string>
+    <string name="track_sound_on">Đã bật tiếng track</string>
+</resources>
