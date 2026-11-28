@@ -650,11 +650,9 @@ public class TemplatePreviewActivity extends AppCompatActivityImpl {
                 }
             }
 
-            holder.itemView.findViewById(R.id.useTemplateButton).setOnClickListener(v -> {
-                Intent intent = new Intent(holder.itemView.getContext(), TemplateExportActivity.class);
-                intent.putExtra("TemplateData", data);
-                startActivity(intent);
-            });
+            // Rabbit (OpenGL, the template's timeline) or Turtle (FFmpeg, the template's command): the user chooses, like Desktop.
+            holder.itemView.findViewById(R.id.useTemplateButton).setOnClickListener(v ->
+                    TemplateEnginePicker.show(TemplatePreviewActivity.this, data));
         }
 
         @Override

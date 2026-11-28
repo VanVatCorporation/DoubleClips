@@ -6153,6 +6153,13 @@ public class EditingActivity extends AppCompatActivityImpl {
         public boolean isMute;    // for VIDEO type
         @Expose
         public boolean isLockedForTemplate;    // for VIDEO type
+        /**
+         * Template group: clips that share one source (the pieces of one split video, one photo used several times) carry the same id
+         * ("g1", "g2", ... in order of first appearance; only groups of 2+). Read by the "Use template" screen only, which lets one
+         * pick fill the whole group; null = not in a group. Written by iOS; this build keeps and copies it.
+         */
+        @Expose
+        public String templateGroup;
         @Expose
         public boolean isReverse;    // for VIDEO type
         /**
@@ -6263,6 +6270,7 @@ public class EditingActivity extends AppCompatActivityImpl {
 
             this.videoProperties = new VideoProperties(clip.videoProperties);
             this.isMute = clip.isMute;
+            this.templateGroup = clip.templateGroup;
             this.isReverse = clip.isReverse;
             this.reversedCopy = clip.reversedCopy;
             this.removeBackground = clip.removeBackground;
@@ -7162,6 +7170,11 @@ public class EditingActivity extends AppCompatActivityImpl {
         public String getClipName()
         {
             return clipName;
+        }
+        /** Points the clip at another file WITHOUT touching any file on disk (a template slot taking the user's media). */
+        public void adoptMedia(String clipName)
+        {
+            this.clipName = clipName;
         }
         public void setClipName(String clipName, MainAreaScreen.ProjectData data, Timeline timeline)
         {
