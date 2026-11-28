@@ -1,0 +1,362 @@
+package com.vanvatcorporation.doubleclips;
+
+import android.content.Context;
+import android.graphics.BitmapFactory;
+import android.media.MediaMetadataRetriever;
+import android.net.Uri;
+
+import com.vanvatcorporation.doubleclips.activities.EditingActivity;
+import com.vanvatcorporation.doubleclips.activities.main.MainAreaScreen;
+import com.vanvatcorporation.doubleclips.activities.main.TemplateAreaScreen;
+import com.vanvatcorporation.doubleclips.constants.Constants;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * "Use template" for a template that carries a timeline (iOS / Desktop: TemplateRenderer). It turns the template and the
+ * user's media into a TEMPORARY PROJECT - a folder with Clips/ and Fonts/, a fresh copy of the template's timeline with
+ * the user's files in its replaceable clips - that the normal export screen renders with the engine the user picked.
+ * <p>
+ * Nothing here renders: the temp project is handed to ExportActivity (project, timeline, settings), the same three things
+ * the editor hands it. Run {@link #prepare} on a background thread; call {@link #cleanup} when the export screen is done.
+ */
+public final class TemplateRenderer {
+
+    private TemplateRenderer() {
+    }
+
+    public static final String RENDER_FOLDER_PREFIX = "TemplateRender-";
+    public static final String RESOURCES_CACHE_FOLDER = "TemplateResources";
+    private static final String[] FONT_EXTENSIONS = {"ttf", "otf", "ttc", "otc"};
+    private static final int TIMEOUT_MS = 30_000;
+
+    public static final class RenderError extends Exception {
+        public RenderError(String message) { super(message); }
+    }
+
+    public interface Log {
+        void log(String line);
+    }
+
+    public static final class Prepared {
+        public final MainAreaScreen.ProjectData project;
+        public final EditingActivity.Timeline timeline;
+        public final EditingActivity.VideoSettings settings;
+        public final File directory;
+
+        Prepared(MainAreaScreen.ProjectData project, EditingActivity.Timeline timeline, EditingActivity.VideoSettings settings, File directory) {
+            this.project = project;
+            this.timeline = timeline;
+            this.settings = settings;
+            this.directory = directory;
+        }
+    }
+
+    /** What a picked file measures. */
+    static final class Probe {
+        int width, height;
+        double duration;       // seconds, 0 for a photo
+        boolean hasAudio;
+    }
+
+    public static Prepared prepare(Context context, TemplateAreaScreen.TemplateData template, List<TemplateSlotModel.Slot> slots,
+                                   EditingActivity.VideoSettings settings, Log log) throws RenderError {
+        // 1. A FRESH timeline (never the one the screen shows: this one gets edited).
+        log.log("Loading the template's timeline...");
+        TemplateTimelineInfo info;
+        try {
+            info = TemplateTimelineLoader.load(context, template);
+        } catch (IOException | RuntimeException e) {
+            throw new RenderError("The template's timeline couldn't be loaded: " + e.getMessage());
+        }
+        if (info.timeline == null) throw new RenderError("This template has no timeline.");
+        if (info.slots.size() != slots.size()) {
+            throw new RenderError("The template changed: it now has " + info.slots.size() + " replaceable clips, not " + slots.size() + ". Reopen it.");
+        }
+
+        File directory = new File(context.getCacheDir(), RENDER_FOLDER_PREFIX + UUID.randomUUID());
+        File clipsDir = new File(directory, Constants.DEFAULT_CLIP_DIRECTORY);
+        File fontsDir = new File(directory, TextFonts.PROJECT_FONT_DIR);
+        File previewDir = new File(directory, Constants.DEFAULT_PREVIEW_CLIP_DIRECTORY);
+        if (!clipsDir.mkdirs() || !(fontsDir.isDirectory() || fontsDir.mkdirs())) throw new RenderError("The working folder couldn't be created.");
+        previewDir.mkdirs();
+
+        try {
+            EditingActivity.Timeline timeline = info.timeline;
+            List<EditingActivity.Clip> all = new ArrayList<>();
+            for (EditingActivity.Track track : timeline.tracks) if (track.clips != null) all.addAll(track.clips);
+
+            // 2. Resources: what the server lists, plus the media of the locked / audio clips and the project fonts of text.
+            List<String> needed = new ArrayList<>();
+            String[] listed = template.getTemplateAdditionalResourcesName();
+            if (listed != null) for (String n : listed) needed.add(n);
+            for (EditingActivity.Clip clip : all) {
+                switch (TemplateTimelineInfo.roleOf(clip)) {
+                    case LOCKED: case AUDIO: needed.add(clip.getClipName()); break;
+                    case TEXT: {
+                        String font = projectFontOf(clip);
+                        if (!font.isEmpty()) needed.add(font);
+                        break;
+                    }
+                    default: break;
+                }
+            }
+            fetchResources(context, cleanNames(needed), template, clipsDir, fontsDir, log);
+            for (EditingActivity.Clip clip : all) {                      // a text clip's font now lives at Fonts/<name>
+                String font = projectFontOf(clip);
+                if (!font.isEmpty() && clip.textStyle != null) clip.textStyle.fontPath = TextFonts.PROJECT_FONT_DIR + "/" + new File(font).getName();
+            }
+
+            // 3. The user's media into the replaceable clips.
+            final int canvasW = settings.getVideoWidth(), canvasH = settings.getVideoHeight();
+            final boolean stretch = settings.isStretchToFull();
+            Map<String, String> copiedBySource = new HashMap<>();          // one copy per distinct source: a group shares its file
+            for (int i = 0; i < info.slots.size(); i++) {
+                TemplateSlotModel.Slot slot = slots.get(i);
+                EditingActivity.Clip clip = info.slots.get(i).clip;
+                if (!slot.isFilled() || clip == null) throw new RenderError("Clip " + (i + 1) + " is empty.");
+
+                String name = copiedBySource.get(slot.path);
+                File source = new File(slot.path);
+                if (name == null) {
+                    String ext = extensionOf(source.getName(), slot.kind == TemplateSlotModel.Kind.VIDEO ? "mp4" : "png");
+                    name = "template-slot-" + (i + 1) + "." + ext;
+                    copy(source, new File(clipsDir, name));
+                    copiedBySource.put(slot.path, name);
+                }
+                File placed = new File(clipsDir, name);
+                boolean isVideo = slot.kind == TemplateSlotModel.Kind.VIDEO;
+                Probe media = probe(placed, isVideo);
+
+                clip.type = isVideo ? EditingActivity.ClipType.VIDEO : EditingActivity.ClipType.IMAGE;
+                clip.adoptMedia(name);
+                ClipBoxMath.retarget(clip, media.width, media.height, canvasW, canvasH, stretch);
+
+                float target = (float) info.slots.get(i).duration;
+                if (isVideo) {
+                    float total = (float) Math.max(0.05, media.duration);
+                    float start = Math.min((float) Math.max(0, slot.startTrim), Math.max(0, total - 0.05f));
+                    float wanted = slot.endTrim > slot.startTrim ? (float) (slot.endTrim - slot.startTrim) : total - start;
+                    float source1 = Math.min(wanted, total - start);        // the span of the media the user chose
+                    clip.originalDuration = total;
+                    clip.startClipTrim = start;
+                    clip.endClipTrim = Math.max(0, total - start - source1);
+                    clip.refitDuration();                                   // timeline length of that span at the clip's speed
+                    if (clip.duration > target) {                           // the template only gives it `target` seconds
+                        clip.duration = target;
+                        clip.endClipTrim = Math.max(0, total - start - (float) clip.timeMap().sourceOffset(target));
+                    }
+                    clip.isClipHasAudio = media.hasAudio;
+                    clip.videoProperties.valueVolume = media.hasAudio ? 1f : 0f;
+                } else {
+                    clip.originalDuration = target;
+                    clip.startClipTrim = 0;
+                    clip.endClipTrim = 0;
+                    clip.duration = target;
+                    clip.isClipHasAudio = false;
+                    clip.videoProperties.valueVolume = 0f;
+                }
+                log.log(String.format(Locale.US, "Clip %d placed: %s, %.1fs of %.1fs", i + 1, isVideo ? "video" : "image", clip.duration, target));
+            }
+
+            // 4. The project record.
+            timeline.reloadTrackIndex();
+            timeline.recalculateDuration();
+            String title = template.getTemplateTitle() == null || template.getTemplateTitle().isEmpty() ? "Template" : template.getTemplateTitle();
+            MainAreaScreen.ProjectData project = new MainAreaScreen.ProjectData(directory.getAbsolutePath(), title,
+                    System.currentTimeMillis(), 0, (long) (timeline.duration * 1000));
+            log.log("Ready to render.");
+            return new Prepared(project, timeline, settings, directory);
+        } catch (RenderError e) {
+            cleanup(directory);
+            throw e;
+        } catch (IOException | RuntimeException e) {
+            cleanup(directory);
+            throw new RenderError("The template couldn't be prepared: " + e.getMessage());
+        }
+    }
+
+    /** Deletes a prepared working folder (the export screen is done with it). Best effort. */
+    public static void cleanup(File directory) {
+        if (directory == null) return;
+        deleteRecursive(directory);
+    }
+
+    /** Sweeps the working folders an earlier run left behind (the app was killed during an export). */
+    public static void sweepOld(Context context) {
+        File[] kids = context.getCacheDir().listFiles();
+        if (kids == null) return;
+        long dayAgo = System.currentTimeMillis() - 24L * 3600 * 1000;
+        for (File f : kids) if (f.isDirectory() && f.getName().startsWith(RENDER_FOLDER_PREFIX) && f.lastModified() < dayAgo) deleteRecursive(f);
+    }
+
+    private static void deleteRecursive(File f) {
+        File[] kids = f.listFiles();
+        if (kids != null) for (File k : kids) deleteRecursive(k);
+        f.delete();
+    }
+
+    // ---- resources --------------------------------------------------------------------------------
+
+    private static String projectFontOf(EditingActivity.Clip clip) {
+        if (clip.type != EditingActivity.ClipType.TEXT || clip.textStyle == null) return "";
+        String path = clip.textStyle.fontPath;
+        if (path == null || path.isEmpty() || new File(path).isAbsolute()) return "";     // a device font means nothing here
+        return path;
+    }
+
+    /** Last path component, trimmed, no "." / "..", unique. */
+    private static List<String> cleanNames(List<String> raw) {
+        List<String> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (String n : raw) {
+            if (n == null) continue;
+            String name = new File(n.replace('\\', '/')).getName().trim();
+            if (name.isEmpty() || name.equals(".") || name.equals("..")) continue;
+            if (seen.add(name)) out.add(name);
+        }
+        return out;
+    }
+
+    private static File resourceCache(Context context, TemplateAreaScreen.TemplateData template) {
+        String id = template.getTemplateId() == null ? "" : template.getTemplateId();
+        StringBuilder safe = new StringBuilder();
+        for (int i = 0; i < id.length(); i++) {
+            char c = id.charAt(i);
+            safe.append(Character.isLetterOrDigit(c) || c == '-' ? c : '_');
+        }
+        return new File(new File(context.getCacheDir(), RESOURCES_CACHE_FOLDER), safe + "-" + template.getTemplateTimestamp());
+    }
+
+    private static boolean isFont(String name) {
+        String ext = extensionOf(name, "");
+        for (String f : FONT_EXTENSIONS) if (f.equals(ext)) return true;
+        return false;
+    }
+
+    /** Downloads what is not cached yet (the cache is keyed by template id + timestamp) and copies every resource into the working folder. */
+    private static void fetchResources(Context context, List<String> names, TemplateAreaScreen.TemplateData template,
+                                       File clipsDir, File fontsDir, Log log) throws RenderError, IOException {
+        if (names.isEmpty()) return;
+        File cache = resourceCache(context, template);
+        cache.mkdirs();
+        String base = template.getResolvedContentLink();
+        List<String> failed = new ArrayList<>();
+        int index = 0;
+        for (String name : names) {
+            index++;
+            File cached = new File(cache, name);
+            if (!cached.isFile() || cached.length() == 0) {
+                if (base.isEmpty()) {
+                    failed.add(name + " (no content link)");
+                    continue;
+                }
+                log.log("Downloading " + name + " (" + index + "/" + names.size() + ")...");
+                File part = new File(cache, name + ".part");
+                try {
+                    download(base + Uri.encode(name), part);
+                    cached.delete();
+                    if (!part.renameTo(cached)) throw new IOException("couldn't store " + name);
+                } catch (IOException e) {
+                    part.delete();
+                    failed.add(name + " (" + e.getMessage() + ")");
+                    continue;
+                }
+            }
+            copy(cached, new File(isFont(name) ? fontsDir : clipsDir, name));
+        }
+        if (!failed.isEmpty()) throw new RenderError("The template's files couldn't be downloaded: " + join(failed));
+    }
+
+    private static String join(List<String> parts) {
+        StringBuilder sb = new StringBuilder();
+        for (String p : parts) sb.append(sb.length() == 0 ? "" : ", ").append(p);
+        return sb.toString();
+    }
+
+    private static void download(String link, File to) throws IOException {
+        HttpURLConnection conn = (HttpURLConnection) new URL(link).openConnection();
+        conn.setConnectTimeout(TIMEOUT_MS);
+        conn.setReadTimeout(TIMEOUT_MS);
+        try {
+            int code = conn.getResponseCode();
+            if (code < 200 || code > 299) throw new IOException("HTTP " + code);
+            try (InputStream in = conn.getInputStream(); OutputStream out = new FileOutputStream(to)) {
+                copyStream(in, out);
+            }
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    private static void copy(File from, File to) throws IOException {
+        try (InputStream in = new FileInputStream(from); OutputStream out = new FileOutputStream(to)) {
+            copyStream(in, out);
+        }
+    }
+
+    private static void copyStream(InputStream in, OutputStream out) throws IOException {
+        byte[] buf = new byte[64 * 1024];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+    }
+
+    static String extensionOf(String fileName, String fallback) {
+        int dot = fileName.lastIndexOf('.');
+        if (dot < 0 || dot == fileName.length() - 1) return fallback;
+        return fileName.substring(dot + 1).toLowerCase(Locale.ROOT);
+    }
+
+    // ---- probing ----------------------------------------------------------------------------------
+
+    /** Size (as displayed: a 90/270 degree rotated video swaps), duration and sound of a copied file. */
+    static Probe probe(File file, boolean isVideo) throws RenderError {
+        Probe p = new Probe();
+        if (!isVideo) {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(file.getAbsolutePath(), o);
+            p.width = o.outWidth;
+            p.height = o.outHeight;
+            if (p.width <= 0 || p.height <= 0) throw new RenderError(file.getName() + " isn't a picture this device can read.");
+            return p;
+        }
+        MediaMetadataRetriever r = new MediaMetadataRetriever();
+        try {
+            r.setDataSource(file.getAbsolutePath());
+            int w = parseInt(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
+            int h = parseInt(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
+            int rotation = parseInt(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION));
+            boolean swap = rotation == 90 || rotation == 270;
+            p.width = swap ? h : w;
+            p.height = swap ? w : h;
+            p.duration = parseInt(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)) / 1000.0;
+            p.hasAudio = "yes".equals(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO));
+        } catch (RuntimeException e) {
+            throw new RenderError(file.getName() + " isn't a video this device can read.");
+        } finally {
+            try { r.release(); } catch (RuntimeException ignored) { }
+        }
+        if (p.width <= 0 || p.height <= 0) throw new RenderError(file.getName() + " has no picture.");
+        return p;
+    }
+
+    private static int parseInt(String s) {
+        try { return s == null ? 0 : Integer.parseInt(s.trim()); } catch (NumberFormatException e) { return 0; }
+    }
+}

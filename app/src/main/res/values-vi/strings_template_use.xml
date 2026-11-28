@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="template_engine_title">Dựng bằng cách nào?</string>
+    <string name="template_engine_opengl">Thỏ - OpenGL</string>
+    <string name="template_engine_opengl_desc">Dựng dòng thời gian của mẫu: clip của bạn giữ nguyên chữ, hiệu ứng và chuyển động của mẫu. Nhanh hơn.</string>
+    <string name="template_engine_ffmpeg">Rùa - FFmpeg</string>
+    <string name="template_engine_ffmpeg_desc">Chạy lệnh FFmpeg của mẫu. Chậm hơn; dùng được với mọi mẫu có lệnh.</string>
+    <string name="template_engine_no_timeline">Mẫu này không có dòng thời gian.</string>
+    <string name="template_engine_no_command">Mẫu này không có lệnh FFmpeg.</string>
+    <string name="template_use_render">Dựng</string>
+    <string name="template_use_groups">Nhóm</string>
+    <string name="template_use_clips">Clip</string>
+    <string name="template_use_loading">Đang tải mẫu...</string>
+    <string name="template_use_load_failed">Không thể tải mẫu: %1$s</string>
+    <string name="template_use_hint">Chạm vào ô để chọn phương tiện cho clip đó. Chọn nhiều tệp để điền luôn các ô tiếp theo. Nhấn giữ ô để cắt hoặc xóa.</string>
+    <string name="template_use_hint_groups">Các ô có cùng chấm màu là một nguồn được cắt thành nhiều clip: một lần chọn điền cho tất cả. Ở mục Clip bạn có thể chọn riêng cho từng clip.</string>
+    <string name="template_use_trim">Cắt</string>
+    <string name="template_use_clear">Xóa</string>
+    <string name="template_use_trim_hint">Mẫu hiển thị clip này trong %1$s giây; đoạn cắt dài hơn sẽ bị cắt bớt.</string>
+    <string name="template_use_fill_all">Hãy chọn phương tiện cho mọi clip trước.</string>
+    <string name="template_use_pick_failed">Có tệp không đọc được và đã bị bỏ qua.</string>
+    <string name="template_use_render_failed">Không thể dựng mẫu</string>
+    <string name="template_use_video">Video</string>
+    <string name="template_use_photo">Ảnh</string>
+</resources>

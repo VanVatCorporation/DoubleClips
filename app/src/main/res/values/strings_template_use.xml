@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Use template: the engine choice and the timeline Use screen (same wording as Desktop / iOS) -->
+    <string name="template_engine_title">How should it be rendered?</string>
+    <string name="template_engine_opengl">Rabbit - OpenGL</string>
+    <string name="template_engine_opengl_desc">Renders the template\'s timeline: your clips keep its text, effects and motion. Faster.</string>
+    <string name="template_engine_ffmpeg">Turtle - FFmpeg</string>
+    <string name="template_engine_ffmpeg_desc">Runs the template\'s FFmpeg command. Slower; works with every template that has one.</string>
+    <string name="template_engine_no_timeline">This template has no timeline.</string>
+    <string name="template_engine_no_command">This template has no FFmpeg command.</string>
+    <string name="template_use_render">Render</string>
+    <string name="template_use_groups">Groups</string>
+    <string name="template_use_clips">Clips</string>
+    <string name="template_use_loading">Loading the template...</string>
+    <string name="template_use_load_failed">The template couldn\'t be loaded: %1$s</string>
+    <string name="template_use_hint">Tap a tile to pick media for that clip. Pick several files to fill the next tiles too. Long-press a tile to trim or clear it.</string>
+    <string name="template_use_hint_groups">Tiles with the same coloured dot are one source cut into several clips: one pick fills them all. In Clips you can give each clip its own media.</string>
+    <string name="template_use_trim">Trim</string>
+    <string name="template_use_clear">Clear</string>
+    <string name="template_use_trim_hint">The template shows this clip for %1$s s; a longer trim is cut to that.</string>
+    <string name="template_use_fill_all">Pick media for every clip first.</string>
+    <string name="template_use_pick_failed">A file couldn\'t be read and was skipped.</string>
+    <string name="template_use_render_failed">The template couldn\'t be rendered</string>
+    <string name="template_use_video">Video</string>
+    <string name="template_use_photo">Photo</string>
+</resources>

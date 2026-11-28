@@ -118,6 +118,9 @@
         <activity android:name=".activities.TemplateExportActivity"
             android:exported="true">
         </activity>
+        <activity android:name=".activities.TemplateUseActivity"
+            android:exported="false">
+        </activity>
         <activity android:name=".activities.PostTemplateActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="true">
