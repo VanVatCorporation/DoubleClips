@@ -24,6 +24,7 @@ import com.vanvatcorporation.doubleclips.dynamiclibs.auth.AuthRepository;
 import com.vanvatcorporation.doubleclips.helper.AuthorStats;
 import com.vanvatcorporation.doubleclips.helper.DateHelper;
 import com.vanvatcorporation.doubleclips.helper.IOHelper;
+import com.vanvatcorporation.doubleclips.helper.StatsMath;
 import com.vanvatcorporation.doubleclips.helper.TemplateApi;
 import com.vanvatcorporation.doubleclips.impl.AppCompatActivityImpl;
 
@@ -178,7 +179,7 @@ public class StatisticsActivity extends AppCompatActivityImpl {
 
             int h = local.months[i] == 0 ? dp(4) : dp(10) + (int) (dp(100) * (local.months[i] / (float) peak));
             View bar = new View(this);
-            bar.setBackground(rounded(attrColor(com.google.android.material.R.attr.colorOnPrimary), dp(6)));
+            bar.setBackground(rounded(attrColor(androidx.appcompat.R.attr.colorPrimary), dp(6)));
             LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(dp(34), h);
             barLp.topMargin = dp(6);
             barLp.bottomMargin = dp(6);
@@ -291,7 +292,8 @@ public class StatisticsActivity extends AppCompatActivityImpl {
         List<AuthorStats.Item> sorted = new ArrayList<>(Arrays.asList(stats.templatesOrEmpty()));
         sorted.sort((a, b) -> Long.compare(itemValue(b), itemValue(a)));
         long top = sorted.isEmpty() ? 0 : itemValue(sorted.get(0));
-        templatesBox.addView(smallTitle(getString(R.string.stats_top_templates)));
+        // The server's per-template counters are all-time, so the list says so (it does not follow the period).
+        templatesBox.addView(smallTitle(getString(R.string.stats_top_templates_all_time, itemUnit())));
         for (int i = 0; i < Math.min(5, sorted.size()); i++) {
             templatesBox.addView(topRow(i + 1, sorted.get(i), itemValue(sorted.get(i)), top));
         }
@@ -327,6 +329,17 @@ public class StatisticsActivity extends AppCompatActivityImpl {
         }
     }
 
+    /** The unit of the top list for the picked metric (all-time counters: views, not new viewers). */
+    private String itemUnit() {
+        switch (metric) {
+            case VIEWS: return getString(R.string.stats_unit_views);
+            case LIKES: return getString(R.string.stats_unit_likes);
+            case SAVES: return getString(R.string.stats_unit_saves);
+            case USES:
+            default: return getString(R.string.stats_unit_uses);
+        }
+    }
+
     /** 7 / 30 / 90 days: asks the server again. */
     private View rangeSwitch() {
         final int[] options = {7, 30, 90};
@@ -349,7 +362,8 @@ public class StatisticsActivity extends AppCompatActivityImpl {
 
     private View metricSwitch() {
         final Metric[] order = {Metric.USES, Metric.VIEWS, Metric.LIKES, Metric.SAVES};
-        final int[] labels = {R.string.stats_uses, R.string.stats_views, R.string.stats_likes, R.string.stats_saves};
+        // VIEWS counts new viewers per day in the chart (the list below names its own unit).
+        final int[] labels = {R.string.stats_uses, R.string.stats_new_viewers, R.string.stats_likes, R.string.stats_saves};
         MaterialButtonToggleGroup group = toggleGroup();
         final int[] ids = new int[order.length];
         for (int i = 0; i < order.length; i++) {
@@ -368,7 +382,8 @@ public class StatisticsActivity extends AppCompatActivityImpl {
     }
 
     /** One bar per local day of the current period. Tap a bar to read its day and number above the chart. */
-    private View dailyChart(AuthorStats.Day[] series) {
+    private View dailyChart(final AuthorStats.Day[] series) {
+        selectedDay = null; // the bars are new: nothing is highlighted, so nothing is selected
         long peak = 1, total = 0;
         for (AuthorStats.Day d : series) { peak = Math.max(peak, dayValue(d)); total += dayValue(d); }
 
@@ -388,7 +403,7 @@ public class StatisticsActivity extends AppCompatActivityImpl {
         barsLp.topMargin = dp(8);
         box.addView(bars, barsLp);
 
-        final int accent = attrColor(com.google.android.material.R.attr.colorOnPrimary);
+        final int accent = attrColor(androidx.appcompat.R.attr.colorPrimary);
         final int idle = attrColor(com.google.android.material.R.attr.colorSurfaceContainerHigh);
         final int picked = attrColor(com.google.android.material.R.attr.colorSecondary);
         final int gap = series.length > 45 ? 1 : 3;
@@ -400,19 +415,30 @@ public class StatisticsActivity extends AppCompatActivityImpl {
             bar.setBackground(rounded(v == 0 ? idle : accent, dp(2)));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, h, 1f);
             lp.setMargins(dp(gap) / 2, 0, dp(gap) / 2, 0);
-            bar.setOnClickListener(x -> {
-                boolean same = d.date != null && d.date.equals(selectedDay);
-                selectedDay = same ? null : d.date;
-                chartCaption.setText(same ? (total(series) + " " + metricUnit()) : (d.date + ": " + v + " " + metricUnit()));
-                for (int i = 0; i < views.size(); i++) {
-                    AuthorStats.Day di = series[i];
-                    boolean on = di.date != null && di.date.equals(selectedDay);
-                    views.get(i).setBackground(rounded(on ? picked : (dayValue(di) == 0 ? idle : accent), dp(2)));
-                }
-            });
             views.add(bar);
             bars.addView(bar, lp);
         }
+
+        // The whole chart is the touch target: at 90 days a bar is ~3dp wide, far too small to hit on its own. The x of the
+        // finger picks the day; a tap on the picked day again shows the period's total.
+        bars.setOnTouchListener((view, event) -> {
+            if (series.length == 0 || view.getWidth() <= 0) return false;
+            int action = event.getActionMasked();
+            if (action == android.view.MotionEvent.ACTION_DOWN) return true;
+            if (action != android.view.MotionEvent.ACTION_UP) return action == android.view.MotionEvent.ACTION_MOVE;
+            int index = StatsMath.dayIndex(event.getX(), view.getWidth(), series.length);
+            AuthorStats.Day d = series[index];
+            boolean same = d.date != null && d.date.equals(selectedDay);
+            selectedDay = same ? null : d.date;
+            chartCaption.setText(same ? (total(series) + " " + metricUnit()) : (d.date + ": " + dayValue(d) + " " + metricUnit()));
+            for (int i = 0; i < views.size(); i++) {
+                AuthorStats.Day di = series[i];
+                boolean on = di.date != null && di.date.equals(selectedDay);
+                views.get(i).setBackground(rounded(on ? picked : (dayValue(di) == 0 ? idle : accent), dp(2)));
+            }
+            view.performClick();
+            return true;
+        });
 
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.HORIZONTAL);
@@ -457,7 +483,7 @@ public class StatisticsActivity extends AppCompatActivityImpl {
         track.setOrientation(LinearLayout.HORIZONTAL);
         track.setBackground(rounded(attrColor(com.google.android.material.R.attr.colorSurfaceContainerHigh), dp(4)));
         View fillView = new View(this);
-        fillView.setBackground(rounded(attrColor(com.google.android.material.R.attr.colorOnPrimary), dp(4)));
+        fillView.setBackground(rounded(attrColor(androidx.appcompat.R.attr.colorPrimary), dp(4)));
         track.addView(fillView, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, fill));
         track.addView(new View(this), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1000 - fill));
         LinearLayout.LayoutParams trackLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(8));
@@ -610,16 +636,7 @@ public class StatisticsActivity extends AppCompatActivityImpl {
         return Math.round(v * getResources().getDisplayMetrics().density);
     }
 
-    /** 950 -> "950", 1234 -> "1.2K", 3_400_000 -> "3.4M". */
     private static String compact(long n) {
-        if (n < 1000) return Long.toString(n);
-        double v;
-        String suffix;
-        if (n < 1_000_000) { v = n / 1000.0; suffix = "K"; }
-        else if (n < 1_000_000_000L) { v = n / 1_000_000.0; suffix = "M"; }
-        else { v = n / 1_000_000_000.0; suffix = "B"; }
-        String s = String.format(Locale.ROOT, "%.1f", v);
-        if (s.endsWith(".0")) s = s.substring(0, s.length() - 2);
-        return s + suffix;
+        return StatsMath.compact(n);
     }
 }

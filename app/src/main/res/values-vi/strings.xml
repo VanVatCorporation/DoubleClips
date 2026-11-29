@@ -435,4 +435,10 @@
     <string name="stats_load_failed">Không thể tải mẫu của bạn: %1$s</string>
     <string name="stats_none_posted">Bạn chưa đăng mẫu nào</string>
     <string name="stats_sign_in_prompt">Đăng nhập để xem hiệu quả các mẫu của bạn.</string>
+    <string name="delete_track_title">Xóa track này?</string>
+    <plurals name="delete_track_message">
+        <item quantity="other">%1$d clip trong track cũng sẽ bị xóa. Bạn có thể hoàn tác.</item>
+    </plurals>
+    <string name="stats_top_templates_all_time">Mẫu hàng đầu, mọi lúc (%1$s)</string>
+    <string name="stats_unit_views">lượt xem</string>
 </resources>
