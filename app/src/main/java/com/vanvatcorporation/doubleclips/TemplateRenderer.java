@@ -350,7 +350,7 @@ public final class TemplateRenderer {
         } catch (RuntimeException e) {
             throw new RenderError(file.getName() + " isn't a video this device can read.");
         } finally {
-            try { r.release(); } catch (RuntimeException ignored) { }
+            try { r.release(); } catch (RuntimeException | IOException ignored) { } // release() declares IOException (API 29+)
         }
         if (p.width <= 0 || p.height <= 0) throw new RenderError(file.getName() + " has no picture.");
         return p;

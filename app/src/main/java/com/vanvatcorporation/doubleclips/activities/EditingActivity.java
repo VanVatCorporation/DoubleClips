@@ -152,6 +152,7 @@ import com.vanvatcorporation.doubleclips.MarqueeSelection;
 import com.vanvatcorporation.doubleclips.ReverseWav;
 import com.vanvatcorporation.doubleclips.commands.ClipPropertyCommand;
 import com.vanvatcorporation.doubleclips.helper.ClipGroupMath;
+import com.vanvatcorporation.doubleclips.helper.ClipSplitMath;
 import com.vanvatcorporation.doubleclips.helper.DateHelper;
 import com.vanvatcorporation.doubleclips.helper.EdgeScrollHelper;
 import com.vanvatcorporation.doubleclips.helper.FrameHelper;
@@ -975,8 +976,14 @@ public class EditingActivity extends AppCompatActivityImpl {
             }
             for (Clip clip : deleteClip) {
                 clip.deleteClip(timeline, this);
+                detachClipUi(clip);
+                if (selectedClip == clip) selectedClip = null;
             }
         }
+        // The media file goes away with these clips, so no undo can bring them back, and steps recorded earlier may
+        // still point at them: start a fresh history.
+        actionManager.clearHistory();
+        afterGroupEdit();
     }
     public void exportSingularKeyframesList(AnimatedProperty data)
     {
@@ -1522,18 +1529,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         });
         reorderTracksButton = toolbarDefault.findViewById(R.id.reorderTracksButton);
         reorderTracksButton.setOnClickListener(v -> toggleTrackReorder());
-        toolbarDefault.findViewById(R.id.splitMediaButton).setOnClickListener(v -> {
-            List<Clip> affectedClips = timeline.getClipsAtCurrentTime(currentTime);
-            if(selectedClip != null && affectedClips.contains(selectedClip)) {
-                selectedClip.splitClip(this, timeline, currentTime);
-            }
-            else {
-                for (Clip clip : affectedClips) {
-                    clip.splitClip(this, timeline, currentTime);
-                }
-
-            }
-        });
+        toolbarDefault.findViewById(R.id.splitMediaButton).setOnClickListener(v -> splitAtPlayhead(false));
         toolbarDefault.findViewById(R.id.projectFilesViewerButton).setOnClickListener(v -> {
             projectFilesEditSpecificAreaScreen.open();
         });
@@ -1568,24 +1564,10 @@ public class EditingActivity extends AppCompatActivityImpl {
             return true;
         });
         toolbarTrack.findViewById(R.id.deleteTrackButton).setOnClickListener(v -> {
-            if(selectedTrack != null) {
-                executeCommand(new DeleteTrackCommand(this, selectedTrack));   // one undo step
-            }
-            else new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_a_clip_first).show();
-
+            if(selectedTrack != null) confirmDeleteTrack(selectedTrack);
+            else new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_a_track_first).show();
         });
-        toolbarTrack.findViewById(R.id.splitMediaButton).setOnClickListener(v -> {
-            List<Clip> affectedClips = timeline.getClipsAtCurrentTime(currentTime);
-            if(selectedClip != null && affectedClips.contains(selectedClip)) {
-                selectedClip.splitClip(this, timeline, currentTime);
-            }
-            else {
-                for (Clip clip : affectedClips) {
-                    clip.splitClip(this, timeline, currentTime);
-                }
-
-            }
-        });
+        toolbarTrack.findViewById(R.id.splitMediaButton).setOnClickListener(v -> splitAtPlayhead(false));
 
         toolbarTrack.findViewById(R.id.addTextButton).setOnClickListener(v -> {
 
@@ -1683,14 +1665,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             else new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_a_clip_first).show();
 
         });
-        toolbarClip.findViewById(R.id.splitMediaButton).setOnClickListener(v -> {
-            List<Clip> affectedClips = timeline.getClipsAtCurrentTime(currentTime);
-            if(selectedClip != null && affectedClips.contains(selectedClip)) {
-                // Use command for undo/redo support
-                executeCommand(new SplitClipCommand(this, selectedClip, currentTime));
-            }
-            else new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_a_clip_first).show();
-        });
+        toolbarClip.findViewById(R.id.splitMediaButton).setOnClickListener(v -> splitAtPlayhead(true));
         toolbarClip.findViewById(R.id.cloneMediaButton).setOnClickListener(v -> {
             if(selectedClip != null) {
                 Clip cloneClip = new Clip(selectedClip);
@@ -1739,33 +1714,16 @@ public class EditingActivity extends AppCompatActivityImpl {
 
             if(selectedTrack != null && selectedClip != null) {
 
-                List<Clip> clips = selectedTrack.clips;
-                for (Clip clip : clips) {
-                    if(clip != selectedClip)
-                    {
-                        clip.importKeyframes(this, selectedClip.keyframes);
-
-//                        clearKeyframe(clip);
-//
-//                        for (Keyframe keyframe : selectedClip.keyframes.keyframes) {
-//                            addKeyframe(clip, keyframe);
-//                        }
-                    }
-                }
+                List<Clip> others = new ArrayList<>();
+                for (Clip clip : selectedTrack.clips) if (clip != selectedClip) others.add(clip);
+                applyKeyframesUndoable(selectedClip, others);
             }
             else new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_a_track_first).show();
 
         });
         toolbarClip.findViewById(R.id.restateButton).setOnClickListener(v -> {
             if(selectedClip != null) {
-                selectedClip.restate();
-
-                // TODO: Find a way to specifically build only the edited clip. Not entire timeline
-                //  this is just for testing. Resource-consuming asf.
-                regeneratingTimelineRenderer();
-
-
-
+                restateUndoable(java.util.Collections.singletonList(selectedClip));
             }
             else new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_a_clip_first).show();
         });
@@ -1793,18 +1751,32 @@ public class EditingActivity extends AppCompatActivityImpl {
         });
         toolbarClips.findViewById(R.id.cloneMediaButton).setOnClickListener(v -> {
             if(selectedClips != null && !selectedClips.isEmpty()) {
-                if (selectedTrack != null) {
-                    // Use BatchCommand to clone multiple clips
-                    BatchCommand batchClone = new BatchCommand("Clone Multiple Clips");
-                    for (Clip clip : selectedClips) {
-                        Clip cloneClip = new Clip(clip);
-                        cloneClip.startTime = clip.startTime + clip.duration;
-                        batchClone.addCommand(new AddClipCommand(this, selectedTrack, cloneClip));
-                    }
-                    executeCommand(batchClone);
+                // One undo step. Every copy stays on its own clip's track and keeps its place in the group; the group
+                // goes right after the selection, pushed further along until it covers no clip.
+                List<Clip> group = new ArrayList<>(selectedClips);
+                int n = group.size();
+                float[] starts = new float[n], durations = new float[n];
+                int[] tracks = new int[n];
+                for (int i = 0; i < n; i++) {
+                    starts[i] = group.get(i).startTime;
+                    durations[i] = group.get(i).duration;
+                    tracks[i] = group.get(i).trackIndex;
                 }
-                else
-                    new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_a_track_first).show();
+                float[][][] existing = new float[timeline.tracks.size()][][];
+                for (int t = 0; t < existing.length; t++) {
+                    List<Clip> onTrack = timeline.tracks.get(t).clips;
+                    existing[t] = new float[onTrack.size()][];
+                    for (int c = 0; c < onTrack.size(); c++)
+                        existing[t][c] = new float[]{onTrack.get(c).startTime, onTrack.get(c).startTime + onTrack.get(c).duration};
+                }
+                float offset = ClipGroupMath.cloneGroupOffset(starts, durations, tracks, existing);
+                List<AddClipsCommand.Entry> entries = new ArrayList<>();
+                for (int i = 0; i < n; i++) {
+                    Clip cloneClip = new Clip(group.get(i));
+                    cloneClip.startTime = starts[i] + offset;
+                    entries.add(new AddClipsCommand.Entry(cloneClip, tracks[i]));
+                }
+                executeCommand(new AddClipsCommand(this, entries));
             }
             else new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_clips_first).show();
         });
@@ -1830,35 +1802,53 @@ public class EditingActivity extends AppCompatActivityImpl {
 
             // TODO: Make a menu that choose the available clips in the track to clone,
             //  temporary clone Keyframes from the first chosen clip.
-            if(selectedClips != null) {
-                for (Clip clip : selectedClips) {
-                    if(clip != selectedClips.get(0))
-                    {
-                        clip.importKeyframes(this, selectedClips.get(0).keyframes);
-                    }
-                }
+            if(selectedClips != null && !selectedClips.isEmpty()) {
+                Clip first = selectedClips.get(0);
+                List<Clip> others = new ArrayList<>();
+                for (Clip clip : selectedClips) if (clip != first) others.add(clip);
+                applyKeyframesUndoable(first, others);
             }
             else new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_a_track_first).show();
 
         });
         toolbarClips.findViewById(R.id.restateButton).setOnClickListener(v -> {
-            if(selectedClips != null) {
-
-                for (Clip clip : selectedClips) {
-                    clip.restate();
-                }
-
-                // TODO: Find a way to specifically build only the edited clip. Not entire timeline
-                //  this is just for testing. Resource-consuming asf.
-                regeneratingTimelineRenderer();
-
-
-
+            if(selectedClips != null && !selectedClips.isEmpty()) {
+                restateUndoable(new ArrayList<>(selectedClips));
             }
             else new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_a_clips_first).show();
         });
 
         // ===========================       CLIPS ZONE       ====================================
+    }
+
+    /** Gives {@code targets} the keyframes of {@code source} as ONE undo step; undo gives each clip its own keyframes back. */
+    private void applyKeyframesUndoable(Clip source, List<Clip> targets) {
+        if (targets.isEmpty()) return;
+        final AnimatedProperty keys = new AnimatedProperty(source.keyframes);
+        final List<Clip> clips = new ArrayList<>(targets);
+        final List<AnimatedProperty> before = new ArrayList<>();
+        for (Clip clip : clips) before.add(new AnimatedProperty(clip.keyframes));
+        executeCommand(new CommandUtils.GenericCommand(
+                () -> { for (int i = 0; i < clips.size(); i++) clips.get(i).importKeyframes(this, before.get(i)); },
+                () -> { for (Clip clip : clips) clip.importKeyframes(this, keys); }));
+    }
+
+    /** Resets the clips' properties as ONE undo step; undo gives each clip its properties back. */
+    private void restateUndoable(List<Clip> targets) {
+        final List<Clip> clips = new ArrayList<>(targets);
+        final List<VideoProperties> before = new ArrayList<>();
+        for (Clip clip : clips) before.add(new VideoProperties(clip.videoProperties));
+        // TODO: Find a way to specifically build only the edited clip. Not entire timeline
+        //  this is just for testing. Resource-consuming asf.
+        executeCommand(new CommandUtils.GenericCommand(
+                () -> {
+                    for (int i = 0; i < clips.size(); i++) clips.get(i).videoProperties = new VideoProperties(before.get(i));
+                    regeneratingTimelineRenderer();
+                },
+                () -> {
+                    for (Clip clip : clips) clip.restate();
+                    regeneratingTimelineRenderer();
+                }));
     }
 
     private void setupSpecificEdit()
@@ -2986,7 +2976,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             if (id == R.id.action_duplicate_track) { duplicateTrack(track); return true; }
             if (id == R.id.action_close_gaps) { closeTrackGaps(track); return true; }
             if (id == R.id.action_mute_track) { executeCommand(new MuteTrackCommand(this, track, !track.muted)); return true; }
-            if (id == R.id.action_delete_track) { executeCommand(new DeleteTrackCommand(this, track)); return true; }
+            if (id == R.id.action_delete_track) { confirmDeleteTrack(track); return true; }
             return false;
         });
         popup.show();
@@ -2997,6 +2987,22 @@ public class EditingActivity extends AppCompatActivityImpl {
         DuplicateTrackCommand cmd = new DuplicateTrackCommand(this, track);
         executeCommand(cmd);
         if (cmd.getCopy() != null) selectingTrack(cmd.getCopy());
+    }
+
+    /** Deletes a track as one undo step; a track with clips asks first (it takes every clip with it). */
+    private void confirmDeleteTrack(Track track) {
+        if (track.clips.isEmpty()) {
+            executeCommand(new DeleteTrackCommand(this, track));   // one undo step
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.delete_track_title)
+                .setMessage(getResources().getQuantityString(R.plurals.delete_track_message, track.clips.size(), track.clips.size()))
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.delete, (d, w) -> {
+                    if (timeline.tracks.contains(track)) executeCommand(new DeleteTrackCommand(this, track));
+                })
+                .show();
     }
 
     private void closeTrackGaps(Track track) {
@@ -3140,6 +3146,36 @@ public class EditingActivity extends AppCompatActivityImpl {
      */
     public void executeCommand(CommandUtils.Command cmd) {
         actionManager.executeCommand(cmd);
+    }
+
+    /** Below this (seconds) a cut would leave a half with no length: such a clip is not split. */
+    private static final float MIN_SPLIT_PART = 0.001f;
+
+    /**
+     * The Split button of every toolbar, as ONE undo step. The selected clip is cut when the playhead is on it;
+     * otherwise ({@code selectedOnly} false) every clip under the playhead is.
+     */
+    private void splitAtPlayhead(boolean selectedOnly) {
+        List<Clip> affectedClips = timeline.getClipsAtCurrentTime(currentTime);
+        List<Clip> targets = new ArrayList<>();
+        if (selectedClip != null && affectedClips.contains(selectedClip)) targets.add(selectedClip);
+        else if (!selectedOnly) targets.addAll(affectedClips);
+
+        for (int i = targets.size() - 1; i >= 0; i--) {
+            float local = targets.get(i).getLocalClipTime(currentTime);
+            if (local < MIN_SPLIT_PART || local > targets.get(i).getDuration() - MIN_SPLIT_PART) targets.remove(i);
+        }
+        if (targets.isEmpty()) {
+            new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_a_clip_first).show();
+            return;
+        }
+        if (targets.size() == 1) {
+            executeCommand(new SplitClipCommand(this, targets.get(0), currentTime));
+            return;
+        }
+        BatchCommand batch = new BatchCommand("Split " + targets.size() + " Clips");
+        for (Clip clip : targets) batch.addCommand(new SplitClipCommand(this, clip, currentTime));
+        executeCommand(batch);
     }
     
     /**
@@ -6847,47 +6883,36 @@ public class EditingActivity extends AppCompatActivityImpl {
         public void splitClip(EditingActivity activity, Timeline timeline, float currentGlobalTime)
         {
             Track currentTrack = timeline.tracks.get(trackIndex);
-
-            float translatedLocalCurrentTime = getLocalClipTime(currentGlobalTime);
-
-            Clip secondaryClip = new Clip(this);
-
-            secondaryClip.startTime = currentGlobalTime;
-
-            float oldEndClipTrim = endClipTrim;
-            float oldStartClipTrim = startClipTrim;
-
-            // The cut point (timeline time) in source seconds: the speed, a number or a curve, decides how much source the first
-            // part has used by then (= the plain local time at speed 1). Desktop and iOS cut the same way.
-            float oldDuration = duration;
-            boolean fits = followsSpeed();
-            boolean constantSpeed = !(keyframes != null && keyframes.keyframes != null && keyframes.isAnimated(VideoProperties.ValueType.Speed));
-            float cutInSource = fits ? (float) timeMap().sourceOffset(translatedLocalCurrentTime) : translatedLocalCurrentTime;
-
-            // A reversed video plays its used range backwards, so the part on the LEFT of the cut is the source's LATER half: it keeps
-            // the end trim and now starts (in source terms) at the cut; the part on the right plays what lies before the cut.
-            final boolean backwards = playsBackwards();
-            final float cutSource = backwards ? (originalDuration - oldEndClipTrim) - cutInSource : cutInSource + oldStartClipTrim;
-
-            // Primary clip: ends at the cut. A curve starts over at the second half, so the halves are cut by TIMELINE length
-            // (iOS): the first is what was played, the second is what was left.
-            if (backwards) startClipTrim = cutSource;
-            else endClipTrim = originalDuration - cutSource;
-            setDuration(fits ? (constantSpeed ? fittedDuration() : translatedLocalCurrentTime) : originalDuration - endClipTrim - startClipTrim);
-
-            // Secondary clip
-            if (backwards) {
-                secondaryClip.startClipTrim = oldStartClipTrim;
-                secondaryClip.endClipTrim = originalDuration - cutSource;
-            } else {
-                secondaryClip.startClipTrim = cutSource;
-                secondaryClip.endClipTrim = oldEndClipTrim;
-            }
-            secondaryClip.setDuration(fits ? (constantSpeed ? secondaryClip.fittedDuration() : Math.max(0f, oldDuration - translatedLocalCurrentTime))
-                    : secondaryClip.originalDuration - secondaryClip.endClipTrim - secondaryClip.startClipTrim);
-
+            Clip secondaryClip = splitOff(currentGlobalTime);
             activity.addClipToTrack(currentTrack, secondaryClip);
             activity.revalidationClipView(this);
+        }
+
+        /**
+         * Cuts this clip at {@code currentGlobalTime} (timeline seconds), model only: this clip becomes the left half and the
+         * returned new clip, which starts at the cut, is the right half (not on any track yet). The cut follows the clip's
+         * speed, a number or a curve, the same way Desktop and iOS cut. Every split path (the toolbars and
+         * {@link com.vanvatcorporation.doubleclips.commands.SplitClipCommand}) goes through here.
+         */
+        public Clip splitOff(float currentGlobalTime)
+        {
+            final ClipTimeMap map = timeMap();
+            boolean constantSpeed = !(keyframes != null && keyframes.keyframes != null && keyframes.isAnimated(VideoProperties.ValueType.Speed));
+            ClipSplitMath.Result r = ClipSplitMath.split(originalDuration, startClipTrim, endClipTrim, duration,
+                    getLocalClipTime(currentGlobalTime), playsBackwards(), followsSpeed(), constantSpeed,
+                    map::sourceOffset, map::localTime);
+
+            Clip secondaryClip = new Clip(this);
+            secondaryClip.startTime = currentGlobalTime;
+
+            startClipTrim = r.left.startClipTrim;
+            endClipTrim = r.left.endClipTrim;
+            setDuration(r.left.duration);
+
+            secondaryClip.startClipTrim = r.right.startClipTrim;
+            secondaryClip.endClipTrim = r.right.endClipTrim;
+            secondaryClip.setDuration(r.right.duration);
+            return secondaryClip;
         }
         public void restate() {
             videoProperties = new VideoProperties();

@@ -75,28 +75,8 @@ public class CompressionHelper {
 //    }
 
     public static void unzipFolder(Context context, String zipFilePath, String destDir) {
-        try {
-            File dir = new File(destDir);
-            if (!dir.exists()) dir.mkdirs();
-
-            ZipInputStream zis = new ZipInputStream(new FileInputStream(zipFilePath));
-            ZipEntry entry;
-            while ((entry = zis.getNextEntry()) != null) {
-                File newFile = new File(destDir, entry.getName());
-                if (entry.isDirectory()) {
-                    newFile.mkdirs();
-                } else {
-                    new File(Objects.requireNonNull(newFile.getParent())).mkdirs();
-                    try (FileOutputStream fos = new FileOutputStream(newFile)) {
-                        byte[] buffer = new byte[1024];
-                        int len;
-                        while ((len = zis.read(buffer)) > 0) {
-                            fos.write(buffer, 0, len);
-                        }
-                    }
-                }
-                zis.closeEntry();
-            }
+        try (ZipInputStream zis = new ZipInputStream(new FileInputStream(zipFilePath))) {
+            extractAll(zis, destDir);
         }
         catch (Exception e)
         {
@@ -104,32 +84,35 @@ public class CompressionHelper {
         }
     }
     public static void unzipFolder(Context context, ContentResolver resolver, Uri zipUri, String destDir) {
-        try {
-            File dir = new File(destDir);
-            if (!dir.exists()) dir.mkdirs();
-
-            ZipInputStream zis = new ZipInputStream(resolver.openInputStream(zipUri));
-            ZipEntry entry;
-            while ((entry = zis.getNextEntry()) != null) {
-                File newFile = new File(destDir, entry.getName());
-                if (entry.isDirectory()) {
-                    newFile.mkdirs();
-                } else {
-                    new File(Objects.requireNonNull(newFile.getParent())).mkdirs();
-                    try (FileOutputStream fos = new FileOutputStream(newFile)) {
-                        byte[] buffer = new byte[1024];
-                        int len;
-                        while ((len = zis.read(buffer)) > 0) {
-                            fos.write(buffer, 0, len);
-                        }
-                    }
-                }
-                zis.closeEntry();
-            }
+        try (ZipInputStream zis = new ZipInputStream(resolver.openInputStream(zipUri))) {
+            extractAll(zis, destDir);
         }
         catch (Exception e)
         {
             LoggingManager.LogExceptionToNoteOverlay(context, e);
+        }
+    }
+
+    /** Writes every entry under {@code destDir}; an entry that would land outside it stops the extraction (Zip Slip). */
+    static void extractAll(ZipInputStream zis, String destDir) throws IOException {
+        File dir = new File(destDir);
+        if (!dir.exists()) dir.mkdirs();
+        ZipEntry entry;
+        byte[] buffer = new byte[8192];
+        while ((entry = zis.getNextEntry()) != null) {
+            File newFile = ZipPaths.safeTarget(dir, entry.getName());
+            if (entry.isDirectory()) {
+                newFile.mkdirs();
+            } else {
+                new File(Objects.requireNonNull(newFile.getParent())).mkdirs();
+                try (FileOutputStream fos = new FileOutputStream(newFile)) {
+                    int len;
+                    while ((len = zis.read(buffer)) > 0) {
+                        fos.write(buffer, 0, len);
+                    }
+                }
+            }
+            zis.closeEntry();
         }
     }
 
