@@ -4,96 +4,77 @@ import com.vanvatcorporation.doubleclips.activities.EditingActivity;
 import com.vanvatcorporation.doubleclips.commands.base.CommandUtils;
 
 /**
- * Command to split a clip at a specific time.
- * Uses BatchCommand internally to group the trim and add operations.
+ * Splits a clip at a timeline time as one undo step.
+ * <p>
+ * The cut itself is {@link EditingActivity.Clip#splitOff(float)}, the same maths as every other split path, so a clip
+ * with a speed (a number or a curve) or a reversed video is cut where the playhead shows it. Redo puts back the SAME
+ * right-hand clip object, so commands recorded after the split that point at it stay valid.
  */
 public class SplitClipCommand implements CommandUtils.Command {
-    private EditingActivity activity;
-    private EditingActivity.Clip originalClip;
+    private final EditingActivity activity;
+    private final EditingActivity.Clip originalClip;
+    private final float splitTime;
     private EditingActivity.Clip secondaryClip;
-    private EditingActivity.Track track;
-    private float splitTime;
-    
-    // Original state before split
-    private float originalEndClipTrim;
-    private float originalStartClipTrim;
-    private float originalDuration;
-    
+
+    // The clip before the split
+    private float beforeStartClipTrim, beforeEndClipTrim, beforeDuration;
+    // The left half after the split (redo)
+    private float afterStartClipTrim, afterEndClipTrim, afterDuration;
+
     private boolean wasSplit = false;
 
     public SplitClipCommand(EditingActivity activity, EditingActivity.Clip clip, float globalSplitTime) {
         this.activity = activity;
         this.originalClip = clip;
         this.splitTime = globalSplitTime;
-        this.track = activity.timeline.tracks.get(clip.trackIndex);
-        
-        // Capture original state
-        this.originalEndClipTrim = clip.endClipTrim;
-        this.originalStartClipTrim = clip.startClipTrim;
-        this.originalDuration = clip.duration;
+    }
+
+    private EditingActivity.Track track() {
+        return activity.timeline.tracks.get(originalClip.trackIndex);
     }
 
     @Override
     public void execute() {
-        if (!wasSplit) {
-            float translatedLocalCurrentTime = originalClip.getLocalClipTime(splitTime);
-            
-            // Create secondary clip (right side of split)
-            secondaryClip = new EditingActivity.Clip(originalClip);
-            secondaryClip.startTime = splitTime;
-            
-            float oldStartClipTrim = originalClip.startClipTrim;
-            
-            // A reversed video plays its used range backwards: the LEFT part is the source's later half (it keeps the end trim and now
-            // starts at the cut), the right part plays what lies before the cut.
-            if (originalClip.playsBackwards()) {
-                float cutSource = (originalClip.originalDuration - originalEndClipTrim) - translatedLocalCurrentTime;
-                originalClip.startClipTrim = cutSource;
-                originalClip.setDuration(originalClip.originalDuration - originalClip.endClipTrim - originalClip.startClipTrim);
+        if (wasSplit) return;
+        if (secondaryClip == null) {
+            beforeStartClipTrim = originalClip.startClipTrim;
+            beforeEndClipTrim = originalClip.endClipTrim;
+            beforeDuration = originalClip.getDuration();
 
-                secondaryClip.startClipTrim = oldStartClipTrim;
-                secondaryClip.endClipTrim = originalClip.originalDuration - cutSource;
-            } else {
-                // Modify primary clip (left side of split)
-                originalClip.endClipTrim = originalClip.originalDuration - (translatedLocalCurrentTime + oldStartClipTrim);
-                originalClip.setDuration(originalClip.originalDuration - originalClip.endClipTrim - originalClip.startClipTrim);
+            secondaryClip = originalClip.splitOff(splitTime);
 
-                // Modify secondary clip
-                secondaryClip.startClipTrim = translatedLocalCurrentTime + oldStartClipTrim;
-                secondaryClip.endClipTrim = originalEndClipTrim;
-            }
-            secondaryClip.setDuration(secondaryClip.originalDuration - secondaryClip.endClipTrim - secondaryClip.startClipTrim);
-            
-            // Add secondary clip to track
-            track.addClip(secondaryClip);
-            activity.addClipToTrackUi(track.viewRef, secondaryClip);
-            
-            // Revalidate original clip view
-            activity.revalidationClipView(originalClip);
-            
-            wasSplit = true;
+            afterStartClipTrim = originalClip.startClipTrim;
+            afterEndClipTrim = originalClip.endClipTrim;
+            afterDuration = originalClip.getDuration();
+        } else {
+            originalClip.startClipTrim = afterStartClipTrim;
+            originalClip.endClipTrim = afterEndClipTrim;
+            originalClip.setDuration(afterDuration);
         }
+
+        EditingActivity.Track track = track();
+        track.addClip(secondaryClip);
+        track.sortClips();
+        activity.attachClipUi(track, secondaryClip);
+        activity.revalidationClipView(originalClip);
+        activity.afterGroupEdit();
+        wasSplit = true;
     }
 
     @Override
     public void undo() {
-        if (wasSplit) {
-            // Remove secondary clip
-            track.removeClip(secondaryClip);
-            if (track.viewRef != null && secondaryClip.viewRef != null) {
-                track.viewRef.removeView(secondaryClip.viewRef);
-            }
-            
-            // Restore original clip state
-            originalClip.endClipTrim = originalEndClipTrim;
-            originalClip.startClipTrim = originalStartClipTrim;
-            originalClip.setDuration(originalDuration);
-            
-            // Revalidate original clip view
-            activity.revalidationClipView(originalClip);
-            
-            wasSplit = false;
-        }
+        if (!wasSplit) return;
+        EditingActivity.Track track = activity.timeline.getTrackFromClip(secondaryClip);
+        if (track != null) track.removeClip(secondaryClip);
+        if (EditingActivity.selectedClip == secondaryClip) activity.deselectingClip();
+        activity.detachClipUi(secondaryClip);
+
+        originalClip.startClipTrim = beforeStartClipTrim;
+        originalClip.endClipTrim = beforeEndClipTrim;
+        originalClip.setDuration(beforeDuration);
+        activity.revalidationClipView(originalClip);
+        activity.afterGroupEdit();
+        wasSplit = false;
     }
 
     @Override

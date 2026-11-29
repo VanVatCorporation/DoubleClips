@@ -72,4 +72,43 @@ public final class ClipGroupMath {
     public static PastePlan planPaste(float groupMinStart, int groupMinTrack, float anchorStart, int baseTrack) {
         return new PastePlan(anchorStart - groupMinStart, Math.max(0, baseTrack) - groupMinTrack);
     }
+
+    /**
+     * How far (seconds) to shift a cloned group so it lands right after the original and on top of nothing.
+     * Every clone keeps its own track and its place in the group; the shift starts at the group's length
+     * (selection end - selection start) and grows until no clone overlaps a clip already on its track.
+     *
+     * @param starts    start of each selected clip
+     * @param durations length of each selected clip
+     * @param tracks    track of each selected clip
+     * @param existing  per track index, the clips on it now as {start, end} pairs (the selection included)
+     */
+    public static float cloneGroupOffset(float[] starts, float[] durations, int[] tracks, float[][][] existing) {
+        if (starts.length == 0) return 0f;
+        float min = Float.MAX_VALUE, max = -Float.MAX_VALUE;
+        for (int i = 0; i < starts.length; i++) {
+            min = Math.min(min, starts[i]);
+            max = Math.max(max, starts[i] + durations[i]);
+        }
+        float offset = max - min;
+        final float eps = 1e-4f;
+        boolean moved = true;
+        // The offset only grows and every push lands it at the end of some clip, so this ends.
+        for (int guard = 0; moved && guard < 10_000; guard++) {
+            moved = false;
+            for (int i = 0; i < starts.length; i++) {
+                if (tracks[i] < 0 || tracks[i] >= existing.length || existing[tracks[i]] == null) continue;
+                float a = starts[i] + offset, b = a + durations[i];
+                for (float[] c : existing[tracks[i]]) {
+                    if (a < c[1] - eps && c[0] < b - eps) {
+                        offset = c[1] - starts[i];
+                        moved = true;
+                        a = starts[i] + offset;
+                        b = a + durations[i];
+                    }
+                }
+            }
+        }
+        return offset;
+    }
 }
