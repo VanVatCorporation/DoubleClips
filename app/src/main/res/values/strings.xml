@@ -460,4 +460,11 @@
     <string name="stats_load_failed">Couldn\'t load your templates: %1$s</string>
     <string name="stats_none_posted">You haven\'t posted a template yet</string>
     <string name="stats_sign_in_prompt">Sign in to see how your templates perform.</string>
+    <string name="delete_track_title">Delete this track?</string>
+    <plurals name="delete_track_message">
+        <item quantity="one">Its %1$d clip will be deleted too. You can undo this.</item>
+        <item quantity="other">Its %1$d clips will be deleted too. You can undo this.</item>
+    </plurals>
+    <string name="stats_top_templates_all_time">Top templates, all time (%1$s)</string>
+    <string name="stats_unit_views">views</string>
 </resources>
