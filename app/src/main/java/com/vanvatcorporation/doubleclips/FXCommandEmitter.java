@@ -7,48 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 public class FXCommandEmitter {
-//    public static String emit(EditingActivity.EffectTemplate fx, int inputIndex) {
-//        switch (fx.style) {
-//            case "fade":
-//                return "[" + (inputIndex - 1) + "][clip" + inputIndex + "]xfade=transition=fade:duration=" + fx.duration + ":offset=" + fx.offset + "[tmp" + inputIndex + "];";
-//            case "glitch":
-//                return "[clip" + inputIndex + "]glitch=intensity=" + fx.params.get("intensity") + "[tmp" + inputIndex + "];";
-//            // Add more effects...
-//        }
-//        return "";
-//    }
 
-    public static String emit(EditingActivity.Clip clip, FFmpegEdit.FfmpegFilterComplexTags.FilterComplexInfo affectedTags,
-                              FFmpegEdit.FfmpegFilterComplexTags tags) {
-        if(affectedTags == null) return "";
-        String outputLabel = "[transition_" +
-                affectedTags.tag.replace("[trans-video-", "").replace("]", "") + "]";
-
-
-        EditingActivity.EffectTemplate fx = clip.effect;
-
-        switch (fx.style) {
-            case "glitch-pulse":
-                tags.storeTag(outputLabel, affectedTags.index);
-                return affectedTags.tag + "tblend=all_mode=addition,framestep=2,eq=brightness=0.2" + outputLabel + ";";
-
-            case "warp-zoom":
-                tags.storeTag(outputLabel, affectedTags.index);
-                return affectedTags.tag + "zoompan=z='zoom+0.001':d=" + (int)(clip.duration * 30) +
-                        ":x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'" + outputLabel + ";"; // keep the zoom window centred
-
-            case "lens-flare-surge":
-                tags.storeTag(outputLabel, affectedTags.index);
-                return affectedTags.tag + "curves=preset=cross_process,eq=contrast=1.5:saturation=1.2" + outputLabel + ";";
-
-            case "spin-burst":
-                tags.storeTag(outputLabel, affectedTags.index);
-                return affectedTags.tag + "rotate='2*PI*t/" + clip.duration + "'" + outputLabel + ";";
-
-            // You can keep adding more wild ones here...
-        }
-        return ""; // If unknown, emit nothing
-    }
     public static String emitTransition(EditingActivity.Clip clipBefore, EditingActivity.Clip clipAfter, EditingActivity.TransitionClip transition,
                                         FFmpegEdit.FfmpegFilterComplexTags tags) {
 
@@ -169,21 +128,6 @@ public class FXCommandEmitter {
 
 
     public static class FXRegistry {
-//      public static Map<String, String> nameMap = Map.of(
-//                "fade", "Cross Fade",
-//                "glitch-pulse", "Glitch Pulse",
-//                "warp-zoom", "Warp Zoom",
-//                "lens-flare-surge", "Lens Flare Surge",
-//                "spin-burst", "Spinning Burst"
-//        );
-
-        public static Map<String, String> effectsFXMap = Collections.unmodifiableMap(new LinkedHashMap<String, String>() {{
-            put("glitch-pulse", "Glitch Pulse");
-            put("warp-zoom", "Warp Zoom");
-            put("lens-flare-surge", "Lens Flare Surge");
-            put("spin-burst", "Spinning Burst");
-        }});
-
         /**
          * Transition id -> label. A LinkedHashMap, so the picker always lists them in this order: "none", then the
          * styles the OpenGL export can draw (OpenGLEdit.SUPPORTED_TRANSITION_STYLES), then the FFmpeg-only ones, then
