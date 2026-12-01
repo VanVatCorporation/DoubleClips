@@ -10184,7 +10184,8 @@ frameRate = 60;
                 @Override public boolean isPlaying() { return activity.isPlaying; }
                 @Override public boolean isMultiSelect() { return activity.getClipSelectMultiple(); }
                 @Override public Clip selectedClip() { return EditingActivity.selectedClip; }
-                @Override public void selectClip(Clip clip) { activity.selectingClip(clip, false, false); }
+                // Like Desktop: a tap on the canvas takes the clip's whole group; tapping it again narrows to that one clip.
+                @Override public void selectClip(Clip clip) { activity.selectingClip(clip, false); }
                 @Override public void commit(String name, Runnable redo, Runnable undo) {
                     activity.executeCommand(new TransformGestureCommand(name, redo, undo));
                 }
