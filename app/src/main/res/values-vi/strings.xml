@@ -441,4 +441,10 @@
     </plurals>
     <string name="stats_top_templates_all_time">Mẫu hàng đầu, mọi lúc (%1$s)</string>
     <string name="stats_unit_views">lượt xem</string>
+    <string name="group">Nhóm</string>
+    <string name="ungroup">Bỏ nhóm</string>
+    <string name="group_clips">Nhóm clip</string>
+    <string name="ungroup_clips">Bỏ nhóm clip</string>
+    <string name="group_pick_two_clips">Hãy chọn từ 2 clip để nhóm</string>
+    <string name="group_nothing_to_ungroup">Không có clip nào đã chọn nằm trong nhóm</string>
 </resources>
