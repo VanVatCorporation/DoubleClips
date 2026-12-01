@@ -149,6 +149,8 @@ import com.vanvatcorporation.doubleclips.PreviewMedia;
 import com.vanvatcorporation.doubleclips.PreviewMediaManager;
 import com.vanvatcorporation.doubleclips.ReverseMap;
 import com.vanvatcorporation.doubleclips.MarqueeSelection;
+import com.vanvatcorporation.doubleclips.ClipGrouping;
+import com.vanvatcorporation.doubleclips.commands.GroupClipsCommand;
 import com.vanvatcorporation.doubleclips.ReverseWav;
 import com.vanvatcorporation.doubleclips.commands.ClipPropertyCommand;
 import com.vanvatcorporation.doubleclips.helper.ClipGroupMath;
@@ -260,11 +262,11 @@ public class EditingActivity extends AppCompatActivityImpl {
 
         // Convert from selectedClip to selectedClips
         if(value && (selectedClip != null))
-            selectingClip(selectedClip);
+            selectingClip(selectedClip, true, false);
 
         // Convert from selectedClips to selectedClip
         if(!value && (selectedClips != null && !selectedClips.isEmpty() && selectedClips.get(0) != null))
-            selectingClip(selectedClips.get(0));
+            selectingClip(selectedClips.get(0), true, false);
     }
 
     static CommandManager actionManager = new CommandManager();
@@ -1388,7 +1390,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             {
                 List<Clip> listClip = selectedTrack.getClipsAtCurrentTime(currentTime);
                 if(!listClip.isEmpty())
-                    selectingClip(listClip.get(0));
+                    selectingClip(listClip.get(0), true, false);
             }
 
             if(!isPlaying) {
@@ -1613,8 +1615,9 @@ public class EditingActivity extends AppCompatActivityImpl {
 
                 deselectingClip();
 
-                for (Clip clip : selectedTrack.clips) {
-                    selectingClip(clip);
+                // A clip of a group brings the whole group along, even from other tracks.
+                for (Clip clip : ClipGrouping.expand(new ArrayList<>(selectedTrack.clips), timeline.getAllClips(), gc -> gc.groupId)) {
+                    selectingClip(clip, true, false);
                 }
             }
             else new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_a_track_first).show();
@@ -1670,6 +1673,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             if(selectedClip != null) {
                 Clip cloneClip = new Clip(selectedClip);
                 cloneClip.startTime = selectedClip.startTime + selectedClip.duration;
+                cloneClip.groupId = null;   // a clone is a new clip, not another member of the group
                 if(selectedTrack != null) {
                     // Use command for undo/redo support
                     executeCommand(new AddClipCommand(this, selectedTrack, cloneClip));
@@ -1771,11 +1775,15 @@ public class EditingActivity extends AppCompatActivityImpl {
                 }
                 float offset = ClipGroupMath.cloneGroupOffset(starts, durations, tracks, existing);
                 List<AddClipsCommand.Entry> entries = new ArrayList<>();
+                List<Clip> clones = new ArrayList<>();
                 for (int i = 0; i < n; i++) {
                     Clip cloneClip = new Clip(group.get(i));
                     cloneClip.startTime = starts[i] + offset;
+                    clones.add(cloneClip);
                     entries.add(new AddClipsCommand.Entry(cloneClip, tracks[i]));
                 }
+                // The copies form their own groups: they never join the groups of the originals.
+                ClipGrouping.remapForCopy(clones, gc -> gc.groupId, (gc, gid) -> gc.groupId = gid);
                 executeCommand(new AddClipsCommand(this, entries));
             }
             else new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_clips_first).show();
@@ -1798,6 +1806,8 @@ public class EditingActivity extends AppCompatActivityImpl {
 
             //((NavigationIconLayout) toolbarClips.findViewById(R.id.selectMultipleButton)).getIconView().setColorFilter((isClipSelectMultiple ? 0xFFFF0000 : 0xFFFFFFFF), PorterDuff.Mode.SRC_ATOP);
         });
+        toolbarClips.findViewById(R.id.groupClipsButton).setOnClickListener(v -> handleGroup());
+        toolbarClips.findViewById(R.id.ungroupClipsButton).setOnClickListener(v -> handleUngroup());
         toolbarClips.findViewById(R.id.applyKeyframeToAllClip).setOnClickListener(v -> {
 
             // TODO: Make a menu that choose the available clips in the track to clone,
@@ -3169,13 +3179,22 @@ public class EditingActivity extends AppCompatActivityImpl {
             new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_a_clip_first).show();
             return;
         }
+        // Clips that exist before the cut: the new ones are the right-hand halves.
+        final java.util.Set<Clip> before = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        before.addAll(timeline.getAllClips());
         if (targets.size() == 1) {
             executeCommand(new SplitClipCommand(this, targets.get(0), currentTime));
-            return;
+        } else {
+            BatchCommand batch = new BatchCommand("Split " + targets.size() + " Clips");
+            for (Clip clip : targets) batch.addCommand(new SplitClipCommand(this, clip, currentTime));
+            executeCommand(batch);
         }
-        BatchCommand batch = new BatchCommand("Split " + targets.size() + " Clips");
-        for (Clip clip : targets) batch.addCommand(new SplitClipCommand(this, clip, currentTime));
-        executeCommand(batch);
+        // Several clips of one group cut at once: their right halves form a group of their own (a lone one stays in the group).
+        // Undo removes those halves and redo puts the very same ones back, so nothing else has to be recorded.
+        List<Clip> rightHalves = new ArrayList<>();
+        for (Clip c : timeline.getAllClips()) if (!before.contains(c)) rightHalves.add(c);
+        ClipGrouping.separateRightHalves(rightHalves, gc -> gc.groupId, (gc, gid) -> gc.groupId = gid);
+        scheduleGroupMarkRefresh();
     }
     
     /**
@@ -3488,6 +3507,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         data.addTransitionKnotToTrack(trackLayout);
 
         handleClipInteraction(clipView);
+        scheduleGroupMarkRefresh();
     }
 
     // ======================================================================
@@ -4266,11 +4286,12 @@ public class EditingActivity extends AppCompatActivityImpl {
         marqueeLastHits = hits;
 
         List<Clip> sel = new ArrayList<>(marqueeBaseline);
-        for (Clip h : hits) if (!sel.contains(h)) sel.add(h);
+        // Touching one member of a group takes the whole group.
+        for (Clip h : ClipGrouping.expand(hits, timeline.getAllClips(), gc -> gc.groupId)) if (!sel.contains(h)) sel.add(h);
         deselectingClip();
         selectedClip = null;
         isClipSelectMultiple = true;
-        for (Clip clip : sel) selectingClip(clip, false);
+        for (Clip clip : sel) selectingClip(clip, false, false);
     }
 
     private void endMarquee() {
@@ -4445,11 +4466,102 @@ public class EditingActivity extends AppCompatActivityImpl {
 
     /** Re-syncs everything that depends on the clip layout once a group command ran (or was undone). */
     public void afterGroupEdit() {
+        scheduleGroupMarkRefresh();
         pruneSelection();
         pruneCut();
         updateCurrentClipEnd();
         // Views that were just created have no size yet: measure again once they are laid out.
         timelineTracksContainer.post(() -> updateCurrentClipEnd());
+    }
+
+    // ------------------------------------  clips grouping  ------------------------------------
+    // Same rules as Desktop (ClipGrouping): clips that carry one groupId are a group (2+ members, else it is no group).
+    // Touch: a tap on a grouped clip selects the whole group; a tap on a member while exactly that group is selected
+    // narrows the selection to that one clip (Desktop's Alt+click).
+
+    private static boolean sameClips(List<Clip> a, List<Clip> b) {
+        return a.size() == b.size() && a.containsAll(b);
+    }
+
+    private void selectingGroupOf(Clip clip, List<Clip> members, boolean movePlayhead) {
+        if (getClipSelectMultiple()) {
+            boolean picked = selectedClips.contains(clip);
+            if (picked && sameClips(selectedClips, members)) {
+                // exactly this group is selected: narrow to the tapped clip
+                isClipSelectMultiple = false;
+                deselectingClip();
+                selectedClip = null;
+                selectingClip(clip, movePlayhead, false);
+                return;
+            }
+            // the whole group goes in (or out) together
+            for (Clip m : members) if (selectedClips.contains(m) == picked) selectingClip(m, false, false);
+            if (!picked) {
+                lastPickedClip = clip;
+                refreshPrimaryHandles();
+            }
+            return;
+        }
+        if (this.selectedClip == clip) { // a narrowed member tapped again: the normal "tap to deselect"
+            selectingClip(clip, movePlayhead, false);
+            return;
+        }
+        selectClipsExact(members);
+        lastPickedClip = clip;
+        refreshPrimaryHandles();
+        if (movePlayhead && currentTime < clip.startTime) setCurrentTime(clip.startTime);
+    }
+
+    /** Group the selected clips (two or more) / ungroup the grouped ones: ONE undo step each. */
+    private void handleGroup() {
+        List<Clip> sel = orderedSelection();
+        if (sel.size() < 2) {
+            LoggingManager.LogToToast(this, this.getString(R.string.group_pick_two_clips));
+            return;
+        }
+        executeCommand(new GroupClipsCommand(this, this.getString(R.string.group_clips), ClipGrouping.planGroup(sel)));
+    }
+
+    private void handleUngroup() {
+        java.util.Map<Clip, String> plan = ClipGrouping.planUngroup(orderedSelection(), timeline.getAllClips(), gc -> gc.groupId);
+        if (plan.isEmpty()) {
+            LoggingManager.LogToToast(this, this.getString(R.string.group_nothing_to_ungroup));
+            return;
+        }
+        executeCommand(new GroupClipsCommand(this, this.getString(R.string.ungroup_clips), plan));
+    }
+
+    private boolean groupMarkRefreshPending;
+
+    /** Coalesced: many clip views are built in one go when a project opens. */
+    public void scheduleGroupMarkRefresh() {
+        if (groupMarkRefreshPending || timelineTracksContainer == null) return;
+        groupMarkRefreshPending = true;
+        timelineTracksContainer.post(() -> {
+            groupMarkRefreshPending = false;
+            refreshGroupMarks();
+        });
+    }
+
+    /** A dashed outline, one hue per group, on every clip that really is in a group; cleared on the others. */
+    public void refreshGroupMarks() {
+        if (timeline == null) return;
+        List<Clip> all = timeline.getAllClips();
+        java.util.Map<String, Integer> counts = ClipGrouping.counts(all, gc -> gc.groupId);
+        float density = getResources().getDisplayMetrics().density;
+        for (Clip c : all) {
+            if (c.viewRef == null) continue;
+            if (!ClipGrouping.isGrouped(c, counts, gc -> gc.groupId)) {
+                c.viewRef.setForeground(null);
+                continue;
+            }
+            int hue = Math.floorMod(c.groupId.hashCode(), 360);
+            GradientDrawable mark = new GradientDrawable();
+            mark.setColor(Color.TRANSPARENT);
+            mark.setCornerRadius(3 * density);
+            mark.setStroke(Math.max(1, (int) (1.5f * density)), Color.HSVToColor(new float[]{hue, 0.55f, 1f}), 5 * density, 3 * density);
+            c.viewRef.setForeground(mark);
+        }
     }
 
     // ------------------------------------  selection helpers  ------------------------------------
@@ -4509,10 +4621,10 @@ public class EditingActivity extends AppCompatActivityImpl {
         if (clips.isEmpty()) return;
         if (clips.size() == 1) {
             isClipSelectMultiple = false;
-            selectingClip(clips.get(0), false);
+            selectingClip(clips.get(0), false, false);
         } else {
             isClipSelectMultiple = true;
-            for (Clip c : clips) selectingClip(c, false);
+            for (Clip c : clips) selectingClip(c, false, false);
         }
         for (Clip c : clips) refreshHandlesWhenLaidOut(c);
     }
@@ -4529,7 +4641,7 @@ public class EditingActivity extends AppCompatActivityImpl {
     private void selectOnly(Clip clip) {
         deselectingClip();
         selectedClip = null;
-        selectingClip(clip, false);
+        selectingClip(clip, false, false);
     }
 
     // ------------------------------------  cut / copy / paste  ------------------------------------
@@ -4712,6 +4824,8 @@ public class EditingActivity extends AppCompatActivityImpl {
         }
         if (usable.isEmpty()) return;
 
+        // The copies form their own groups: they never join the groups of the originals.
+        ClipGrouping.remapForCopy(usable, gc -> gc.groupId, (gc, gid) -> gc.groupId = gid);
         ClipGroupMath.PastePlan plan = computePastePlan(usable, null);
         List<AddClipsCommand.Entry> entries = new ArrayList<>();
         for (Clip c : usable) {
@@ -4806,10 +4920,12 @@ public class EditingActivity extends AppCompatActivityImpl {
         int newTrack = timeline.tracks.size();
         List<AddClipsCommand.Entry> entries = new ArrayList<>();
         int skipped = 0;
+        List<Clip> pastedClips = new ArrayList<>();
         for (Clip c : source.clips) {
             if (c == null) continue;
             c.filterNullAfterLoad();
             if (isClipMediaMissing(c)) { skipped++; continue; }
+            pastedClips.add(c);
             c.trackIndex = newTrack;
             if (c.endTransition != null) c.endTransition.trackIndex = newTrack;
             entries.add(new AddClipsCommand.Entry(c, newTrack));
@@ -4818,6 +4934,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             LoggingManager.LogToToast(this, skipped + (skipped == 1 ? " clip" : " clips") + " skipped: media isn't in this project");
         }
         if (entries.isEmpty()) return;
+        ClipGrouping.remapForCopy(pastedClips, gc -> gc.groupId, (gc, gid) -> gc.groupId = gid);
         executeCommand(new AddClipsCommand(this, entries));
     }
 
@@ -4880,8 +4997,15 @@ public class EditingActivity extends AppCompatActivityImpl {
         if (selectedClips.contains(clip)) {
             d.members.addAll(selectedClips);
         } else {
-            if (selectedClip != clip) selectOnly(clip);
-            d.members.add(clip);
+            List<Clip> whole = ClipGrouping.membersOf(clip, timeline.getAllClips(), gc -> gc.groupId);
+            if (whole.size() > 1) {
+                // Grabbing one member of a group moves the whole group.
+                selectClipsExact(whole);
+                d.members.addAll(whole);
+            } else {
+                if (selectedClip != clip) selectOnly(clip);
+                d.members.add(clip);
+            }
         }
         d.anchor = clip;
         d.anchorTrack = clip.trackIndex;
@@ -5337,6 +5461,22 @@ public class EditingActivity extends AppCompatActivityImpl {
      */
     private void selectingClip(Clip selectedClip, boolean movePlayhead)
     {
+        selectingClip(selectedClip, movePlayhead, true);
+    }
+
+    /**
+     * @param wholeGroup true: a clip that belongs to a group selects / toggles the whole group (see {@link #selectingGroupOf});
+     *                   false: only this clip (loops that already list every clip, the multi-select switch).
+     */
+    private void selectingClip(Clip selectedClip, boolean movePlayhead, boolean wholeGroup)
+    {
+        if (wholeGroup) {
+            List<Clip> members = ClipGrouping.membersOf(selectedClip, timeline.getAllClips(), gc -> gc.groupId);
+            if (members.size() > 1) {
+                selectingGroupOf(selectedClip, members, movePlayhead);
+                return;
+            }
+        }
         if(getClipSelectMultiple())
         {
             // In multi-select a tap toggles the clip in or out of the selection (the Ctrl/Cmd+click of desktop).
@@ -6196,6 +6336,13 @@ public class EditingActivity extends AppCompatActivityImpl {
          */
         @Expose
         public String templateGroup;
+        /**
+         * Clips Grouping (same JSON key as Desktop): clips that carry the same id form a group. Selecting one selects all,
+         * and they move, copy, cut and delete together. A group needs two or more members; an id nobody else shares means
+         * "not grouped" (see ClipGrouping). Not the same thing as {@link #templateGroup}.
+         */
+        @Expose
+        public String groupId;
         @Expose
         public boolean isReverse;    // for VIDEO type
         /**
@@ -6307,6 +6454,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             this.videoProperties = new VideoProperties(clip.videoProperties);
             this.isMute = clip.isMute;
             this.templateGroup = clip.templateGroup;
+            this.groupId = clip.groupId;
             this.isReverse = clip.isReverse;
             this.reversedCopy = clip.reversedCopy;
             this.removeBackground = clip.removeBackground;
@@ -10036,7 +10184,7 @@ frameRate = 60;
                 @Override public boolean isPlaying() { return activity.isPlaying; }
                 @Override public boolean isMultiSelect() { return activity.getClipSelectMultiple(); }
                 @Override public Clip selectedClip() { return EditingActivity.selectedClip; }
-                @Override public void selectClip(Clip clip) { activity.selectingClip(clip, false); }
+                @Override public void selectClip(Clip clip) { activity.selectingClip(clip, false, false); }
                 @Override public void commit(String name, Runnable redo, Runnable undo) {
                     activity.executeCommand(new TransformGestureCommand(name, redo, undo));
                 }

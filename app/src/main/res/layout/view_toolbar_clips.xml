@@ -80,6 +80,20 @@
             app:navText="@string/multi" />
 
         <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
+            android:id="@+id/groupClipsButton"
+            android:layout_width="64dp"
+            android:layout_height="match_parent"
+            app:navIcon="@drawable/baseline_link_24"
+            app:navText="@string/group" />
+
+        <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
+            android:id="@+id/ungroupClipsButton"
+            android:layout_width="64dp"
+            android:layout_height="match_parent"
+            app:navIcon="@drawable/baseline_link_off_24"
+            app:navText="@string/ungroup" />
+
+        <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
             android:id="@+id/applyKeyframeToAllClip"
             android:layout_width="64dp"
             android:layout_height="match_parent"

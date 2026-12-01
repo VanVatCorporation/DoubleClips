@@ -467,4 +467,10 @@
     </plurals>
     <string name="stats_top_templates_all_time">Top templates, all time (%1$s)</string>
     <string name="stats_unit_views">views</string>
+    <string name="group">Group</string>
+    <string name="ungroup">Ungroup</string>
+    <string name="group_clips">Group clips</string>
+    <string name="ungroup_clips">Ungroup clips</string>
+    <string name="group_pick_two_clips">Pick two or more clips to group</string>
+    <string name="group_nothing_to_ungroup">None of the picked clips is in a group</string>
 </resources>
