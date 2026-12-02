@@ -151,6 +151,7 @@ import com.vanvatcorporation.doubleclips.ReverseMap;
 import com.vanvatcorporation.doubleclips.MarqueeSelection;
 import com.vanvatcorporation.doubleclips.ClipGrouping;
 import com.vanvatcorporation.doubleclips.commands.GroupClipsCommand;
+import com.vanvatcorporation.doubleclips.commands.PasteTrackCommand;
 import com.vanvatcorporation.doubleclips.ReverseWav;
 import com.vanvatcorporation.doubleclips.commands.ClipPropertyCommand;
 import com.vanvatcorporation.doubleclips.helper.ClipGroupMath;
@@ -4904,7 +4905,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         selectClipsExact(group);
     }
 
-    /** Pastes a copied track: its clips go on one NEW track at the bottom, with their times unchanged. */
+    /** Pastes a copied track right below the selected track (or at the end), with its clips' times unchanged. One undo step. */
     private void pasteTrack(JsonElement root) {
         Track source;
         try {
@@ -4917,25 +4918,25 @@ public class EditingActivity extends AppCompatActivityImpl {
             LoggingManager.LogToToast(this, this.getString(R.string.the_copied_track_is_empty));
             return;
         }
-        int newTrack = timeline.tracks.size();
-        List<AddClipsCommand.Entry> entries = new ArrayList<>();
+        // A track copied from another project may point at media this project doesn't have: those clips are left out.
+        List<Clip> kept = new ArrayList<>();
         int skipped = 0;
-        List<Clip> pastedClips = new ArrayList<>();
         for (Clip c : source.clips) {
             if (c == null) continue;
             c.filterNullAfterLoad();
             if (isClipMediaMissing(c)) { skipped++; continue; }
-            pastedClips.add(c);
-            c.trackIndex = newTrack;
-            if (c.endTransition != null) c.endTransition.trackIndex = newTrack;
-            entries.add(new AddClipsCommand.Entry(c, newTrack));
+            kept.add(c);
         }
         if (skipped > 0) {
             LoggingManager.LogToToast(this, skipped + (skipped == 1 ? " clip" : " clips") + " skipped: media isn't in this project");
         }
-        if (entries.isEmpty()) return;
-        ClipGrouping.remapForCopy(pastedClips, gc -> gc.groupId, (gc, gid) -> gc.groupId = gid);
-        executeCommand(new AddClipsCommand(this, entries));
+        if (kept.isEmpty()) return;
+        source.clips.clear();
+        source.clips.addAll(kept);
+        ClipGrouping.remapForCopy(source.clips, gc -> gc.groupId, (gc, gid) -> gc.groupId = gid);
+        // Like Desktop: below the track that was selected on purpose (no clip selected), else at the end.
+        Track after = currentSelection().isEmpty() ? selectedTrack : null;
+        executeCommand(new PasteTrackCommand(this, source, after));
     }
 
     // =====================================================================================
