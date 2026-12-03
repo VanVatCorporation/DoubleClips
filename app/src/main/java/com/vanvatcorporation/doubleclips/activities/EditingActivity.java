@@ -6669,6 +6669,7 @@ public class EditingActivity extends AppCompatActivityImpl {
                                         // is not 1, and a curve needs the integral). Measured from where the drag began.
                                         float delta = (event.getRawX() - downX) / pixelsPerSecond;
                                         delta = Math.min(duration0 - MIN_CLIP_DURATION, delta);
+                                        delta = Math.max(-startTime0, delta); // the clip never starts before 0 on the timeline (Desktop)
                                         double source = map0.sourceOffset(delta);
                                         // A reversed video shows the source's END at its left edge: the left handle eats endClipTrim.
                                         final float lead0 = clip.playsBackwards() ? endTrim0 : startTrim0;
@@ -6696,6 +6697,8 @@ public class EditingActivity extends AppCompatActivityImpl {
                                         deltaX = (Math.min(-deltaX, clip.startRoomOnTimeline() * pixelsPerSecond));
                                         deltaX = -deltaX;
                                     }
+                                    // Growing to the left stops at time 0 for every clip type (a negative deltaX grows the clip).
+                                    deltaX = Math.max(deltaX, -clip.startTime * pixelsPerSecond);
                                     
                                     float proposedNewWidthExact = currentWidthExact - deltaX;
 
