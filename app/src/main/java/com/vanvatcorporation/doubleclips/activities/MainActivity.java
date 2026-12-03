@@ -86,6 +86,13 @@ public class MainActivity extends AppCompatActivityImpl {
                 LoggingManager.LogToToast(MainActivity.this, "Logged in as " + user.getUsername());
 
                 profileAreaScreen.reloadingPage();
+                // A restored session needs the current terms accepted too; declining signs the user out.
+                com.vanvatcorporation.doubleclips.dynamiclibs.auth.OpenEditzTerms.ensureAccepted(MainActivity.this, accepted -> {
+                    if (!accepted) {
+                        LoggingManager.LogToToast(MainActivity.this, getString(R.string.terms_declined_signed_out));
+                        profileAreaScreen.reloadingPage();
+                    }
+                });
             }
 
             @Override

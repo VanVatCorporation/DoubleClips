@@ -473,4 +473,9 @@
     <string name="ungroup_clips">Ungroup clips</string>
     <string name="group_pick_two_clips">Pick two or more clips to group</string>
     <string name="group_nothing_to_ungroup">None of the picked clips is in a group</string>
+    <string name="drive_terms_of_service">Van Vat Drive Terms of Service</string>
+    <string name="drive_privacy_policy">Privacy Policy (Van Vat Drive)</string>
+    <string name="openeditz_terms_of_service">OpenEditz Terms of Service</string>
+    <string name="openeditz_privacy_policy">Privacy Policy</string>
+    <string name="terms_declined_signed_out">You need to accept the Terms of Service and the Privacy Policy to use your account. You have been signed out.</string>
 </resources>

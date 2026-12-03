@@ -447,4 +447,9 @@
     <string name="ungroup_clips">Bỏ nhóm clip</string>
     <string name="group_pick_two_clips">Hãy chọn từ 2 clip để nhóm</string>
     <string name="group_nothing_to_ungroup">Không có clip nào đã chọn nằm trong nhóm</string>
+    <string name="drive_terms_of_service">Điều khoản dịch vụ Van Vat Drive</string>
+    <string name="drive_privacy_policy">Chính sách bảo mật (Van Vat Drive)</string>
+    <string name="openeditz_terms_of_service">Điều khoản dịch vụ OpenEditz</string>
+    <string name="openeditz_privacy_policy">Chính sách bảo mật</string>
+    <string name="terms_declined_signed_out">Bạn cần chấp nhận Điều khoản dịch vụ và Chính sách bảo mật để sử dụng tài khoản. Bạn đã được đăng xuất.</string>
 </resources>

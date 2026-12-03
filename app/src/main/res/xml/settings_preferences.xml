@@ -50,19 +50,30 @@
 
         <Preference
             android:key="drive_terms"
-            android:title="@string/terms_of_service">
+            android:title="@string/drive_terms_of_service">
             <intent android:action="android.intent.action.VIEW" android:data="https://drive.vanvatcorp.com/terms" />
         </Preference>
 
         <Preference
             android:key="drive_privacy"
-            android:title="@string/privacy_policy">
+            android:title="@string/drive_privacy_policy">
             <intent android:action="android.intent.action.VIEW" android:data="https://drive.vanvatcorp.com/privacy" />
         </Preference>
 
     </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/licenses_group_about">
+
+        <!-- OpenEditz's own terms; their addresses depend on the app language, so SettingsActivity fills in the link -->
+        <Preference
+            android:key="openeditz_terms"
+            android:persistent="false"
+            android:title="@string/openeditz_terms_of_service" />
+
+        <Preference
+            android:key="openeditz_privacy"
+            android:persistent="false"
+            android:title="@string/openeditz_privacy_policy" />
 
         <!-- The third-party software inside the app and its licences (LicensesActivity) -->
         <Preference

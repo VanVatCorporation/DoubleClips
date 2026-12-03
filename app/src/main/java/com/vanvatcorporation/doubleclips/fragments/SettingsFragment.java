@@ -39,12 +39,30 @@ public class SettingsFragment extends PreferenceFragmentCompat {
         });
     }
 
+    /** OpenEditz's Terms of Service and Privacy Policy: the pages on the web, in the language the app shows. */
+    private void setUpTerms() {
+        bindPage("openeditz_terms", "terms");
+        bindPage("openeditz_privacy", "privacy");
+    }
+
+    private void bindPage(String key, String slug) {
+        Preference pref = findPreference(key);
+        if (pref == null) return;
+        pref.setOnPreferenceClickListener(p -> {
+            String url = com.vanvatcorporation.doubleclips.dynamiclibs.auth.OpenEditzTerms.pageUrl(requireActivity(), slug);
+            try { startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))); }
+            catch (RuntimeException ignored) { /* no browser */ }
+            return true;
+        });
+    }
+
     @Override
     public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
         setPreferencesFromResource(R.xml.settings_preferences, rootKey);
 
         setUpHiddenContent();
         setUpLicenses();
+        setUpTerms();
 
         ListPreference themePref = findPreference("theme_mode");
         if (themePref != null) {
