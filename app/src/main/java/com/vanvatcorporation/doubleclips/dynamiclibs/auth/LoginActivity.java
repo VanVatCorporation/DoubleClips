@@ -39,9 +39,13 @@ public class LoginActivity extends AppCompatActivity {
         authRepository.checkSession(new AuthRepository.AuthCallback<User>() {
             @Override
             public void onSuccess(User user) {
-                Toast.makeText(LoginActivity.this, "Welcome back, " + user.getUsername(), Toast.LENGTH_LONG).show();
-                // Navigate to Main Activity...
-                finish();
+                // A saved session: the terms must be accepted too (they may have changed since).
+                OpenEditzTerms.ensureAccepted(LoginActivity.this, accepted -> {
+                    if (!accepted) { showDeclined(); return; }
+                    Toast.makeText(LoginActivity.this, "Welcome back, " + user.getUsername(), Toast.LENGTH_LONG).show();
+                    // Navigate to Main Activity...
+                    finish();
+                });
             }
 
             @Override
@@ -60,9 +64,13 @@ public class LoginActivity extends AppCompatActivity {
                 authRepository.login(email, password, new AuthRepository.AuthCallback<User>() {
                     @Override
                     public void onSuccess(User user) {
-                        Toast.makeText(LoginActivity.this, R.string.login_success, Toast.LENGTH_SHORT).show();
-                        // Navigate to Main Activity...
-                        finish();
+                        // Signing in is online, so the terms of the online features are accepted now: declining signs the user out.
+                        OpenEditzTerms.ensureAccepted(LoginActivity.this, accepted -> {
+                            if (!accepted) { showDeclined(); return; }
+                            Toast.makeText(LoginActivity.this, R.string.login_success, Toast.LENGTH_SHORT).show();
+                            // Navigate to Main Activity...
+                            finish();
+                        });
                     }
 
                     @Override
@@ -72,5 +80,10 @@ public class LoginActivity extends AppCompatActivity {
                 });
             }
         });
+    }
+
+    /** The user refused the terms: they have been signed out already. */
+    private void showDeclined() {
+        Toast.makeText(this, R.string.terms_declined_signed_out, Toast.LENGTH_LONG).show();
     }
 }

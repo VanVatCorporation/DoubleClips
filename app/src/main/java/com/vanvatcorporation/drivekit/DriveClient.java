@@ -31,7 +31,7 @@ import okio.BufferedSink;
  * Blocking client for the Van Vat Drive API. Call it from a worker thread.
  * Auth is `Authorization: Bearer <jwt>` (no cookies), the server renews the JWT through X-Refreshed-Token.
  */
-public class DriveClient {
+public class DriveClient implements LegalSource {
     public interface Auth {
         String token();
         void onRefreshed(String token);
@@ -185,20 +185,20 @@ public class DriveClient {
     // ── legal (Terms of Service / Privacy Policy) ───────────────────────────
 
     /** Public. The language falls back: lang -> Accept-Language -> English. */
-    public Models.LegalDocument legalDocument(String key, String lang) throws DriveException {
+    @Override public Models.LegalDocument legalDocument(String key, String lang) throws DriveException {
         String path = "/documents/" + key + (lang == null || lang.isEmpty() ? "" : "?lang=" + lang.replaceAll("[^A-Za-z-]", ""));
         return gson.fromJson(obj(exec(reqAt("/api/v2/legal", path, false).get())).get("document"), Models.LegalDocument.class);
     }
 
     /** Records that the user accepted exactly the versions they were shown. 409 version_changed = new terms were published meanwhile. */
-    public Models.LegalStatus acceptLegal(Map<String, String> versions, String lang) throws DriveException {
+    @Override public Models.LegalStatus acceptLegal(Map<String, String> versions, String lang) throws DriveException {
         Map<String, Object> body = map("versions", versions, "lang", lang);
         String res = exec(reqAt("/api/v2/legal", "/accept", true).header("X-Client", "android").post(json(body)));
         return gson.fromJson(obj(res).get("status"), Models.LegalStatus.class);
     }
 
     /** The full page in the web app: /terms or /privacy. */
-    public String legalPageUrl(String slug, String lang) {
+    @Override public String legalPageUrl(String slug, String lang) {
         return base + "/" + slug + (lang == null || lang.isEmpty() ? "" : "?lang=" + lang);
     }
 

@@ -58,23 +58,54 @@ public final class TermsGate {
     private static final int BLUE = 0xFF1E88E5;
     private static Dialog current;
 
+    /** Reads the status again when the terms changed while the popup was open (sign-in popup only). Blocking: runs on a worker thread. */
+    public interface Reloader { Models.LegalStatus load() throws Exception; }
+
     /** Shows the popup unless one is already showing. {@code onAccepted} runs on the main thread after the server recorded it. */
-    public static void show(Activity act, DriveClient client, Models.LegalStatus status, Runnable onAccepted) {
+    public static void show(Activity act, LegalSource client, Models.LegalStatus status, Runnable onAccepted) {
         if (act == null || act.isFinishing() || status == null || !status.required) return;
         if (current != null && current.isShowing()) return;
-        new Gate(act, client, status, onAccepted).open();
+        uiLang = languageOf(act);
+        new Gate(act, client, status, onAccepted, null, null).open();
+    }
+
+    /**
+     * The popup of the sign-in: the same terms, but the user may refuse. A "Decline and sign out" button (and the back button)
+     * answer {@code false}; accepting answers {@code true} once the server recorded it. {@code decision} runs on the main thread,
+     * exactly once. {@code reloader} reads the status again when new terms were published while the popup was open, so the user
+     * accepts what is current.
+     */
+    public static void showForSignIn(Activity act, LegalSource source, Reloader reloader, Models.LegalStatus status,
+                                     java.util.function.Consumer<Boolean> decision) {
+        if (act == null || act.isFinishing() || status == null || !status.required) { if (decision != null) decision.accept(true); return; }
+        uiLang = languageOf(act);
+        new Gate(act, source, status, null, reloader, decision).open();
+    }
+
+    /** The language the app is showing (the activities are wrapped with the app language, so this follows Settings), not the phone's. */
+    private static String languageOf(Activity act) {
+        try {
+            String l = act.getResources().getConfiguration().getLocales().get(0).getLanguage();
+            if (l != null && !l.isEmpty()) return l;
+        } catch (RuntimeException ignored) { /* use the default below */ }
+        return Locale.getDefault().getLanguage();
     }
 
     // ── texts (the app has no resource files for this: vi and en) ───────────
 
-    private static boolean vi() { return "vi".equals(Locale.getDefault().getLanguage()); }
+    private static volatile String uiLang = Locale.getDefault().getLanguage();
+    private static boolean vi() { return "vi".equals(uiLang); }
     private static String tr(String en, String vi) { return vi() ? vi : en; }
 
     private static final class Gate {
         final Activity act;
-        final DriveClient client;
-        final Models.LegalStatus status;
+        final LegalSource client;
+        Models.LegalStatus status;
         final Runnable onAccepted;
+        final Reloader reloader;                           // non-null: the sign-in popup (declinable)
+        final java.util.function.Consumer<Boolean> decision;
+        boolean decided;
+        Button decline;
         final float d;
         final boolean night;
         final int bg, fg, muted, box;
@@ -88,8 +119,10 @@ public final class TermsGate {
         boolean busy;
         Dialog dialog;
 
-        Gate(Activity act, DriveClient client, Models.LegalStatus status, Runnable onAccepted) {
+        Gate(Activity act, LegalSource client, Models.LegalStatus status, Runnable onAccepted, Reloader reloader,
+             java.util.function.Consumer<Boolean> decision) {
             this.act = act; this.client = client; this.status = status; this.onAccepted = onAccepted;
+            this.reloader = reloader; this.decision = decision;
             d = act.getResources().getDisplayMetrics().density;
             night = (act.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
             bg = night ? 0xFF121212 : 0xFFFFFFFF;
@@ -112,10 +145,27 @@ public final class TermsGate {
                 w.setBackgroundDrawable(new ColorDrawable(bg));
                 w.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             }
-            current = dialog;
+            if (!declinable()) current = dialog;
             dialog.setOnDismissListener(x -> { if (current == dialog) current = null; });
+            if (declinable()) {
+                // the back button is "no" for the sign-in popup; for the Drive popup it does nothing
+                dialog.setOnKeyListener((d2, keyCode, event) -> {
+                    if (keyCode == android.view.KeyEvent.KEYCODE_BACK && event.getAction() == android.view.KeyEvent.ACTION_UP) { decline(); return true; }
+                    return keyCode == android.view.KeyEvent.KEYCODE_BACK;
+                });
+            }
             dialog.show();
             load();
+        }
+
+        boolean declinable() { return reloader != null; }
+
+        /** Sign-in popup only: answers "no" once. */
+        void decline() {
+            if (busy || decided) return;
+            decided = true;
+            dialog.dismiss();
+            if (decision != null) decision.accept(false);
         }
 
         View build() {
@@ -131,7 +181,10 @@ public final class TermsGate {
             LinearLayout titles = new LinearLayout(act);
             titles.setOrientation(LinearLayout.VERTICAL);
             title = text(tr("Terms of Service", "Điều khoản dịch vụ"), 22, fg, true);
-            subtitle = text(tr("Please read and accept the Terms of Service and Privacy Policy to keep using Van Vat Drive.",
+            subtitle = text(declinable()
+                    ? tr("Please read and accept the Terms of Service and Privacy Policy to use your OpenEditz account.",
+                    "Vui lòng đọc và chấp nhận Điều khoản dịch vụ và Chính sách bảo mật để sử dụng tài khoản OpenEditz của bạn.")
+                    : tr("Please read and accept the Terms of Service and Privacy Policy to keep using Van Vat Drive.",
                     "Vui lòng đọc và chấp nhận Điều khoản dịch vụ và Chính sách bảo mật để tiếp tục sử dụng Van Vat Drive."), 14, muted, false);
             subtitle.setPadding(0, dp(4), 0, 0);
             titles.addView(title);
@@ -190,6 +243,16 @@ public final class TermsGate {
             gp.topMargin = dp(8);
             root.addView(go, gp);
 
+            if (declinable()) {
+                decline = new Button(act);
+                decline.setAllCaps(false);
+                decline.setText(tr("Decline and sign out", "Từ chối và đăng xuất"));
+                decline.setTextColor(muted);
+                decline.setBackgroundColor(Color.TRANSPARENT);
+                decline.setOnClickListener(v -> decline());
+                root.addView(decline, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+
             renderLoading();
             refresh();
             return root;
@@ -211,6 +274,7 @@ public final class TermsGate {
             go.setEnabled(ready && check.isChecked());
             go.setAlpha(go.isEnabled() ? 1f : 0.45f);
             go.setText(busy ? tr("Saving…", "Đang lưu…") : tr("Continue", "Tiếp tục"));
+            if (decline != null) decline.setEnabled(!busy);
         }
 
         // ── loading ─────────────────────────────────────────────────────────
@@ -225,7 +289,7 @@ public final class TermsGate {
             check.setChecked(false);
             renderLoading();
             refresh();
-            final String asked = lang != null ? lang : Locale.getDefault().getLanguage();
+            final String asked = lang != null ? lang : uiLang;
             IO.execute(() -> {
                 try {
                     Models.LegalDocument loaded = client.legalDocument(status.inline, asked);
@@ -351,7 +415,7 @@ public final class TermsGate {
         /** "I accept the {privacy} and {terms}": the two names are blue links to the full pages (the word order differs per language). */
         CharSequence acceptLabel() {
             String template = tr("I accept the {privacy} and {terms}", "Tôi chấp nhận {privacy} và {terms}");
-            String pageLang = doc != null && doc.lang != null ? doc.lang : Locale.getDefault().getLanguage();
+            String pageLang = doc != null && doc.lang != null ? doc.lang : uiLang;
             SpannableStringBuilder sb = new SpannableStringBuilder();
             int i = 0;
             while (i < template.length()) {
@@ -388,9 +452,36 @@ public final class TermsGate {
             IO.execute(() -> {
                 try {
                     client.acceptLegal(versions, shownLang);
-                    MAIN.post(() -> { busy = false; dialog.dismiss(); if (onAccepted != null) onAccepted.run(); });
+                    MAIN.post(() -> {
+                        busy = false;
+                        decided = true;
+                        dialog.dismiss();
+                        if (onAccepted != null) onAccepted.run();
+                        if (decision != null) decision.accept(true);
+                    });
                 } catch (Exception e) {
                     final boolean changed = e instanceof DriveException && "version_changed".equals(((DriveException) e).code);
+                    if (changed && reloader != null) {
+                        // New terms were published while this one was open: read the status again and show what is current.
+                        Models.LegalStatus fresh = null;
+                        try { fresh = reloader.load(); } catch (Exception ignored) { /* keep the old one and show the error */ }
+                        final Models.LegalStatus next = fresh;
+                        MAIN.post(() -> {
+                            busy = false;
+                            if (next != null && !next.required) {      // somebody accepted meanwhile: nothing left to ask
+                                decided = true;
+                                dialog.dismiss();
+                                if (decision != null) decision.accept(true);
+                                return;
+                            }
+                            if (next != null) status = next;
+                            load();
+                            error.setText(tr("The terms were updated while you were reading. Please read the new version.",
+                                    "Điều khoản vừa được cập nhật khi bạn đang đọc. Vui lòng đọc phiên bản mới."));
+                            error.setVisibility(View.VISIBLE);
+                        });
+                        return;
+                    }
                     MAIN.post(() -> {
                         busy = false;
                         error.setText(e.getMessage());
