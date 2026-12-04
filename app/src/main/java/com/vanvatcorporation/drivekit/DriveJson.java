@@ -27,6 +27,16 @@ final class DriveJson {
         }
     }
 
+    static double dbl(JsonObject o, String key, double fallback) {
+        JsonElement e = o == null ? null : o.get(key);
+        if (e == null || e.isJsonNull() || !e.isJsonPrimitive()) return fallback;
+        try {
+            return e.getAsDouble();
+        } catch (RuntimeException ex) {
+            return fallback;
+        }
+    }
+
     static boolean bool(JsonObject o, String key) {
         JsonElement e = o == null ? null : o.get(key);
         if (e == null || e.isJsonNull() || !e.isJsonPrimitive()) return false;

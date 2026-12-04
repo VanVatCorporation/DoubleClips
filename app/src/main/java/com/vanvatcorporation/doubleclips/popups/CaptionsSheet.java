@@ -1,0 +1,491 @@
+package com.vanvatcorporation.doubleclips.popups;
+
+import android.view.View;
+import android.widget.AdapterView;
+import android.widget.CheckBox;
+import android.widget.Spinner;
+import android.widget.TextView;
+
+import com.vanvatcorporation.doubleclips.CaptionAudio;
+import com.vanvatcorporation.doubleclips.CaptionPlanner;
+import com.vanvatcorporation.doubleclips.ClipGrouping;
+import com.vanvatcorporation.doubleclips.R;
+import com.vanvatcorporation.doubleclips.SttPricing;
+import com.vanvatcorporation.doubleclips.activities.EditingActivity;
+import com.vanvatcorporation.doubleclips.dynamiclibs.auth.OpenEditzServices;
+import com.vanvatcorporation.drivekit.DriveException;
+import com.vanvatcorporation.drivekit.QuotaUi;
+import com.vanvatcorporation.drivekit.SttClient;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Auto captions: sends the audio of the timeline (or of the selected clips) to the speech-to-text service, optionally has the
+ * transcript translated, and puts the result on ONE new track of text clips that share one group id (so the whole transcript moves as one).
+ * The same flow as the desktop editor's Captions tab.
+ */
+public final class CaptionsSheet extends TextAiSheet {
+    /** Caption clips share a group id with this prefix: "delete current captions" finds them by it. */
+    public static final String GROUP_PREFIX = "cap-";
+    private static final float CAPTION_OFFSET_Y = 0.30f;
+    private static final float MIN_CLIP_DURATION = 0.1f;
+    private static final String PREF_LANGUAGE = "captions_language";
+    private static final String AUTO = "auto";
+
+    private final SttClient stt;
+
+    private Spinner range, language, translateTo;
+    private CheckBox keepOriginal, deleteOld, useLook;
+    private TextView transcript;
+
+    private final SttClient.Language autoLanguage;
+    private final SttClient.Language noTranslation;
+    private volatile SttClient.Me me;
+    private volatile String jobId;
+    private boolean languagesReady;
+    private final List<SttClient.Language> languages = new ArrayList<>();
+
+    public CaptionsSheet(TextAiHost host) {
+        super(host);
+        stt = OpenEditzServices.stt(act);
+        autoLanguage = new SttClient.Language(AUTO, act.getString(R.string.ai_auto_detect));
+        noTranslation = new SttClient.Language("", act.getString(R.string.ai_dont_translate));
+    }
+
+    @Override
+    protected void build() {
+        heading(R.string.ai_captions_title);
+
+        label(R.string.ai_captions_range);
+        range = spinner(Arrays.asList(s(R.string.ai_range_whole), s(R.string.ai_range_selected)));
+        range.setOnItemSelectedListener(refresher());
+
+        label(R.string.ai_captions_spoken_language);
+        language = spinner(new ArrayList<>(Collections.singletonList(autoLanguage)));
+        language.setOnItemSelectedListener(refresher());
+
+        label(R.string.ai_translate_to);
+        translateTo = spinner(new ArrayList<>(Collections.singletonList(noTranslation)));
+        translateTo.setOnItemSelectedListener(refresher());
+        keepOriginal = check(R.string.ai_keep_original_two_lines, false);
+        keepOriginal.setVisibility(View.GONE);
+
+        useLook = check(R.string.ai_use_selected_look, false);
+        deleteOld = check(R.string.ai_delete_old_captions, false);
+
+        transcript = new TextView(act);
+        transcript.setTextSize(12);
+        transcript.setAlpha(0.8f);
+        transcript.setMaxLines(6);
+        transcript.setVisibility(View.GONE);
+        root.addView(transcript);
+
+        buildFooter(R.string.ai_generate_captions);
+        primary.setOnClickListener(v -> generate());
+        cancel.setOnClickListener(v -> requestCancel());
+    }
+
+    private AdapterView.OnItemSelectedListener refresher() {
+        return new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) { refreshState(); }
+            @Override public void onNothingSelected(AdapterView<?> parent) { }
+        };
+    }
+
+    @Override
+    protected void onShown() {
+        OpenEditzServices.askTermsOn(act);
+        refreshState();
+        loadMe();
+        loadLanguages();
+    }
+
+    // ── state ───────────────────────────────────────────────────────────────
+
+    private boolean selectedRange() { return range != null && range.getSelectedItemPosition() == 1; }
+
+    /** {start, end} in timeline seconds of what will be transcribed; {-1,-1} when there is nothing to do. */
+    private double[] currentRange() {
+        if (selectedRange()) return CaptionAudio.rangeOf(host.selectedClips());
+        double end = host.timeline().duration;
+        return end > 0 ? new double[]{0, end} : new double[]{-1, -1};
+    }
+
+    private EditingActivity.Clip selectedTextClip() {
+        for (EditingActivity.Clip c : host.selectedClips()) if (c.type == EditingActivity.ClipType.TEXT) return c;
+        return null;
+    }
+
+    private String languageCode() {
+        Object o = language.getSelectedItem();
+        String code = o instanceof SttClient.Language ? ((SttClient.Language) o).code : AUTO;
+        return AUTO.equals(code) ? null : code;
+    }
+
+    private String translateCode() {
+        Object o = translateTo.getSelectedItem();
+        String code = o instanceof SttClient.Language ? ((SttClient.Language) o).code : "";
+        return code.isEmpty() ? null : code;
+    }
+
+    private void refreshState() {
+        if (primary == null) return;
+        boolean signedIn = stt.hasSession();
+        SttClient.Me m = me;
+        boolean translating = translateCode() != null;
+        keepOriginal.setVisibility(translating ? View.VISIBLE : View.GONE);
+        useLook.setEnabled(selectedTextClip() != null);
+        if (!useLook.isEnabled()) useLook.setChecked(false);
+
+        showQuota(m == null ? 0 : m.creditsUsed, m == null ? 0 : m.creditsLimit, m == null ? 0 : m.remaining(), signedIn);
+
+        double[] r = currentRange();
+        double seconds = Math.max(0, r[1] - r[0]);
+        String problem = null;
+        if (!signedIn) problem = s(R.string.ai_sign_in_needed);
+        else if (m != null && !m.ready) problem = s(R.string.ai_captions_offline);
+        else if (translating && m != null && !m.translateReady) problem = s(R.string.ai_translation_offline);
+        else if (r[1] < 0) problem = selectedRange() ? s(R.string.ai_select_clips_first) : s(R.string.ai_timeline_empty);
+        else if (m != null && m.maxAudioSeconds > 0 && seconds > m.maxAudioSeconds)
+            problem = s(R.string.ai_too_long, (int) Math.ceil(m.maxAudioSeconds / 60.0));
+
+        if (m != null && r[1] >= 0) {
+            double cost = SttPricing.estimate(seconds, m.creditsPerAudioMinute, m.minBilledSeconds, m.autoDetectSurchargeCredits,
+                    m.wordTimestampsMultiplier, languageCode() == null, false, m.translateCreditsPerAudioMinute, translating);
+            costText.setText(s(R.string.ai_estimated_cost, credits(Math.ceil(cost * 10) / 10.0)));
+            costText.setTextColor(cost > m.remaining() ? 0xFFE53935 : quotaText.getTextColors().getDefaultColor());
+        } else {
+            costText.setText("");
+        }
+
+        if (!running) {
+            primary.setEnabled(problem == null && m != null && languagesReady);
+            if (problem != null) setStatus(problem, false);
+            else if (status.getText().length() == 0 || statusIsHint) setStatus("", false);
+            statusIsHint = problem != null;
+        }
+    }
+
+    private boolean statusIsHint;
+
+    // ── loading ─────────────────────────────────────────────────────────────
+
+    private void loadMe() {
+        if (!stt.hasSession()) { me = null; refreshState(); return; }
+        new Thread(() -> {
+            try {
+                SttClient.Me m = stt.me();
+                onUi(() -> { me = m; refreshState(); });
+            } catch (IOException e) {
+                onUi(() -> { if (!running) setStatus(describe(e), true); });
+            }
+        }, "captions-me").start();
+    }
+
+    private void loadLanguages() {
+        if (languagesReady || !stt.hasSession()) return;
+        new Thread(() -> {
+            try {
+                List<SttClient.Language> all = new ArrayList<>(stt.languages());
+                final java.text.Collator collator = java.text.Collator.getInstance();
+                Collections.sort(all, (a, b) -> collator.compare(a.name, b.name));
+                onUi(() -> {
+                    languages.clear();
+                    languages.addAll(all);
+                    List<SttClient.Language> spoken = new ArrayList<>();
+                    spoken.add(autoLanguage);
+                    spoken.addAll(all);
+                    List<SttClient.Language> target = new ArrayList<>();
+                    target.add(noTranslation);                       // translation always starts off: it costs credits
+                    target.addAll(all);
+                    setItems(language, spoken);
+                    setItems(translateTo, target);
+                    String saved = prefs.getString(PREF_LANGUAGE, AUTO);
+                    for (int i = 0; i < spoken.size(); i++) if (spoken.get(i).code.equals(saved)) language.setSelection(i);
+                    language.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                        @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
+                            Object o = language.getSelectedItem();
+                            if (o instanceof SttClient.Language) prefs.edit().putString(PREF_LANGUAGE, ((SttClient.Language) o).code).apply();
+                            refreshState();
+                        }
+                        @Override public void onNothingSelected(AdapterView<?> p) { }
+                    });
+                    languagesReady = true;
+                    refreshState();
+                });
+            } catch (IOException ignored) {
+                /* the sheet stays on auto-detect with Generate disabled: reopening it retries */
+            }
+        }, "captions-languages").start();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void setItems(Spinner sp, List<SttClient.Language> items) {
+        android.widget.ArrayAdapter<SttClient.Language> a = (android.widget.ArrayAdapter<SttClient.Language>) sp.getAdapter();
+        a.clear();
+        a.addAll(items);
+        a.notifyDataSetChanged();
+    }
+
+    // ── the job ─────────────────────────────────────────────────────────────
+
+    private void requestCancel() {
+        cancelRequested = true;
+        cancel.setEnabled(false);
+        setStatus(s(R.string.ai_canceling), false);
+        final String id = jobId;
+        if (id != null) new Thread(() -> { try { stt.cancel(id); } catch (IOException ignored) { /* the final read tells */ } }, "captions-cancel").start();
+    }
+
+    /** Thrown inside the worker to leave through the normal ending when the user cancelled before the job existed. */
+    private static final class CancellationFlow extends RuntimeException {
+        CancellationFlow() { super(null, null, false, false); }
+    }
+
+    private void generate() {
+        if (running) return;
+        double[] r = currentRange();
+        if (r[1] < 0) return;
+        final double rangeStart = r[0], rangeEnd = r[1];
+        final String code = languageCode();
+        final String target = translateCode();                    // null = no translation
+        final boolean bothLines = target != null && keepOriginal.isChecked();
+        final boolean replaceOld = deleteOld.isChecked();
+        final EditingActivity.Timeline source = host.timeline();
+        final EditingActivity.Timeline mix = selectedRange() ? CaptionAudio.onlyClips(source, identitySet(host.selectedClips())) : source;
+        // The look is fixed NOW, so editing the clip while the job runs changes nothing.
+        final EditingActivity.Clip pattern = useLook.isChecked() && selectedTextClip() != null ? new EditingActivity.Clip(selectedTextClip()) : null;
+
+        cancelRequested = false;
+        jobId = null;
+        primary.setEnabled(false);
+        setRunning(true);
+        transcript.setText("");
+        transcript.setVisibility(View.VISIBLE);
+        setStatus(s(R.string.ai_preparing_audio), false);
+
+        new Thread(() -> {
+            File audio = null;
+            List<SttClient.Segment> heard = new ArrayList<>();
+            Map<Integer, String> translated = new LinkedHashMap<>();       // segment id -> its translation
+            int translatedCount = 0;                                        // how many items the server has sent (translationSince)
+            SttClient.Job last = null;
+            String failure = null;
+            try {
+                audio = CaptionAudio.extract(act, host.settings(), mix, host.project(), rangeStart, rangeEnd);
+                if (cancelRequested) throw new CancellationFlow();
+
+                onUi(() -> setStatus(s(R.string.ai_sending_audio), false));
+                SttClient.Job job = stt.submit(audio, code, false, target);
+                jobId = job.id;
+                last = job;
+                if (cancelRequested) { try { stt.cancel(job.id); } catch (IOException ignored) { /* the final read tells */ } }
+                int errors = 0;
+                while (true) {
+                    try {
+                        job = stt.job(job.id, heard.size(), translatedCount);
+                        errors = 0;
+                    } catch (DriveException e) {
+                        if ("not_found".equals(e.code) || e.isUnauthorized()) throw e;
+                        if (++errors >= 5) throw e;
+                        Thread.sleep(2000);
+                        continue;
+                    } catch (IOException e) {
+                        if (++errors >= 5) throw e;
+                        Thread.sleep(2000);
+                        continue;
+                    }
+                    last = job;
+                    final List<SttClient.Segment> fresh = new ArrayList<>(job.segments);
+                    heard.addAll(fresh);
+                    if (job.translation != null) {
+                        translatedCount += job.translation.items.size();
+                        for (SttClient.TranslatedItem item : job.translation.items) translated.put(item.id, item.text);
+                    }
+                    final SttClient.Job shown = job;
+                    onUi(() -> showProgress(shown, fresh));
+                    if (job.isOver()) break;
+                    Thread.sleep(1500);
+                }
+            } catch (CancellationFlow e) {
+                cancelRequested = true;
+            } catch (CaptionAudio.NoAudioException e) {
+                failure = s(R.string.ai_no_audio_in_range);
+            } catch (DriveException e) {
+                if (e instanceof SttClient.SttError && isQuota(e)) {
+                    final SttClient.SttError q = (SttClient.SttError) e;
+                    onUi(() -> QuotaUi.blocked(act, s(R.string.ai_compute_quota), quotaMessage(q)));
+                    failure = s(R.string.ai_not_enough_quota);
+                } else if (e.isTosRequired()) {
+                    // The popup was shown (and the call repeated if accepted): getting here means the user declined, or could not be asked.
+                    failure = s(R.string.ai_accept_terms_captions);
+                } else {
+                    failure = describe(e);
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                failure = s(R.string.ai_interrupted);
+            } catch (IOException e) {
+                failure = describe(e);
+            } finally {
+                if (audio != null) audio.delete();
+            }
+            finish(last, heard, translated, target, bothLines, failure, rangeStart, rangeEnd, pattern, replaceOld);
+        }, "captions-job").start();
+    }
+
+    private static Set<EditingActivity.Clip> identitySet(List<EditingActivity.Clip> clips) {
+        Set<EditingActivity.Clip> set = Collections.newSetFromMap(new IdentityHashMap<>());
+        set.addAll(clips);
+        return set;
+    }
+
+    private void showProgress(SttClient.Job job, List<SttClient.Segment> fresh) {
+        if (!running) return;
+        boolean queued = "queued".equals(job.phase) || "queued".equals(job.status);
+        if (queued) {
+            setStatus(job.position > 0 ? s(R.string.ai_waiting_in_line, job.position) : s(R.string.ai_waiting), false);
+            progress.setIndeterminate(true);
+        } else {
+            boolean translatingNow = "translating".equals(job.phase);
+            setStatus(s(translatingNow ? R.string.ai_translating : R.string.ai_transcribing), false);
+            progress.setIndeterminate(false);
+            progress.setMax(1000);
+            progress.setProgress((int) Math.max(5, Math.min(1000, job.progress * 1000)));
+        }
+        if (!fresh.isEmpty()) {
+            StringBuilder sb = new StringBuilder(transcript.getText());
+            for (SttClient.Segment sg : fresh) sb.append(sb.length() == 0 ? "" : "\n").append(sg.text == null ? "" : sg.text.trim());
+            transcript.setText(sb);
+        }
+    }
+
+    private void finish(SttClient.Job last, List<SttClient.Segment> heard, Map<Integer, String> translated, String target,
+                        boolean bothLines, String failure, double rangeStart, double rangeEnd, EditingActivity.Clip pattern, boolean replaceOld) {
+        final boolean canceled = cancelRequested;
+        final boolean jobFailed = last != null && last.isFailed();
+        final String jobError = last != null && last.errorMessage != null ? last.errorMessage : null;
+        final double charged = last != null ? last.chargedCredits : 0;
+        final String detected = last != null ? last.language : null;
+        final List<SttClient.Segment> segments = new ArrayList<>(heard);
+        final SttClient.Translation tr = last != null ? last.translation : null;
+        final Map<Integer, String> translations = new LinkedHashMap<>(translated);
+        onUi(() -> {
+            String message;
+            boolean error = false;
+            if (canceled) {
+                message = s(R.string.ai_canceled_refunded);
+            } else if (failure != null) {
+                message = failure;
+                error = true;
+            } else {
+                // done, or failed half way: whatever was heard is kept.
+                // What each caption says: the original, or (when translating) the translation of the same segment, falling back to the
+                // original wherever a segment has none. Both lists have the same times, so they plan into the same clips.
+                boolean useTranslation = target != null && !translations.isEmpty();
+                List<CaptionPlanner.Seg> originalSegs = new ArrayList<>();
+                List<CaptionPlanner.Seg> segs = new ArrayList<>();
+                for (SttClient.Segment sg : segments) {
+                    originalSegs.add(new CaptionPlanner.Seg(sg.start, sg.end, sg.text));
+                    String t = useTranslation ? translations.get(sg.id) : null;
+                    segs.add(new CaptionPlanner.Seg(sg.start, sg.end, t == null || t.trim().isEmpty() ? sg.text : t));
+                }
+                int fps = host.frameRate() > 0 ? host.frameRate() : 30;
+                List<CaptionPlanner.Spec> specs = CaptionPlanner.plan(segs, rangeStart, rangeEnd, fps, MIN_CLIP_DURATION);
+                List<String> texts = null;                       // two-line captions: the original, then the translation
+                if (useTranslation && bothLines) {
+                    List<CaptionPlanner.Spec> originals = CaptionPlanner.plan(originalSegs, rangeStart, rangeEnd, fps, MIN_CLIP_DURATION);
+                    boolean same = originals.size() == specs.size();
+                    for (int i = 0; same && i < specs.size(); i++) same = originals.get(i).start == specs.get(i).start;
+                    if (same) {
+                        texts = new ArrayList<>();
+                        for (int i = 0; i < specs.size(); i++) {
+                            String a = originals.get(i).text, b = specs.get(i).text;
+                            texts.add(a.equals(b) ? b : a + "\n" + b);
+                        }
+                    }
+                }
+                if (specs.isEmpty()) {
+                    message = jobFailed && jobError != null ? jobError : s(R.string.ai_no_speech);
+                    error = jobFailed;
+                } else {
+                    String group = GROUP_PREFIX + ClipGrouping.newId().substring(2);
+                    List<EditingActivity.Clip> clips = new ArrayList<>();
+                    for (int i = 0; i < specs.size(); i++) {
+                        CaptionPlanner.Spec spec = specs.get(i);
+                        clips.add(makeClip(spec, texts == null ? spec.text : texts.get(i), group, pattern));
+                    }
+                    host.placeCaptions(clips, replaceOld);
+                    message = s(R.string.ai_captions_added, clips.size())
+                            + (detected != null && !detected.isEmpty() ? " • " + detected : "")
+                            + (useTranslation ? " → " + target : "")
+                            + (charged > 0 ? " • " + s(R.string.ai_credits_used, credits(charged)) : "");
+                    String translationNote = target == null ? null : translationNote(tr, useTranslation);
+                    if (translationNote != null) message += "\n" + translationNote;
+                    if (jobFailed) {
+                        message += "\n" + s(R.string.ai_run_stopped_early);
+                        error = true;
+                    }
+                }
+            }
+            setRunning(false);
+            transcript.setVisibility(View.GONE);
+            setStatus(message, error);
+            statusIsHint = false;
+            loadMe();
+            refreshState();
+        });
+    }
+
+    /** One line about the translation when it did not (fully) happen; null when all is well. The transcript is always kept. */
+    private String translationNote(SttClient.Translation tr, boolean translatedSome) {
+        if (tr == null) return translatedSome ? null : s(R.string.ai_translation_did_not_run);
+        if (tr.isSkipped()) {
+            if ("same_language".equals(tr.skipReason)) return s(R.string.ai_translation_same_language);
+            if ("unknown_source".equals(tr.skipReason)) return s(R.string.ai_translation_unknown_source);
+            return s(R.string.ai_translation_nothing);
+        }
+        if (tr.isFailed() && translatedSome) return s(R.string.ai_translation_stopped_early);
+        if (tr.isFailed() || !translatedSome) return s(R.string.ai_translation_failed);
+        return null;
+    }
+
+    private EditingActivity.Clip makeClip(CaptionPlanner.Spec spec, String text, String group, EditingActivity.Clip pattern) {
+        EditingActivity.Clip c;
+        if (pattern != null) {
+            // The selected text clip is the pattern: everything of it (look, place, animations) except time, words and grouping.
+            c = new EditingActivity.Clip(pattern);
+            c.startTime = spec.start;
+            c.duration = spec.duration;
+            c.originalDuration = spec.duration;
+            c.startClipTrim = 0;
+            c.endClipTrim = 0;
+            c.endTransition = null;
+            c.endTransitionEnabled = false;
+            c.templateGroup = null;
+            c.isLockedForTemplate = false;
+        } else {
+            c = new EditingActivity.Clip("Caption", spec.start, spec.duration, 0, EditingActivity.ClipType.TEXT, false, 0, 0);
+            c.fontSize = 36;
+            int h = host.videoHeight();
+            if (h > 0) c.videoProperties.valuePosY = CAPTION_OFFSET_Y * h;
+        }
+        c.textContent = text;
+        c.groupId = group;
+        return c;
+    }
+
+    @Override
+    protected void onDismissed() {
+        // nothing to release: a job keeps running only while the sheet is locked open
+    }
+}

@@ -136,5 +136,12 @@
             app:navIcon="@drawable/baseline_upload_file_24"
             app:navText="@string/export_3" />
 
+        <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
+            android:id="@+id/translateButton"
+            android:layout_width="64dp"
+            android:layout_height="match_parent"
+            app:navIcon="@drawable/baseline_translate_24"
+            app:navText="@string/ai_nav_translate" />
+
     </LinearLayout>
 </HorizontalScrollView>
