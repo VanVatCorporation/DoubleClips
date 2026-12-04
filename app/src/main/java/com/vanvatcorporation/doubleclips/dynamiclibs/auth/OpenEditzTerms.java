@@ -55,8 +55,18 @@ public final class OpenEditzTerms {
      * Calls made while a check is running share its answer.
      */
     public static void ensureAccepted(Activity act, Consumer<Boolean> done) {
+        ensureAccepted(act, false, done);
+    }
+
+    /**
+     * Same, and {@code force} ignores what was already accepted in this run of the app: for a service that answered
+     * {@code 403 tos_required}, which means new terms were published since.
+     */
+    public static void ensureAccepted(Activity act, boolean force, Consumer<Boolean> done) {
         final User user = AuthRepository.getInstance(act).getCurrentUser();
-        if (user == null || user.getId() == null || user.getId().equals(acceptedFor)) { done.accept(true); return; }
+        if (user == null || user.getId() == null) { done.accept(true); return; }
+        if (force) synchronized (OpenEditzTerms.class) { acceptedFor = null; }
+        if (user.getId().equals(acceptedFor)) { done.accept(true); return; }
         synchronized (OpenEditzTerms.class) {
             waiting.add(done);
             if (inFlight) return;
@@ -81,6 +91,25 @@ public final class OpenEditzTerms {
                 });
             });
         });
+    }
+
+    /**
+     * For a worker thread that got {@code 403 tos_required}: shows the terms popup on {@code act} and blocks until the user answers.
+     * True = accepted (repeat the call); false = declined (they were signed out) or it could not be asked. Never call it from the
+     * main thread (it would wait for itself): it answers false there.
+     */
+    public static boolean acceptNowBlocking(Activity act) {
+        if (act == null || Looper.myLooper() == Looper.getMainLooper()) return false;
+        final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+        final boolean[] result = {false};
+        MAIN.post(() -> ensureAccepted(act, true, ok -> { result[0] = ok; latch.countDown(); }));
+        try {
+            latch.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+        return result[0];
     }
 
     private static void finish(boolean ok, String acceptedUser) {

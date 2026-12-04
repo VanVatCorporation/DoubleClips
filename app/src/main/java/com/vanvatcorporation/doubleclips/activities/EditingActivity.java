@@ -1539,6 +1539,10 @@ public class EditingActivity extends AppCompatActivityImpl {
         toolbarDefault.findViewById(R.id.importTrackButton).setOnClickListener(v -> {
             importSingularTrack();
         });
+        toolbarDefault.findViewById(R.id.captionsButton).setOnClickListener(v -> openCaptions());
+        toolbarDefault.findViewById(R.id.translateButton).setOnClickListener(v -> openTranslate());
+        toolbarClip.findViewById(R.id.translateButton).setOnClickListener(v -> openTranslate());
+        toolbarClips.findViewById(R.id.translateButton).setOnClickListener(v -> openTranslate());
         toolbarDefault.findViewById(R.id.voiceoverButton).setOnClickListener(v -> {
             if (isPlaying && !voiceoverRecording) stopPlayback(false);
             if (voiceover == null) voiceover = new VoiceoverController(createVoiceoverHost());
@@ -3155,6 +3159,92 @@ public class EditingActivity extends AppCompatActivityImpl {
      * Execute a command through the command manager.
      * This is the preferred way to perform editing operations.
      */
+    // ===========================       CAPTIONS & TRANSLATE       ====================================
+
+    /** Auto captions (speech-to-text, optionally translated): the audio of the timeline or of the selected clips becomes a track of text clips. */
+    private void openCaptions() {
+        if (isPlaying) stopPlayback(false);
+        new com.vanvatcorporation.doubleclips.popups.CaptionsSheet(textAiHost()).show();
+    }
+
+    /** Translates the text of the selected text clips (and their group), or of all the text on the timeline. */
+    private void openTranslate() {
+        if (isPlaying) stopPlayback(false);
+        new com.vanvatcorporation.doubleclips.popups.TranslateSheet(textAiHost()).show();
+    }
+
+    private com.vanvatcorporation.doubleclips.popups.TextAiHost textAiHost() {
+        final EditingActivity self = this;
+        return new com.vanvatcorporation.doubleclips.popups.TextAiHost() {
+            @Override public android.app.Activity activity() { return self; }
+            @Override public Timeline timeline() { return timeline; }
+            @Override public VideoSettings settings() { return settings; }
+            @Override public MainAreaScreen.ProjectData project() { return properties; }
+            @Override public List<Clip> selectedClips() {
+                List<Clip> list = new ArrayList<>();
+                if (isClipSelectMultiple) { for (Clip c : selectedClips) if (c != null) list.add(c); }
+                else if (selectedClip != null) list.add(selectedClip);
+                return list;
+            }
+            @Override public int frameRate() { return settings == null ? 30 : settings.frameRate; }
+            @Override public int videoHeight() { return settings == null ? 0 : settings.videoHeight; }
+            @Override public void placeCaptions(List<Clip> clips, boolean replaceOld) { placeCaptionClips(clips, replaceOld); }
+            @Override public void replaceTexts(Map<Clip, String> newText) { applyTranslatedTexts(newText); }
+            @Override public void addTranslatedCopies(Map<Clip, Clip> copies) { placeTranslatedCopies(copies); }
+        };
+    }
+
+    /**
+     * Puts the generated captions on ONE new track (or, replacing the previous captions, on the track they were on), as a single undo
+     * step. They already share one group id, so the whole transcript moves as one.
+     */
+    private void placeCaptionClips(List<Clip> clips, boolean replaceOld) {
+        if (clips.isEmpty()) return;
+        BatchCommand batch = new BatchCommand("Generate captions");
+        int track = timeline.tracks.size();   // a new track on top
+        if (replaceOld) {
+            List<Clip> old = new ArrayList<>();
+            for (Clip c : timeline.getAllClips()) {
+                if (c.groupId != null && c.groupId.startsWith(com.vanvatcorporation.doubleclips.popups.CaptionsSheet.GROUP_PREFIX)) old.add(c);
+            }
+            if (!old.isEmpty()) {
+                int first = old.get(0).trackIndex;
+                boolean oneTrack = true;
+                for (Clip c : old) if (c.trackIndex != first) oneTrack = false;
+                if (oneTrack) track = first;
+                batch.addCommand(new DeleteClipsCommand(this, old));
+            }
+        }
+        List<AddClipsCommand.Entry> entries = new ArrayList<>();
+        for (Clip c : clips) entries.add(new AddClipsCommand.Entry(c, track));
+        batch.addCommand(new AddClipsCommand(this, entries));
+        executeCommand(batch);
+        if (timelineRenderer != null) timelineRenderer.renderNow(currentTime);
+    }
+
+    /** Replaces the text of the clips in one undo step. */
+    private void applyTranslatedTexts(Map<Clip, String> newText) {
+        BatchCommand batch = new BatchCommand("Translate text");
+        for (Map.Entry<Clip, String> e : newText.entrySet()) {
+            batch.addCommand(new ClipPropertyCommand<String>(this, e.getKey(), "text", e.getKey().textContent, e.getValue(), (c, v) -> c.textContent = v));
+        }
+        executeCommand(batch);
+        if (timelineRenderer != null) {
+            timelineRenderer.renderNow(currentTime);
+            timelineRenderer.refreshGizmo();
+        }
+    }
+
+    /** Adds each translated twin on one new track above everything, at the time of its original, as one undo step. */
+    private void placeTranslatedCopies(Map<Clip, Clip> copies) {
+        if (copies.isEmpty()) return;
+        int track = timeline.tracks.size();
+        List<AddClipsCommand.Entry> entries = new ArrayList<>();
+        for (Clip twin : copies.values()) entries.add(new AddClipsCommand.Entry(twin, track));
+        executeCommand(new AddClipsCommand(this, entries));
+        if (timelineRenderer != null) timelineRenderer.renderNow(currentTime);
+    }
+
     public void executeCommand(CommandUtils.Command cmd) {
         actionManager.executeCommand(cmd);
     }
