@@ -150,4 +150,7 @@
     <string name="assets_folder_empty">This folder has no video, image or audio files.</string>
     <string name="assets_folder_added">\"%1$s\" was added to the project files (%2$d files).</string>
     <string name="assets_folder_truncated">The folder is bigger than the app takes in one go, so only the first part was added.</string>
+
+    <string name="assets_preview_play">Play preview</string>
+    <string name="assets_preview_failed">This file couldn\'t be played or shown here. Get it to open it.</string>
 </resources>

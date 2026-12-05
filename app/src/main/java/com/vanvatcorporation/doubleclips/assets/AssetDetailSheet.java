@@ -76,6 +76,16 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
     private ProjectsProvider projects;
 
     private TextView notice;
+    // preview: the cover picture, or a streamed player / image in its place
+    private ImageView coverImage, kindIcon, playButton, closeButton;
+    private android.widget.VideoView videoView;
+    private View previewLoading;
+    private TextView nowPlaying;
+    private LinearLayout treeBox;
+    private AssetsClient.FolderTree folderTree;
+    private final java.util.Set<String> closedFolders = new java.util.HashSet<>();
+    private String playingEntryId;
+    private int previewGeneration;
     private MaterialButton getButton, saveButton;
     private View progressRow;
     private LinearProgressIndicator progressBar;
@@ -117,8 +127,22 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
         if (asset == null) return root;
         Context context = requireContext();
 
-        ((ImageView) root.findViewById(R.id.detailKindIcon)).setImageResource(AssetUi.icon(asset.kind));
-        AssetImages.load(root.findViewById(R.id.detailPreview), asset.previewUrl, 1000);
+        kindIcon = root.findViewById(R.id.detailKindIcon);
+        kindIcon.setImageResource(AssetUi.icon(asset.kind));
+        coverImage = root.findViewById(R.id.detailPreview);
+        AssetImages.load(coverImage, asset.previewUrl, 1000);
+        videoView = root.findViewById(R.id.detailVideo);
+        playButton = root.findViewById(R.id.detailPlay);
+        closeButton = root.findViewById(R.id.detailPreviewClose);
+        previewLoading = root.findViewById(R.id.detailPreviewLoading);
+        nowPlaying = root.findViewById(R.id.detailNowPlaying);
+        treeBox = root.findViewById(R.id.detailTree);
+        closeButton.setOnClickListener(v -> stopPreview());
+        if (asset.kind == AssetKind.VIDEO || asset.kind == AssetKind.AUDIO) {
+            playButton.setVisibility(View.VISIBLE);
+            playButton.setOnClickListener(v -> startPreview(streamUrl("/assets/" + asset.id + "/content?inline=1&preview=1"),
+                    asset.kind == AssetKind.VIDEO ? AssetKind.VIDEO : AssetKind.AUDIO, asset.title, null));
+        }
         ((TextView) root.findViewById(R.id.detailTitle)).setText(asset.title);
         ((TextView) root.findViewById(R.id.detailMeta)).setText(AssetUi.singular(context, asset.kind) + "  \u00b7  "
                 + (asset.kind.isFolder() ? "" : AssetUi.size(asset.size) + "  \u00b7  ") + "\u2193 " + AssetUi.count(asset.downloads));
@@ -177,6 +201,8 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
 
     @Override
     public void onDestroyView() {
+        if (videoView != null) videoView.stopPlayback();
+        previewGeneration++;
         if (cancel != null) cancel.set(true);   // closing the sheet stops a running download
         super.onDestroyView();
     }
@@ -223,12 +249,181 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
         IO.execute(() -> {
             try {
                 AssetsClient.FolderTree tree = client.tree(asset);
+                onUi(() -> { folderTree = tree; renderTree(); });
                 String line = AssetUi.singular(requireContext(), asset.kind) + "  \u00b7  "
                         + getResources().getQuantityString(R.plurals.folder_files, tree.fileCount, tree.fileCount)
                         + "  \u00b7  " + AssetUi.size(tree.totalSize) + "  \u00b7  \u2193 " + AssetUi.count(asset.downloads);
                 onUi(() -> meta.setText(line));
             } catch (Exception ignored) { /* the summary is a nicety */ }
         });
+    }
+
+    // ---- preview: play / show without downloading ----------------------------------------------------------
+
+    private String streamUrl(String path) {
+        return AssetsSession.get(requireContext().getApplicationContext()).drive().absoluteUrl("/api/v2/drive" + path);
+    }
+
+    /** The media kind of a file of a folder asset (by its extension), or null when it can't be previewed. */
+    @Nullable
+    private static AssetKind mediaKindOf(String fileName) {
+        AssetKind k = AssetKind.detect(fileName);
+        return k == AssetKind.VIDEO || k == AssetKind.AUDIO || k == AssetKind.IMAGE ? k : null;
+    }
+
+    /** Streams {@code url} (the login goes along with every request; the server answers ranges, so seeking works). */
+    private void startPreview(String url, AssetKind media, String title, @Nullable String entryId) {
+        if (!requireSignIn()) return;
+        final String header = AssetsSession.get(requireContext().getApplicationContext()).drive().authHeader();
+        final java.util.Map<String, String> headers = new java.util.HashMap<>();
+        if (header != null) headers.put("Authorization", header);
+        stopPlayback();
+        playingEntryId = entryId;
+        final int generation = ++previewGeneration;
+        playButton.setVisibility(View.GONE);
+        closeButton.setVisibility(View.VISIBLE);
+        nowPlaying.setText(title);
+        nowPlaying.setVisibility(View.VISIBLE);
+        previewLoading.setVisibility(View.VISIBLE);
+        renderTree();
+        if (media == AssetKind.IMAGE) {
+            videoView.setVisibility(View.GONE);
+            kindIcon.setVisibility(View.GONE);
+            coverImage.setImageDrawable(null);
+            coverImage.setVisibility(View.VISIBLE);
+            IO.execute(() -> {
+                android.graphics.Bitmap bitmap = null;
+                try (okhttp3.Response r = new okhttp3.OkHttpClient().newCall(new okhttp3.Request.Builder().url(url)
+                        .header("Authorization", header == null ? "" : header).build()).execute()) {
+                    if (r.isSuccessful() && r.body() != null) {
+                        byte[] bytes = r.body().bytes();
+                        android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+                        bounds.inJustDecodeBounds = true;
+                        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
+                        android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+                        o.inSampleSize = Math.max(1, Math.max(bounds.outWidth, bounds.outHeight) / 1600);
+                        bitmap = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
+                    }
+                } catch (Exception ignored) { /* shown below */ }
+                final android.graphics.Bitmap shown = bitmap;
+                onUi(() -> {
+                    if (generation != previewGeneration) return;
+                    previewLoading.setVisibility(View.GONE);
+                    if (shown != null) coverImage.setImageBitmap(shown);
+                    else showNotice(getString(R.string.assets_preview_failed), true);
+                });
+            });
+            return;
+        }
+        coverImage.setVisibility(View.INVISIBLE);
+        kindIcon.setVisibility(media == AssetKind.AUDIO ? View.VISIBLE : View.GONE);
+        videoView.setVisibility(View.VISIBLE);
+        android.widget.MediaController controller = new android.widget.MediaController(requireContext());
+        controller.setAnchorView(videoView);
+        videoView.setMediaController(controller);
+        videoView.setOnPreparedListener(mp -> {
+            if (generation != previewGeneration) return;
+            previewLoading.setVisibility(View.GONE);
+            mp.start();
+            controller.show(0);       // the controls stay up until the file is closed
+        });
+        videoView.setOnErrorListener((mp, what, extra) -> {
+            if (generation == previewGeneration) {
+                previewLoading.setVisibility(View.GONE);
+                showNotice(getString(R.string.assets_preview_failed), true);
+            }
+            return true;
+        });
+        videoView.setVideoURI(Uri.parse(url), headers);
+    }
+
+    private void stopPlayback() {
+        if (videoView != null) {
+            videoView.stopPlayback();
+            videoView.setMediaController(null);
+        }
+    }
+
+    /** Back to the cover picture. */
+    private void stopPreview() {
+        previewGeneration++;
+        stopPlayback();
+        playingEntryId = null;
+        videoView.setVisibility(View.GONE);
+        previewLoading.setVisibility(View.GONE);
+        closeButton.setVisibility(View.GONE);
+        nowPlaying.setVisibility(View.GONE);
+        kindIcon.setVisibility(View.VISIBLE);
+        coverImage.setVisibility(View.VISIBLE);
+        AssetImages.load(coverImage, asset.previewUrl, 1000);
+        if (asset.kind == AssetKind.VIDEO || asset.kind == AssetKind.AUDIO) playButton.setVisibility(View.VISIBLE);
+        renderTree();
+    }
+
+    /** The folder asset's files and sub-folders as an outline: a folder opens and closes, a media file plays / shows when tapped. */
+    private void renderTree() {
+        if (treeBox == null || folderTree == null) return;
+        treeBox.removeAllViews();
+        treeBox.setVisibility(View.VISIBLE);
+        float d = getResources().getDisplayMetrics().density;
+        java.util.Map<String, List<AssetsClient.FolderEntry>> byParent = new java.util.HashMap<>();
+        for (AssetsClient.FolderEntry e : folderTree.items) {
+            int slash = e.path.lastIndexOf('/');
+            String parent = slash < 0 ? "" : e.path.substring(0, slash);
+            List<AssetsClient.FolderEntry> list = byParent.get(parent);
+            if (list == null) { list = new ArrayList<>(); byParent.put(parent, list); }
+            list.add(e);
+        }
+        addTreeRow(folderTree.root, true, 0, false, null);
+        addTreeLevel(byParent, "", 1, d);
+    }
+
+    private void addTreeLevel(java.util.Map<String, List<AssetsClient.FolderEntry>> byParent, String folder, int depth, float d) {
+        List<AssetsClient.FolderEntry> list = byParent.get(folder);
+        if (list == null) return;
+        java.util.Collections.sort(list, (a, b) -> a.isFolder != b.isFolder ? (a.isFolder ? -1 : 1)
+                : a.path.substring(a.path.lastIndexOf('/') + 1).compareToIgnoreCase(b.path.substring(b.path.lastIndexOf('/') + 1)));
+        for (AssetsClient.FolderEntry e : list) {
+            String leaf = e.path.substring(e.path.lastIndexOf('/') + 1);
+            if (e.isFolder) {
+                boolean closed = closedFolders.contains(e.path);
+                addTreeRow(leaf, true, depth, !closed, e);
+                if (!closed) addTreeLevel(byParent, e.path, depth + 1, d);
+            } else {
+                addTreeRow(leaf, false, depth, false, e);
+            }
+        }
+    }
+
+    private void addTreeRow(String label, boolean isFolder, int depth, boolean open, @Nullable AssetsClient.FolderEntry entry) {
+        float d = getResources().getDisplayMetrics().density;
+        TextView row = new TextView(requireContext());
+        boolean root = entry == null && isFolder;
+        AssetKind media = entry != null && !isFolder ? mediaKindOf(label) : null;
+        String glyph = root ? "\u25BE  " : isFolder ? (open ? "\u25BE  " : "\u25B8  ")
+                : media == AssetKind.VIDEO ? "\u25B6  " : media == AssetKind.AUDIO ? "\u266A  " : "\u25A3  ";
+        row.setText(glyph + label + (entry != null && !isFolder && entry.size > 0 ? "   " + AssetUi.size(entry.size) : ""));
+        row.setSingleLine(true);
+        row.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        row.setTextSize(14f);
+        row.setTypeface(null, isFolder ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+        android.content.res.TypedArray colors = requireContext().obtainStyledAttributes(
+                new int[]{android.R.attr.textColorPrimary, android.R.attr.textColorSecondary});
+        row.setTextColor(media == null && !isFolder ? colors.getColor(1, 0xFF888888) : colors.getColor(0, 0xFF000000));
+        colors.recycle();
+        int pad = Math.round(12 * d);
+        row.setPadding(pad + Math.round(depth * 16 * d), Math.round(9 * d), pad, Math.round(9 * d));
+        if (entry != null && entry.id.equals(playingEntryId)) row.setBackgroundColor(0x33007AFF);
+        if (entry != null && isFolder) {
+            row.setOnClickListener(v -> {
+                if (!closedFolders.remove(entry.path)) closedFolders.add(entry.path);
+                renderTree();
+            });
+        } else if (entry != null && media != null) {
+            row.setOnClickListener(v -> startPreview(
+                    streamUrl("/assets/" + asset.id + "/entries/" + entry.id + "/content?inline=1"), media, entry.path, entry.id));
+        }
+        treeBox.addView(row);
     }
 
     /** Folder: into the open project, or into the project the user picks on the Assets tab. */
