@@ -30,7 +30,57 @@
                 android:layout_height="match_parent"
                 android:importantForAccessibility="no"
                 android:scaleType="fitCenter" />
+
+            <!-- Streams a video or audio file (the login goes along); MediaController draws the play / seek controls -->
+            <VideoView
+                android:id="@+id/detailVideo"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:layout_gravity="center"
+                android:visibility="gone" />
+
+            <ImageView
+                android:id="@+id/detailPlay"
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:layout_gravity="center"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/assets_preview_play"
+                android:src="@drawable/baseline_play_circle_24"
+                android:visibility="gone"
+                app:tint="#FFFFFFFF" />
+
+            <ProgressBar
+                android:id="@+id/detailPreviewLoading"
+                style="?android:attr/progressBarStyleLarge"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_gravity="center"
+                android:visibility="gone" />
+
+            <ImageView
+                android:id="@+id/detailPreviewClose"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_gravity="top|end"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@android:string/cancel"
+                android:padding="8dp"
+                android:src="@drawable/baseline_close_24"
+                android:visibility="gone"
+                app:tint="#FFFFFFFF" />
         </FrameLayout>
+
+        <TextView
+            android:id="@+id/detailNowPlaying"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="12sp"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/detailTitle"
@@ -73,6 +123,16 @@
             android:layout_marginTop="8dp"
             android:textColor="?attr/colorOnSurfaceVariant"
             android:textSize="14sp" />
+
+        <!-- A folder asset's outline: a folder opens and closes, a media file is previewed when tapped -->
+        <LinearLayout
+            android:id="@+id/detailTree"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="?attr/colorSurfaceContainerHighest"
+            android:orientation="vertical"
+            android:visibility="gone" />
 
         <LinearLayout
             android:layout_width="match_parent"

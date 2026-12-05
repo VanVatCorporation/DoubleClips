@@ -150,4 +150,7 @@
     <string name="assets_folder_empty">Thư mục này không có video, ảnh hay âm thanh.</string>
     <string name="assets_folder_added">Đã thêm \"%1$s\" vào tệp dự án (%2$d tệp).</string>
     <string name="assets_folder_truncated">Thư mục lớn hơn mức ứng dụng lấy một lần nên chỉ thêm phần đầu.</string>
+
+    <string name="assets_preview_play">Xem thử</string>
+    <string name="assets_preview_failed">Không phát hoặc hiển thị được tệp này ở đây. Hãy tải về để mở.</string>
 </resources>
