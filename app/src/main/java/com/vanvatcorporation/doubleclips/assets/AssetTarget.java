@@ -20,6 +20,12 @@ public interface AssetTarget {
      */
     String add(File file, AssetKind kind) throws AssetLibrary.InstallException;
 
+    /** The open project's folder on disk: a folder asset is added under its Clips folder. */
+    String projectPath();
+
+    /** Files were added to the project's Clips (a folder asset): refresh the files panel. Called on the main thread. */
+    default void onFilesAdded() { }
+
     /** An effect or an animation pack was just installed in the app: refresh whatever lists show them. Called on the main thread. */
     default void onInstalled(AssetKind kind) { }
 }

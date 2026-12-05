@@ -165,6 +165,56 @@ public final class AssetLibrary {
         return target.getName();
     }
 
+    // ---- folders -----------------------------------------------------------------------------------------
+
+    /** One path piece of a folder asset that is safe to use as a file name on this phone. */
+    private static boolean safePiece(String piece) {
+        return piece != null && !piece.trim().isEmpty() && !piece.equals(".") && !piece.equals("..")
+                && !piece.matches(".*[\\\\/:*?\"<>|].*") && piece.indexOf('\0') < 0;
+    }
+
+    /** A relative path from the server ("Intro/a.mp4") is only used when every piece of it is safe (nothing can climb out of the folder). */
+    public static boolean isSafePath(String path) {
+        if (path == null || path.isEmpty() || path.startsWith("/")) return false;
+        for (String piece : path.split("/", -1)) if (!safePiece(piece)) return false;
+        return true;
+    }
+
+    /** Makes Clips/&lt;name&gt; for a folder asset (a taken name gets " (1)") and returns its name. */
+    public static String beginFolder(String projectPath, String name) throws InstallException {
+        if (projectPath == null) throw new InstallException("There is no project to add the folder to.");
+        String clean = name == null ? "" : name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim();
+        while (clean.startsWith(".")) clean = clean.substring(1);
+        if (clean.isEmpty()) clean = "Folder";
+        File clips = new File(projectPath, Constants.DEFAULT_CLIP_DIRECTORY);
+        File dir = new File(clips, clean);
+        for (int i = 1; dir.exists(); i++) dir = new File(clips, clean + " (" + i + ")");
+        if (!dir.mkdirs()) throw new InstallException("Couldn't create the folder in the project.");
+        return dir.getName();
+    }
+
+    /** Makes a (possibly empty) sub-folder of a folder asset under Clips/&lt;root&gt;/. */
+    public static void addFolderDir(String projectPath, String root, String path) throws InstallException {
+        if (!isSafePath(path)) throw new InstallException("This folder has a name the app can't use.");
+        File dir = new File(new File(new File(projectPath, Constants.DEFAULT_CLIP_DIRECTORY), root), path);
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new InstallException("Couldn't create the folder in the project.");
+    }
+
+    /** Copies a downloaded file to Clips/&lt;root&gt;/&lt;path&gt; (never over another file). */
+    public static void addFolderFile(String projectPath, String root, String path, File file) throws InstallException {
+        if (!isSafePath(path)) throw new InstallException("This folder has a name the app can't use.");
+        File target = new File(new File(new File(projectPath, Constants.DEFAULT_CLIP_DIRECTORY), root), path);
+        File parent = target.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new InstallException("Couldn't create the folder in the project.");
+        target = uniqueFileIn(parent, target.getName());
+        try {
+            copy(file, target);
+        } catch (IOException e) {
+            target.delete();
+            throw new InstallException("Couldn't add the file: " + e.getMessage());
+        }
+    }
+
     // ---- helpers -----------------------------------------------------------------------------------------
 
     /** A file in {@code dir} named like {@code name}, or "name (1).ext", "name (2).ext"... when that is taken. */

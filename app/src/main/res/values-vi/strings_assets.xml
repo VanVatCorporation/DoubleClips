@@ -129,4 +129,25 @@
     <string name="hidden_content_none_templates">Không có mẫu nào bị ẩn.</string>
     <string name="hidden_content_show_all">Hiện tất cả</string>
     <string name="hidden_content_show_again">Hiện lại</string>
+
+    <!-- Thư mục trong tệp dự án và Assets -->
+    <string name="new_folder">Thư mục mới</string>
+    <string name="folder_name">Tên thư mục</string>
+    <string name="folder_name_invalid">Không dùng được tên thư mục này.</string>
+    <string name="folder_exists">Đã có thư mục tên này.</string>
+    <string name="delete_folder">Xóa thư mục</string>
+    <string name="delete_folder_title">Xóa thư mục %1$s?</string>
+    <string name="move_to_folder">Chuyển vào thư mục</string>
+    <string name="clips_root">Clips</string>
+    <string name="file_exists_there">Thư mục đó đã có tệp cùng tên.</string>
+    <string name="moved_to">Đã chuyển vào %1$s</string>
+    <plurals name="folder_files"><item quantity="other">%d tệp</item></plurals>
+    <plurals name="folder_holds_files"><item quantity="other">Có %d tệp trong đó.</item></plurals>
+    <plurals name="folder_clips_removed"><item quantity="other">%d clip trên timeline dùng chúng và cũng sẽ bị xóa.</item></plurals>
+    <string name="assets_kind_folders">Thư mục</string>
+    <string name="assets_kind_folder">Thư mục</string>
+    <string name="assets_post_use_folder">Dùng thư mục này</string>
+    <string name="assets_folder_empty">Thư mục này không có video, ảnh hay âm thanh.</string>
+    <string name="assets_folder_added">Đã thêm \"%1$s\" vào tệp dự án (%2$d tệp).</string>
+    <string name="assets_folder_truncated">Thư mục lớn hơn mức ứng dụng lấy một lần nên chỉ thêm phần đầu.</string>
 </resources>

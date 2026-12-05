@@ -183,6 +183,11 @@ public class PostAssetSheet extends BottomSheetDialogFragment {
             chip.setChecked(k == kind);
             chip.setOnCheckedChangeListener((button, checked) -> {
                 if (!checked || kind == k) return;
+                // a folder is posted as a folder, a file as a file: the other chips stay off
+                if (k.isFolder() != (node != null && node.isFolder)) {
+                    kindChips.get(kind.ordinal()).setChecked(true);
+                    return;
+                }
                 kind = k;
                 // a new kind: the picture made from the file may be a different one (an image vs a video frame); one picked by hand stays
                 if (local != null && !customPicture) makePreviewFromFile();
@@ -283,7 +288,8 @@ public class PostAssetSheet extends BottomSheetDialogFragment {
     private void adopt(String name, boolean fromPhone) {
         showError(null);
         fileLabel.setText(name);
-        AssetKind detected = AssetKind.detect(name);
+        AssetKind detected = node != null && node.isFolder ? AssetKind.FOLDER : AssetKind.detect(name);
+        if (detected == null && kind.isFolder()) detected = AssetKind.PACK;
         if (detected != null) {
             kind = detected;
             for (int i = 0; i < kindChips.size(); i++) kindChips.get(i).setChecked(AssetKind.values()[i] == detected);
@@ -389,6 +395,16 @@ public class PostAssetSheet extends BottomSheetDialogFragment {
                 }
             });
         }
+        // inside a folder: post THIS folder, with everything in it, as a folder asset
+        if (folder != null) {
+            builder.setPositiveButton(R.string.assets_post_use_folder, (dialog, which) -> {
+                fileGeneration++;
+                node = folder;
+                local = null;
+                localName = null;
+                adopt(folder.name, false);
+            });
+        }
         builder.show();
     }
 
@@ -397,7 +413,7 @@ public class PostAssetSheet extends BottomSheetDialogFragment {
     private void post() {
         if (!canPost()) return;
         final String name = fileName();
-        if (!kind.accepts(name)) {
+        if (!kind.isFolder() && !kind.accepts(name)) {
             showError(getString(R.string.assets_post_kind_mismatch, AssetUi.singular(requireContext(), kind)));
             return;
         }

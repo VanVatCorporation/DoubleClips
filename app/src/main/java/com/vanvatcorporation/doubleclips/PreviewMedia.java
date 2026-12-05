@@ -123,7 +123,7 @@ public final class PreviewMedia {
     private static String baseName(String clipName) {
         String name = clipName == null ? "" : clipName;
         int dot = name.lastIndexOf('.');
-        return dot > 0 ? name.substring(0, dot) : name;
+        return (dot > 0 ? name.substring(0, dot) : name).replace('/', '_'); // a Clips sub-folder file: PreviewClips stays flat
     }
 
     public static File directory(String projectPath) {

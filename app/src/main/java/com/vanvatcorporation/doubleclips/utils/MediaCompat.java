@@ -133,7 +133,7 @@ public final class MediaCompat {
     public static String compatPath(String projectPath, String clipName) {
         String name = clipName == null ? "" : clipName;
         int dot = name.lastIndexOf('.');
-        String base = dot > 0 ? name.substring(0, dot) : name;
+        String base = (dot > 0 ? name.substring(0, dot) : name).replace('/', '_');
         return new File(new File(projectPath, Constants.DEFAULT_PREVIEW_CLIP_DIRECTORY),
                 base + COMPAT_SUFFIX + COMPAT_EXTENSION).getAbsolutePath();
     }

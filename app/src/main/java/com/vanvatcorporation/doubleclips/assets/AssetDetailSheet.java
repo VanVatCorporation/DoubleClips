@@ -121,7 +121,7 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
         AssetImages.load(root.findViewById(R.id.detailPreview), asset.previewUrl, 1000);
         ((TextView) root.findViewById(R.id.detailTitle)).setText(asset.title);
         ((TextView) root.findViewById(R.id.detailMeta)).setText(AssetUi.singular(context, asset.kind) + "  \u00b7  "
-                + AssetUi.size(asset.size) + "  \u00b7  \u2193 " + AssetUi.count(asset.downloads));
+                + (asset.kind.isFolder() ? "" : AssetUi.size(asset.size) + "  \u00b7  ") + "\u2193 " + AssetUi.count(asset.downloads));
 
         TextView owner = root.findViewById(R.id.detailOwner);
         if (asset.ownerName != null && !asset.ownerName.isEmpty()) owner.setText("@" + asset.ownerName);
@@ -146,8 +146,12 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
         getButton = root.findViewById(R.id.detailGetButton);
         saveButton = root.findViewById(R.id.detailSaveButton);
         getButton.setText(getLabel());
-        getButton.setOnClickListener(v -> get(false));
+        getButton.setOnClickListener(v -> { if (asset.kind.isFolder()) getFolder(); else get(false); });
         saveButton.setOnClickListener(v -> get(true));
+        if (asset.kind.isFolder()) {
+            saveButton.setVisibility(View.GONE);
+            loadFolderSummary(root.findViewById(R.id.detailMeta));
+        }
         root.findViewById(R.id.detailCancelButton).setOnClickListener(v -> { if (cancel != null) cancel.set(true); });
         root.findViewById(R.id.detailReportButton).setOnClickListener(v -> report());
         MaterialButton hide = root.findViewById(R.id.detailHideButton);
@@ -211,6 +215,89 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
         return false;
     }
 
+    // ---- folder assets -----------------------------------------------------------------------------------
+
+    /** "12 files · 340 MB" next to the kind, once the tree is known. */
+    private void loadFolderSummary(final TextView meta) {
+        final AssetsClient client = AssetsSession.get(requireContext().getApplicationContext());
+        IO.execute(() -> {
+            try {
+                AssetsClient.FolderTree tree = client.tree(asset);
+                String line = AssetUi.singular(requireContext(), asset.kind) + "  \u00b7  "
+                        + getResources().getQuantityString(R.plurals.folder_files, tree.fileCount, tree.fileCount)
+                        + "  \u00b7  " + AssetUi.size(tree.totalSize) + "  \u00b7  \u2193 " + AssetUi.count(asset.downloads);
+                onUi(() -> meta.setText(line));
+            } catch (Exception ignored) { /* the summary is a nicety */ }
+        });
+    }
+
+    /** Folder: into the open project, or into the project the user picks on the Assets tab. */
+    private void getFolder() {
+        if (busy || !requireSignIn()) return;
+        if (target != null) {
+            addFolderTo(target.projectPath(), target);
+            return;
+        }
+        pickProject(project -> addFolderTo(project.getProjectPath(), null));
+    }
+
+    /** Downloads the folder file by file into Clips/&lt;folder name&gt;/ of the project, keeping its sub-folders. */
+    private void addFolderTo(final String projectPath, @Nullable final AssetTarget notify) {
+        setBusy(true);
+        notice.setVisibility(View.GONE);
+        cancel = new AtomicBoolean(false);
+        final AtomicBoolean cancelFlag = cancel;
+        final Context context = requireContext().getApplicationContext();
+        final AssetsClient client = AssetsSession.get(context);
+        IO.execute(() -> {
+            try {
+                AssetsClient.FolderTree tree = client.tree(asset);
+                List<AssetsClient.FolderEntry> files = new ArrayList<>();
+                for (AssetsClient.FolderEntry e : tree.items) if (!e.isFolder) files.add(e);
+                if (files.isEmpty()) throw new AssetLibrary.InstallException(getString(R.string.assets_folder_empty));
+                String root = AssetLibrary.beginFolder(projectPath, tree.root);
+                for (AssetsClient.FolderEntry e : tree.items) if (e.isFolder) AssetLibrary.addFolderDir(projectPath, root, e.path);
+                for (int i = 0; i < files.size(); i++) {
+                    if (cancelFlag.get()) throw new DriveException(0, "cancelled", "Cancelled");
+                    final int index = i, total = files.size();
+                    AssetsClient.FolderEntry entry = files.get(i);
+                    File file = client.downloadEntry(asset, entry, i == 0, null, cancelFlag);
+                    AssetLibrary.addFolderFile(projectPath, root, entry.path, file);
+                    //noinspection ResultOfMethodCallIgnored
+                    file.delete(); // the project has its own copy: the cache doesn't keep a second one
+                    onUi(() -> {
+                        progressBar.setIndeterminate(false);
+                        progressBar.setProgressCompat((index + 1) * 100 / total, true);
+                    });
+                }
+                final String line = getString(R.string.assets_folder_added, root, files.size())
+                        + (tree.truncated ? " " + getString(R.string.assets_folder_truncated) : "");
+                onUi(() -> { setBusy(false); showNotice(line, false); if (notify != null) notify.onFilesAdded(); });
+            } catch (DriveException stopped) {
+                if ("cancelled".equals(stopped.code)) onUi(() -> setBusy(false));
+                else onUi(() -> { setBusy(false); showNotice(describe(stopped), true); });
+            } catch (Exception e) {
+                onUi(() -> { setBusy(false); showNotice(describe(e), true); });
+            }
+        });
+    }
+
+    /** Which project of this phone a downloaded font or folder goes into. */
+    private void pickProject(final java.util.function.Consumer<MainAreaScreen.ProjectData> then) {
+        final List<MainAreaScreen.ProjectData> list = projects == null ? new ArrayList<>() : projects.projects();
+        if (list == null || list.isEmpty()) {
+            showNotice(getString(R.string.assets_no_projects), true);
+            return;
+        }
+        String[] titles = new String[list.size()];
+        for (int i = 0; i < titles.length; i++) titles[i] = list.get(i).getProjectTitle();
+        new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.assets_pick_project_title)
+                .setItems(titles, (dialog, which) -> then.accept(list.get(which)))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
     // ---- get ---------------------------------------------------------------------------------------------
 
     /** Downloads the file, then installs / adds it ({@code saveCopy} false) or saves it as a file ({@code saveCopy} true). */
@@ -255,6 +342,8 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
             case PACK:
                 install(file);
                 break;
+            case FOLDER:
+                break;            // handled by getFolder()
             default:
                 if (target != null) {
                     addToTarget(file);

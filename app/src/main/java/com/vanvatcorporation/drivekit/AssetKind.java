@@ -9,7 +9,9 @@ public enum AssetKind {
     AUDIO("audio", "Audio", "Audio", "mp3", "m4a", "aac", "wav", "ogg", "flac"),
     FONT("font", "Fonts", "Font", "ttf", "otf", "ttc", "otc"),
     EFFECT("effect", "Effects", "Effect", "json"),
-    PACK("pack", "Packs", "Animation pack", "zip");
+    PACK("pack", "Packs", "Animation pack", "zip"),
+    /** A posted Drive folder (video, image and audio files, sub-folders kept): added to a project whole as Clips/&lt;folder&gt;/. */
+    FOLDER("folder", "Folders", "Folder");
 
     /** The name the API uses (?kind=video). */
     public final String apiName;
@@ -31,6 +33,8 @@ public enum AssetKind {
         for (String e : extensions) if (e.equals(ext)) return true;
         return false;
     }
+
+    public boolean isFolder() { return this == FOLDER; }
 
     /** Effects and animation packs are installed in the app; everything else is a file for a project. */
     public boolean isInstalledInApp() { return this == EFFECT || this == PACK; }
