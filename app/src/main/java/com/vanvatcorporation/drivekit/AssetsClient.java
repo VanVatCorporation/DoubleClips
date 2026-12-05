@@ -161,6 +161,62 @@ public final class AssetsClient {
         return dest;
     }
 
+    // ---- folder assets -----------------------------------------------------------------------------------
+
+    /** One entry of a folder asset: a path relative to the posted folder ("Intro/a.mp4", "/" separated), a folder or a file. */
+    public static final class FolderEntry {
+        public final String id;
+        public final String path;
+        public final boolean isFolder;
+        public final long size;
+        FolderEntry(String id, String path, boolean isFolder, long size) { this.id = id; this.path = path; this.isFolder = isFolder; this.size = size; }
+    }
+
+    public static final class FolderTree {
+        public final String root;
+        public final List<FolderEntry> items;
+        public final int fileCount;
+        public final long totalSize;
+        public final boolean truncated;
+        FolderTree(String root, List<FolderEntry> items, int fileCount, long totalSize, boolean truncated) {
+            this.root = root; this.items = items; this.fileCount = fileCount; this.totalSize = totalSize; this.truncated = truncated;
+        }
+    }
+
+    /** What is inside a folder asset (public). */
+    public FolderTree tree(CommunityAsset asset) throws IOException {
+        JsonObject o = drive.json("GET", "/public/assets/" + asset.id + "/tree", new LinkedHashMap<>(), null, false);
+        List<FolderEntry> items = new ArrayList<>();
+        JsonElement array = o.get("items");
+        if (array != null && array.isJsonArray()) {
+            for (JsonElement e : (JsonArray) array) {
+                if (!e.isJsonObject()) continue;
+                JsonObject row = e.getAsJsonObject();
+                String id = DriveJson.str(row, "id");
+                String path = DriveJson.str(row, "path");
+                if (id == null || path == null) continue;
+                items.add(new FolderEntry(id, path, DriveJson.bool(row, "isFolder"), DriveJson.lng(row, "size", 0)));
+            }
+        }
+        String root = DriveJson.str(o, "root");
+        return new FolderTree(root == null || root.isEmpty() ? asset.title : root, Collections.unmodifiableList(items),
+                (int) DriveJson.lng(o, "fileCount", 0), DriveJson.lng(o, "totalSize", 0), DriveJson.bool(o, "truncated"));
+    }
+
+    /**
+     * One file of a folder asset (signed in; charged to my daily allowance). {@code countAsDownload} on the first file only, so adding
+     * a folder counts as one download.
+     */
+    public File downloadEntry(CommunityAsset asset, FolderEntry entry, boolean countAsDownload, DriveClient.Progress progress, AtomicBoolean cancel) throws IOException {
+        String leaf = entry.path.substring(entry.path.lastIndexOf('/') + 1);
+        File dir = new File(new File(new File(new File(cacheRoot, "Assets"), safeSegment(asset.id)), "entries"), safeSegment(entry.id));
+        File dest = new File(dir, DriveClient.safeName(leaf));
+        if (dest.isFile() && dest.length() > 0 && (entry.size <= 0 || dest.length() == entry.size)) return dest;
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new DriveException("Couldn't create the download folder.", null);
+        drive.downloadPath("/assets/" + asset.id + "/entries/" + entry.id + "/content" + (countAsDownload ? "?count=1" : ""), dest, progress, cancel);
+        return dest;
+    }
+
     // ---- report (signed in) ------------------------------------------------------------------------------
 
     /** Reports an asset (idempotent; not for your own). 3 different reporters hide it until it is reviewed. */

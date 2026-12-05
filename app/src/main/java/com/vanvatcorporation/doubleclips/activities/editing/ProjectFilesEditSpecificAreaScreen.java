@@ -65,6 +65,9 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
         Filter(String title) { this.title = title; }
     }
     private Filter filter = Filter.ALL;
+    /** The folder (inside Clips) the panel shows, "" for Clips itself. A file's {@code fileTitle} is its path inside Clips ("Intro/a.mp4"). */
+    public String currentFolder = "";
+    private TextView pathBar;
     private final List<TextView> filterChips = new ArrayList<>();
 
 
@@ -107,6 +110,11 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
         projectFilesSwipeRefreshLayout.setOnRefreshListener(this::reloadingProject);
 
         buildFilterChips();
+        pathBar = findViewById(R.id.projectFilesPathBar);
+        pathBar.setOnClickListener(v -> {
+            if (!currentFolder.isEmpty()) { currentFolder = parentOf(currentFolder); applyFilter(); }
+        });
+        findViewById(R.id.newFolderButton).setOnClickListener(v -> askNewFolder());
         findViewById(R.id.importFilesButton).setOnClickListener(v -> {
             if (activityInstance != null) activityInstance.importFilesToProject();
         });
@@ -133,10 +141,120 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
     public void reloadingProject()
     {
         allFiles.clear();
+        allFolders.clear();
         projectFilesList.clear();
         projectFilesAdapter.notifyDataSetChanged();
 
         fetchClipsFolder();
+    }
+
+    // ---- folders ---------------------------------------------------------------------------------
+
+    /** Every folder under Clips, as a path inside Clips ("Intro", "Intro/B-roll"). */
+    private final List<String> allFolders = new ArrayList<>();
+
+    public static String parentOf(String path) {
+        int slash = path.lastIndexOf('/');
+        return slash < 0 ? "" : path.substring(0, slash);
+    }
+
+    public static String leafOf(String path) {
+        return path.substring(path.lastIndexOf('/') + 1);
+    }
+
+    public static String join(String folder, String name) {
+        return folder == null || folder.isEmpty() ? name : folder + "/" + name;
+    }
+
+    /** A name that is safe as a single path piece (no separators, no dots-only, no reserved characters). */
+    public static boolean isSafeName(String name) {
+        if (name == null) return false;
+        String n = name.trim();
+        return !n.isEmpty() && !n.equals(".") && !n.equals("..") && !n.matches(".*[/\\\\:*?\"<>|].*");
+    }
+
+    private File folderDir(String folder) {
+        return new File(IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY), folder);
+    }
+
+    private void askNewFolder() {
+        if (properties == null) return;
+        final EditText input = new EditText(getContext());
+        input.setHint(R.string.folder_name);
+        new AlertDialog.Builder(getContext())
+                .setTitle(R.string.new_folder)
+                .setView(input)
+                .setPositiveButton(R.string.create, (d, w) -> {
+                    String name = input.getText().toString().trim();
+                    if (!isSafeName(name)) { LoggingManager.LogToToast(getContext(), getContext().getString(R.string.folder_name_invalid)); return; }
+                    File dir = folderDir(join(currentFolder, name));
+                    if (dir.exists()) { LoggingManager.LogToToast(getContext(), getContext().getString(R.string.folder_exists)); return; }
+                    //noinspection ResultOfMethodCallIgnored
+                    dir.mkdirs();
+                    reloadingProject();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void confirmDeleteFolder(final ProjectFilesData folder) {
+        int files = 0;
+        for (ProjectFilesData f : allFiles) if (f.fileTitle.startsWith(folder.fileTitle + "/")) files++;
+        Map<String, Integer> usage = activityInstance != null ? activityInstance.projectFileUsage() : new java.util.HashMap<>();
+        int clips = 0;
+        for (ProjectFilesData f : allFiles) {
+            Integer n = usage.get(f.fileTitle);
+            if (f.fileTitle.startsWith(folder.fileTitle + "/") && n != null) clips += n;
+        }
+        final int fileCount = files;
+        new AlertDialog.Builder(getContext())
+                .setTitle(getContext().getString(R.string.delete_folder_title, leafOf(folder.fileTitle)))
+                .setMessage(getContext().getResources().getQuantityString(R.plurals.folder_holds_files, fileCount, fileCount)
+                        + (clips > 0 ? "\n\n" + getContext().getResources().getQuantityString(R.plurals.folder_clips_removed, clips, clips) : ""))
+                .setPositiveButton(R.string.delete, (d, w) -> {
+                    for (ProjectFilesData f : new ArrayList<>(allFiles)) {
+                        if (f.fileTitle.startsWith(folder.fileTitle + "/")) {
+                            activityInstance.deleteAllClipWithName(f.fileTitle);
+                            deleteFileFromProject(f.fileTitle);
+                        }
+                    }
+                    deleteTree(folderDir(folder.fileTitle));
+                    reloadingProject();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private static void deleteTree(File f) {
+        File[] kids = f.listFiles();
+        if (kids != null) for (File k : kids) deleteTree(k);
+        //noinspection ResultOfMethodCallIgnored
+        f.delete();
+    }
+
+    /** "Move to folder": a list of every folder (and Clips itself) to move the file into. */
+    private void pickMoveTarget(final ProjectFilesData file) {
+        final List<String> targets = new ArrayList<>();
+        targets.add("");
+        targets.addAll(allFolders);
+        String[] labels = new String[targets.size()];
+        for (int i = 0; i < labels.length; i++) labels[i] = targets.get(i).isEmpty() ? getContext().getString(R.string.clips_root) : targets.get(i);
+        new AlertDialog.Builder(getContext())
+                .setTitle(R.string.move_to_folder)
+                .setItems(labels, (d, which) -> {
+                    String target = targets.get(which);
+                    if (target.equals(parentOf(file.fileTitle))) return;
+                    String newName = join(target, leafOf(file.fileTitle));
+                    if (new File(IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY, newName)).exists()) {
+                        LoggingManager.LogToToast(getContext(), getContext().getString(R.string.file_exists_there));
+                        return;
+                    }
+                    if (activityInstance.moveProjectFile(file.fileTitle, newName)) {
+                        LoggingManager.LogToToast(getContext(), getContext().getString(R.string.moved_to, labels[which]));
+                        reloadingProject();
+                    }
+                })
+                .show();
     }
 
     // ---- filters ---------------------------------------------------------------------------------
@@ -175,10 +293,27 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
     private void applyFilter() {
         Map<String, Integer> usage = activityInstance != null ? activityInstance.projectFileUsage() : new java.util.HashMap<>();
         projectFilesList.clear();
+        if (filter == Filter.ALL) {
+            for (String folder : allFolders) {
+                if (!parentOf(folder).equals(currentFolder)) continue;
+                int count = 0;
+                for (ProjectFilesData f : allFiles) if (f.fileTitle.startsWith(folder + "/")) count++;
+                ProjectFilesData card = new ProjectFilesData(folderDir(folder).getPath(), folder,
+                        ImageHelper.createBitmapFromDrawable(ResourcesCompat.getDrawable(getResources(), R.drawable.baseline_folder_24, null)));
+                card.isFolder = true;
+                card.usedBy = count;
+                projectFilesList.add(card);
+            }
+        }
+        if (pathBar != null) {
+            pathBar.setVisibility(currentFolder.isEmpty() ? GONE : VISIBLE);
+            pathBar.setText("‹  Clips / " + currentFolder.replace("/", " / "));
+        }
         for (ProjectFilesData file : allFiles) {
             Integer n = usage.get(file.fileTitle);
             file.usedBy = n == null ? 0 : n;
             boolean show;
+            if (filter != Filter.UNUSED && !parentOf(file.fileTitle).equals(currentFolder)) continue;
             switch (filter) {
                 case VIDEO: show = file.kind == ProjectFilesData.Kind.VIDEO; break;
                 case IMAGE: show = file.kind == ProjectFilesData.Kind.IMAGE; break;
@@ -253,10 +388,12 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
 
         File file = new File(IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY));
         if (file.isDirectory()) {
-            for (String child : Objects.requireNonNull(file.list())) {
+            List<String> names = new ArrayList<>();
+            collect(file, "", names);
+            if (!currentFolder.isEmpty() && !allFolders.contains(currentFolder)) currentFolder = ""; // it was deleted
+            for (String child : names) {
 
                 String childPath = IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY, child);
-                if(new File(childPath).isDirectory()) continue;
 
                 Bitmap previewBitmap;
 
@@ -325,7 +462,21 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
 
 
 
+    /** Files of Clips and everything below it as paths inside Clips; folders go to {@link #allFolders}. */
+    private void collect(File dir, String prefix, List<String> files) {
+        String[] kids = dir.list();
+        if (kids == null) return;
+        java.util.Arrays.sort(kids, String.CASE_INSENSITIVE_ORDER);
+        for (String kid : kids) {
+            File f = new File(dir, kid);
+            String rel = join(prefix, kid);
+            if (f.isDirectory()) { allFolders.add(rel); collect(f, rel, files); }
+            else files.add(rel);
+        }
+    }
+
     public static class ProjectFilesData implements Serializable {
+        public boolean isFolder;
 
         public enum Kind { VIDEO, IMAGE, AUDIO, OTHER }
 
@@ -385,9 +536,12 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
 
             ProjectFilesData projectItem = projectFilesList.get(position);
 
-            holder.projectFilesTitle.setText(projectItem.getFileTitle());
-            holder.projectFilesDetail.setText((projectItem.usedBy > 0 ? "×" + projectItem.usedBy : "Unused") + " · "
-                    + Formatter.formatShortFileSize(context, projectItem.bytes));
+            holder.projectFilesTitle.setText(leafOf(projectItem.getFileTitle()));
+            if (projectItem.isFolder)
+                holder.projectFilesDetail.setText(context.getResources().getQuantityString(R.plurals.folder_files, projectItem.usedBy, projectItem.usedBy));
+            else
+                holder.projectFilesDetail.setText((projectItem.usedBy > 0 ? "×" + projectItem.usedBy : "Unused") + " · "
+                        + Formatter.formatShortFileSize(context, projectItem.bytes));
 
             Executors.newSingleThreadExecutor().execute(() -> {
                 try {
@@ -419,6 +573,7 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
             });
 
             holder.wholeView.setOnClickListener(v -> {
+                if (projectItem.isFolder) { currentFolder = projectItem.fileTitle; applyFilter(); return; }
                 if(activityInstance != null)
                     if(EditingActivity.selectedTrack != null) {
                         activityInstance.addProjectFileMediaToTrack(projectItem.getFileTitle(), projectItem.getFilePath());
@@ -427,14 +582,25 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
                     else new AlertDialog.Builder(getContext()).setTitle(R.string.error).setMessage("Tung Tung Tung Sahur! (EditingActivity instance not initialized!)").show();
             });
             holder.wholeView.setOnLongClickListener(v -> {
-
+                if (projectItem.isFolder) {
+                    PopupMenu folderMenu = new PopupMenu(context, v);
+                    folderMenu.getMenu().add(0, 1, 0, R.string.delete_folder);
+                    folderMenu.setOnMenuItemClickListener(item -> { confirmDeleteFolder(projectItem); return true; });
+                    folderMenu.show();
+                    return true;
+                }
 
                 {
                     PopupMenu popup = new PopupMenu(context, v);
                     popup.getMenuInflater().inflate(R.menu.menu_cpn_project_files_more, popup.getMenu());
 
                     popup.setOnMenuItemClickListener(item -> {
-                        if(item.getItemId() == R.id.action_edit)
+                        if(item.getItemId() == R.id.action_move)
+                        {
+                            pickMoveTarget(projectItem);
+                            return true;
+                        }
+                        else if(item.getItemId() == R.id.action_edit)
                         {
                             editProjectFileName(properties, projectItem);
                             return true;
@@ -506,20 +672,24 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
 
             // Create the AlertDialog
             AlertDialog dialog = builder.create();
-            editText.setText(projectFile.getFileTitle());
+            editText.setText(leafOf(projectFile.getFileTitle()));
 
             // Set button click listeners
             okButton.setOnClickListener(vok -> {
                 String oldName = projectFile.getFileTitle();
+                String folderOfFile = parentOf(oldName);
                 String newName = editText.getText().toString().trim();
-                int oldDot = oldName.lastIndexOf('.');
+                int oldDot = leafOf(oldName).lastIndexOf('.');
+                if (oldDot > 0) oldDot = oldName.length() - leafOf(oldName).length() + oldDot;
                 String extension = oldDot > 0 ? oldName.substring(oldDot) : "";
                 // The extension is what tells the kind of media: renaming never changes it.
                 if (!extension.isEmpty() && !newName.toLowerCase().endsWith(extension.toLowerCase())) newName += extension;
+                final String leafNew = newName;
+                newName = join(folderOfFile, newName);
 
                 String problem = null;
-                if (newName.isEmpty() || newName.equals(extension)) problem = "The name can't be empty.";
-                else if (newName.contains("/") || newName.contains("\\")) problem = "The name can't contain / or \\.";
+                if (leafNew.isEmpty() || leafNew.equals(extension)) problem = "The name can't be empty.";
+                else if (!isSafeName(leafNew)) problem = "The name can't contain / or \\.";
                 else if (!newName.equals(oldName)) {
                     for (ProjectFilesData other : allFiles) {
                         if (other.fileTitle.equalsIgnoreCase(newName)) problem = "A file named " + newName + " already exists.";

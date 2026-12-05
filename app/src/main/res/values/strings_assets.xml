@@ -129,4 +129,25 @@
     <string name="hidden_content_none_templates">No hidden templates.</string>
     <string name="hidden_content_show_all">Show all</string>
     <string name="hidden_content_show_again">Show again</string>
+
+    <!-- Folders in project files and Assets -->
+    <string name="new_folder">New folder</string>
+    <string name="folder_name">Folder name</string>
+    <string name="folder_name_invalid">That folder name can\'t be used.</string>
+    <string name="folder_exists">A folder with that name already exists.</string>
+    <string name="delete_folder">Delete folder</string>
+    <string name="delete_folder_title">Delete the folder %1$s?</string>
+    <string name="move_to_folder">Move to folder</string>
+    <string name="clips_root">Clips</string>
+    <string name="file_exists_there">A file with that name is already in that folder.</string>
+    <string name="moved_to">Moved to %1$s</string>
+    <plurals name="folder_files"><item quantity="one">%d file</item><item quantity="other">%d files</item></plurals>
+    <plurals name="folder_holds_files"><item quantity="one">It holds %d file.</item><item quantity="other">It holds %d files.</item></plurals>
+    <plurals name="folder_clips_removed"><item quantity="one">%d clip on the timeline uses them and will be removed too.</item><item quantity="other">%d clips on the timeline use them and will be removed too.</item></plurals>
+    <string name="assets_kind_folders">Folders</string>
+    <string name="assets_kind_folder">Folder</string>
+    <string name="assets_post_use_folder">Use this folder</string>
+    <string name="assets_folder_empty">This folder has no video, image or audio files.</string>
+    <string name="assets_folder_added">\"%1$s\" was added to the project files (%2$d files).</string>
+    <string name="assets_folder_truncated">The folder is bigger than the app takes in one go, so only the first part was added.</string>
 </resources>

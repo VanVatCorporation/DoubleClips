@@ -902,6 +902,24 @@ public class EditingActivity extends AppCompatActivityImpl {
         return mentioned;
     }
 
+    /** Moves a project file (path inside Clips) to a new path and points every clip that used it at the new path. */
+    public boolean moveProjectFile(String oldName, String newName)
+    {
+        File from = new File(IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY, oldName));
+        File to = new File(IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY, newName));
+        if (!from.isFile() || to.exists()) return false;
+        File parent = to.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) return false;
+        if (!from.renameTo(to)) return false;
+        for (Track track : timeline.tracks)
+            for (Clip clip : track.clips)
+                if (oldName.equals(clip.clipName)) clip.clipName = newName;
+        // The preview copies are named after the file and are made again when missing.
+        IOHelper.deleteFile(IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_PREVIEW_CLIP_DIRECTORY, oldName));
+        actionManager.clearHistory(); // earlier steps still name the old path
+        return true;
+    }
+
     /** "Import files to project": picks files and copies them into the project's Clips folder without touching the timeline. */
     public void importFilesToProject()
     {
@@ -930,7 +948,8 @@ public class EditingActivity extends AppCompatActivityImpl {
     private void copyIntoProjectClips(List<Uri> uris)
     {
         Executors.newSingleThreadExecutor().execute(() -> {
-            File dir = new File(IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY));
+            String into = projectFilesEditSpecificAreaScreen != null ? projectFilesEditSpecificAreaScreen.currentFolder : "";
+            File dir = new File(IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY), into);
             //noinspection ResultOfMethodCallIgnored
             dir.mkdirs();
             int copied = 0;
@@ -1037,6 +1056,12 @@ public class EditingActivity extends AppCompatActivityImpl {
     {
         AssetsSheet.show(this, new AssetTarget() {
             @Override public String projectTitle() { return properties.getProjectTitle(); }
+
+            @Override public String projectPath() { return properties.getProjectPath(); }
+
+            @Override public void onFilesAdded() {
+                if (projectFilesEditSpecificAreaScreen != null) projectFilesEditSpecificAreaScreen.reloadingProject();
+            }
 
             @Override public String add(File file, AssetKind kind) throws AssetLibrary.InstallException {
                 String line;
@@ -7274,7 +7299,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             // Effect / text / 3D clips are named "EFFECT", "TEXT", "3DScene": no extension, and no preview file either.
             String name = getClipName() == null ? "" : getClipName();
             int dot = name.lastIndexOf('.');
-            String path = IOHelper.CombinePath(projectPath, Constants.DEFAULT_PREVIEW_CLIP_DIRECTORY, (dot > 0 ? name.substring(0, dot) : name) + previewExtension);
+            String path = IOHelper.CombinePath(projectPath, Constants.DEFAULT_PREVIEW_CLIP_DIRECTORY, (dot > 0 ? name.substring(0, dot) : name).replace('/', '_') + previewExtension);
             // Fallback if not available yet.
             // TODO: Temporary fix for the soon preview loading. Consider block main thread for preview to have time to load first
             if(!IOHelper.isFileExist(path)) {

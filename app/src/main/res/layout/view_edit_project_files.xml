@@ -93,6 +93,18 @@
                     android:paddingHorizontal="12dp" />
             </HorizontalScrollView>
 
+            <!-- Where we are inside Clips (tap to go up one folder) -->
+            <TextView
+                android:id="@+id/projectFilesPathBar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="16dp"
+                android:layout_marginTop="8dp"
+                android:paddingVertical="6dp"
+                android:visibility="gone"
+                android:textColor="@color/ios_blue"
+                android:textSize="14sp" />
+
             <!-- Files List -->
             <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
                 android:id="@+id/projectFilesSwipeRefreshLayout"
@@ -191,6 +203,19 @@
                     android:layout_marginHorizontal="16dp"
                     android:layout_marginTop="8dp"
                     android:text="@string/assets_browse_button"
+                    android:textAllCaps="false"
+                    android:textColor="@color/ios_blue"
+                    app:cornerRadius="12dp" />
+
+                <!-- A folder inside the project's Clips (the folder you are looking at) -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/newFolderButton"
+                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="52dp"
+                    android:layout_marginHorizontal="16dp"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/new_folder"
                     android:textAllCaps="false"
                     android:textColor="@color/ios_blue"
                     app:cornerRadius="12dp" />
