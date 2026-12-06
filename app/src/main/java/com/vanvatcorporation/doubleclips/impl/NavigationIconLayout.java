@@ -91,6 +91,18 @@ public class NavigationIconLayout extends RelativeLayout {
 
 
 
+    /** Swaps the icon (a button that changes its job, like Split turning into Join). Keeps the colour the label has now. */
+    public void setIcon(int drawableRes)
+    {
+        iconView.setImageResource(drawableRes);
+        iconView.setColorFilter(textView.getCurrentTextColor(), PorterDuff.Mode.SRC_ATOP);
+    }
+
+    public void setText(int stringRes)
+    {
+        textView.setText(stringRes);
+    }
+
     public ImageView getIconView()
     {
         return iconView;

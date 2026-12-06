@@ -94,6 +94,13 @@
             app:navText="@string/ungroup" />
 
         <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
+            android:id="@+id/joinClipsButton"
+            android:layout_width="64dp"
+            android:layout_height="match_parent"
+            app:navIcon="@drawable/baseline_call_merge_24"
+            app:navText="@string/join" />
+
+        <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
             android:id="@+id/applyKeyframeToAllClip"
             android:layout_width="64dp"
             android:layout_height="match_parent"

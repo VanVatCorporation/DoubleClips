@@ -126,6 +126,8 @@ import com.vanvatcorporation.doubleclips.impl.MaskGizmoView;
 import com.vanvatcorporation.doubleclips.impl.PreviewGizmoView;
 import com.vanvatcorporation.doubleclips.activities.main.MainAreaScreen;
 import com.vanvatcorporation.doubleclips.commands.CommandManager;
+import com.vanvatcorporation.doubleclips.commands.CombineClipsCommand;
+import com.vanvatcorporation.doubleclips.ClipCombiner;
 import com.vanvatcorporation.doubleclips.commands.AddClipCommand;
 import com.vanvatcorporation.doubleclips.commands.CloseTrackGapsCommand;
 import com.vanvatcorporation.doubleclips.commands.DeleteTrackCommand;
@@ -1297,6 +1299,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         actionManager.setStateChangeListener((canUndo, canRedo) -> {
             undoButton.setEnabled(canUndo);
             redoButton.setEnabled(canRedo);
+            refreshJoinButton();   // a command may have changed what sits next to the selected clip
         });
         
         // Initialize button states
@@ -1438,6 +1441,7 @@ public class EditingActivity extends AppCompatActivityImpl {
                 if (maskController != null) maskController.onPlayheadMoved(); // the open mask panel shows the values at the playhead
                 if (chromaController != null) chromaController.onPlayheadMoved(); // so does the Background panel
                 if (motionController != null) motionController.onPlayheadMoved();   // and the Motion panel
+                refreshJoinButton();                                                // and the Split button, which says Join on a seam
             }
 
             // Get time (- centerOffset mean remove the start spacer)
@@ -1698,7 +1702,11 @@ public class EditingActivity extends AppCompatActivityImpl {
             else new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_a_clip_first).show();
 
         });
-        toolbarClip.findViewById(R.id.splitMediaButton).setOnClickListener(v -> splitAtPlayhead(true));
+        toolbarClip.findViewById(R.id.splitMediaButton).setOnClickListener(v -> {
+            Clip[] pair = joinPairAtPlayhead();
+            if (pair != null) joinClips(pair[0], pair[1]);
+            else splitAtPlayhead(true);
+        });
         toolbarClip.findViewById(R.id.cloneMediaButton).setOnClickListener(v -> {
             if(selectedClip != null) {
                 Clip cloneClip = new Clip(selectedClip);
@@ -1838,6 +1846,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         });
         toolbarClips.findViewById(R.id.groupClipsButton).setOnClickListener(v -> handleGroup());
         toolbarClips.findViewById(R.id.ungroupClipsButton).setOnClickListener(v -> handleUngroup());
+        toolbarClips.findViewById(R.id.joinClipsButton).setOnClickListener(v -> joinSelected());
         toolbarClips.findViewById(R.id.applyKeyframeToAllClip).setOnClickListener(v -> {
 
             // TODO: Make a menu that choose the available clips in the track to clone,
@@ -3281,6 +3290,151 @@ public class EditingActivity extends AppCompatActivityImpl {
      * The Split button of every toolbar, as ONE undo step. The selected clip is cut when the playhead is on it;
      * otherwise ({@code selectedOnly} false) every clip under the playhead is.
      */
+    // ------------------------------------  join (the opposite of split)  ------------------------------------
+    // Same rules as Desktop and iOS (ClipCombiner). The Split button of the clip toolbar reads "Join" while the playhead sits on the
+    // seam of the one selected clip and its other half; two selected clips can be joined from the multi-select toolbar.
+
+    private boolean joinButtonShowsJoin = false;
+
+    /** The clips the clip toolbar's button would join right now, or null (then it splits). */
+    private Clip[] joinPairAtPlayhead() {
+        if (selectedClip == null || !selectedClips.isEmpty() || settings == null) return null;
+        return ClipCombiner.pairAtSeam(timeline, selectedClip, currentTime, settings.frameRate);
+    }
+
+    private void refreshJoinButton() {
+        if (toolbarClip == null) return;
+        boolean join = joinPairAtPlayhead() != null;
+        if (join == joinButtonShowsJoin) return;
+        joinButtonShowsJoin = join;
+        NavigationIconLayout button = toolbarClip.findViewById(R.id.splitMediaButton);
+        if (button == null) return;
+        button.setIcon(join ? R.drawable.baseline_call_merge_24 : R.drawable.baseline_content_cut_24);
+        button.setText(join ? R.string.join : R.string.split);
+    }
+
+    /** The multi-select toolbar's Join: exactly two clips. */
+    private void joinSelected() {
+        if (selectedClips.size() != 2) {
+            new AlertDialog.Builder(this).setTitle(R.string.join_clips_title).setMessage(R.string.join_pick_two).setPositiveButton(android.R.string.ok, null).show();
+            return;
+        }
+        joinClips(selectedClips.get(0), selectedClips.get(1));
+    }
+
+    private void joinClips(Clip a, Clip b) {
+        Clip[] ordered = ClipCombiner.inTimelineOrder(a, b);
+        final Clip left = ordered[0], right = ordered[1];
+        final int fps = settings.frameRate;
+        ClipCombiner.Plan plan = ClipCombiner.plan(left, right, fps);
+        if (!plan.ok()) {
+            new AlertDialog.Builder(this).setTitle(R.string.join_cant_title).setMessage(joinRefusalText(plan.refusal))
+                    .setPositiveButton(android.R.string.ok, null).show();
+            return;
+        }
+        if (plan.differences.isEmpty()) {
+            finishJoin(left, right, ClipCombiner.Policy.SAME, fps);
+        } else {
+            askJoinPolicy(left, right, plan, fps);
+        }
+    }
+
+    private void finishJoin(Clip left, Clip right, ClipCombiner.Policy policy, int fps) {
+        Clip merged = ClipCombiner.combine(left, right, policy, fps);
+        executeCommand(new CombineClipsCommand(this, left, right, merged));
+        selectingClip(merged, false, false);
+    }
+
+    private int joinRefusalText(ClipCombiner.Refusal r) {
+        switch (r) {
+            case TRACK: return R.string.join_refuse_track;
+            case TYPE: return R.string.join_refuse_type;
+            case SOURCE: return R.string.join_refuse_source;
+            case REVERSE: return R.string.join_refuse_reverse;
+            case SOURCE_GAP: return R.string.join_refuse_source_gap;
+            case TIME_GAP: return R.string.join_refuse_time_gap;
+            case TRANSITION: return R.string.join_refuse_transition;
+            default: return R.string.join_refuse_unsupported;
+        }
+    }
+
+    private int joinDifferenceText(String id) {
+        switch (id) {
+            case "posX": return R.string.join_diff_posX;
+            case "posY": return R.string.join_diff_posY;
+            case "rot": return R.string.join_diff_rot;
+            case "scaleX": return R.string.join_diff_scaleX;
+            case "scaleY": return R.string.join_diff_scaleY;
+            case "pivotX": return R.string.join_diff_pivotX;
+            case "pivotY": return R.string.join_diff_pivotY;
+            case "opacity": return R.string.join_diff_opacity;
+            case "speed": return R.string.join_diff_speed;
+            case "volume": return R.string.join_diff_volume;
+            case "hue": return R.string.join_diff_hue;
+            case "saturation": return R.string.join_diff_saturation;
+            case "brightness": return R.string.join_diff_brightness;
+            case "temperature": return R.string.join_diff_temperature;
+            case "mute": return R.string.join_diff_mute;
+            case "blend": return R.string.join_diff_blend;
+            case "masks": return R.string.join_diff_masks;
+            case "background": return R.string.join_diff_background;
+            case "clipEffect": return R.string.join_diff_clipEffect;
+            case "motion": return R.string.join_diff_motion;
+            case "ffmpeg": return R.string.join_diff_ffmpeg;
+            default: return R.string.join_diff_combo;
+        }
+    }
+
+    /** One question for all the differences: the first clip's look, the second's, or hold at the cut. Dismissing it = cancel. */
+    private void askJoinPolicy(Clip left, Clip right, ClipCombiner.Plan plan, int fps) {
+        StringBuilder text = new StringBuilder(getString(R.string.join_differ_intro)).append('\n');
+        for (ClipCombiner.Difference d : plan.differences) text.append("\n  \u2022 ").append(getString(joinDifferenceText(d.id)));
+        text.append("\n\n").append(getString(R.string.join_differ_question));
+
+        // A look that changes the speed changes the length too: it must not run into the next clip.
+        boolean firstFits = ClipCombiner.fits(timeline, left, right, ClipCombiner.combine(left, right, ClipCombiner.Policy.FIRST, fps), fps);
+        boolean secondFits = ClipCombiner.fits(timeline, left, right, ClipCombiner.combine(left, right, ClipCombiner.Policy.SECOND, fps), fps);
+
+        float density = getResources().getDisplayMetrics().density;
+        int pad = (int) (20 * density);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(pad, pad / 2, pad, 0);
+        TextView message = new TextView(this);
+        message.setText(text.toString());
+        box.addView(message);
+
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.join_differ_title)
+                .setView(box)
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        addJoinChoice(box, dialog, R.string.join_use_first, firstFits, R.string.join_no_fit, left, right, ClipCombiner.Policy.FIRST, fps);
+        addJoinChoice(box, dialog, R.string.join_use_second, secondFits, R.string.join_no_fit, left, right, ClipCombiner.Policy.SECOND, fps);
+        addJoinChoice(box, dialog, R.string.join_hold, plan.canHold, R.string.join_no_hold, left, right, ClipCombiner.Policy.HOLD, fps);
+        dialog.show();
+    }
+
+    private void addJoinChoice(LinearLayout box, AlertDialog dialog, int label, boolean allowed, int whyNot,
+                               Clip left, Clip right, ClipCombiner.Policy policy, int fps) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setAllCaps(false);
+        button.setEnabled(allowed);
+        button.setOnClickListener(v -> {
+            dialog.dismiss();
+            finishJoin(left, right, policy, fps);
+        });
+        box.addView(button);
+        if (!allowed) {
+            TextView why = new TextView(this);
+            why.setText(whyNot);
+            why.setTextSize(12f);
+            why.setAlpha(0.7f);
+            box.addView(why);
+        }
+    }
+
     private void splitAtPlayhead(boolean selectedOnly) {
         List<Clip> affectedClips = timeline.getClipsAtCurrentTime(currentTime);
         List<Clip> targets = new ArrayList<>();
@@ -3738,6 +3892,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         playheadSnapTime = time;
         setCurrentTime(time);
         refreshKeyframeKnotHighlight();
+        refreshJoinButton();
     }
 
     private boolean keyframeAtPlayhead(Clip clip, Keyframe keyframe) {
@@ -5649,6 +5804,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         if (maskController != null) maskController.onSelectionChanged();
         if (chromaController != null) chromaController.onSelectionChanged();
         if (motionController != null) motionController.onSelectionChanged();
+        refreshJoinButton();
 
         if(timelineRenderer != null) timelineRenderer.refreshGizmo();
     }
@@ -7631,25 +7787,8 @@ public class EditingActivity extends AppCompatActivityImpl {
                 addKeyframe(instance, keyframe);
             }
         }
-        public void combineClips(Clip clipA, Clip clipB)
-        {
-            // If both clip are the same track, and same source
-            if(clipA.trackIndex == clipB.trackIndex && clipA.clipName.equals(clipB.clipName) &&
-                    clipA.originalDuration == clipB.originalDuration)
-            {
-                // Since both clip has the same originalDuration, we'll using both.
-                if(clipA.originalDuration - clipA.endClipTrim == clipB.startClipTrim ||
-                        clipB.originalDuration - clipB.endClipTrim == clipA.startClipTrim)
-                {
-                    // If all satisfy. Merge the video
-
-                    Clip mergedClip = new Clip(clipA);
-                    mergedClip.setEndClipTrim(clipB.endClipTrim);
-
-                    mergedClip.keyframes.keyframes.addAll(clipB.keyframes.keyframes);
-                }
-            }
-        }
+        // Joining two clips lives in ClipCombiner (the rules) and CombineClipsCommand (the undo step); the old combineClips() here
+        // built a merged clip and threw it away.
     }
 
 
