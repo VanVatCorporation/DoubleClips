@@ -138,6 +138,75 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
 
         animationScreen = AnimationScreen.ToBottom;
     }
+    // ---- layout: the panel pushes the preview up instead of covering it ----------------------------
+
+    /** The preview zone that shrinks while the panel is open, and the editing zone the panel sits on (set by the editor). */
+    public android.view.View previewHost, editingZoneView;
+    private android.animation.ValueAnimator slide;
+    private boolean panelOpen;
+
+    public boolean isPanelOpen() { return panelOpen; }
+
+    /** Panel height: up to 270dp, but always leaves 200dp of preview above it. */
+    private int panelHeight() {
+        float d = getResources().getDisplayMetrics().density;
+        android.view.View root = previewHost != null ? (android.view.View) previewHost.getParent() : null;
+        int rootH = root != null && root.getHeight() > 0 ? root.getHeight() : getResources().getDisplayMetrics().heightPixels;
+        int editingH = editingZoneView != null && editingZoneView.getHeight() > 0 ? editingZoneView.getHeight() : (int) (300 * d);
+        int h = rootH - editingH - (int) (200 * d);
+        return Math.min((int) (270 * d), Math.max((int) (170 * d), h));
+    }
+
+    private void slideTo(boolean open) {
+        if (previewHost == null) { // not hosted by the editor: old behaviour
+            if (open) super.open(); else super.close();
+            return;
+        }
+        if (slide != null) slide.cancel();
+        final int h = panelHeight();
+        android.view.ViewGroup.LayoutParams lp = getLayoutParams();
+        if (lp != null && lp.height != h) { lp.height = h; setLayoutParams(lp); }
+        final android.widget.RelativeLayout.LayoutParams hostLp = (android.widget.RelativeLayout.LayoutParams) previewHost.getLayoutParams();
+        final float from = open ? (getVisibility() == VISIBLE ? 1f - getTranslationY() / Math.max(h, 1) : 0f)
+                                : (hostLp.bottomMargin / (float) Math.max(h, 1));
+        final float to = open ? 1f : 0f;
+        if (open) { setVisibility(VISIBLE); if (getTranslationY() == 0f && from == 0f) setTranslationY(h); }
+        slide = android.animation.ValueAnimator.ofFloat(from, to);
+        slide.setDuration(280);
+        slide.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
+        slide.addUpdateListener(a -> {
+            float f = (float) a.getAnimatedValue();
+            setTranslationY((1f - f) * h);
+            hostLp.bottomMargin = Math.round(f * h);
+            previewHost.setLayoutParams(hostLp);
+        });
+        slide.addListener(new android.animation.AnimatorListenerAdapter() {
+            private boolean cancelled;
+            @Override public void onAnimationCancel(android.animation.Animator animation) { cancelled = true; }
+            @Override public void onAnimationEnd(android.animation.Animator animation) {
+                if (cancelled) return;
+                if (!open) { setVisibility(GONE); setTranslationY(0f); hostLp.bottomMargin = 0; previewHost.setLayoutParams(hostLp); }
+            }
+        });
+        slide.start();
+    }
+
+    @Override
+    public void open() {
+        if (panelOpen && previewHost != null) return;
+        panelOpen = true;
+        slideTo(true);
+        for (Runnable run : onOpen) run.run();
+    }
+
+    @Override
+    public void close() {
+        if (!panelOpen && previewHost != null) return;
+        panelOpen = false;
+        slideTo(false);
+        for (Runnable run : onClose) run.run();
+    }
+
     public void reloadingProject()
     {
         allFiles.clear();
