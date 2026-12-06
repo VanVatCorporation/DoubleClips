@@ -98,7 +98,8 @@ public final class AudioFx {
         migrate(c);
         VideoProperties v = c.videoProperties;
         return v.valueAudioGain == 0f && v.valueAudioPan == 0f && v.valueAudioLeft == 1f && v.valueAudioRight == 1f
-                && normalizeLinear(c) == 1f && !channelsKeyed(c) && c.audioFadeIn <= 0f && c.audioFadeOut <= 0f;
+                && normalizeLinear(c) == 1f && !channelsKeyed(c) && c.audioFadeIn <= 0f && c.audioFadeOut <= 0f
+                && !AudioDenoise.active(c);
     }
 
     public static boolean hasChannelFx(Clip c) {
@@ -216,6 +217,7 @@ public final class AudioFx {
         String volume = volumeStage(c);
         if (!isDefault(c) || !volume.isEmpty()) needsPts = true;
         if (needsPts) sb.append("asetpts=PTS-STARTPTS,");
+        sb.append(AudioDenoise.ffmpegStage(c));
         sb.append(volume);
         if (channelsKeyed(c)) {
             sb.append("aformat=channel_layouts=stereo,aeval=exprs='val(0)*(").append(curve(c, true)).append(")|val(1)*(")

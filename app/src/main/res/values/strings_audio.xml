@@ -23,4 +23,6 @@
     <string name="audio_duck">Duck other audio while this plays</string>
     <string name="audio_duck_depth">Duck dB</string>
     <string name="detach_audio">Detach audio</string>
+    <string name="audio_denoise">Noise reduction</string>
+    <string name="audio_denoise_db">Reduction dB</string>
 </resources>

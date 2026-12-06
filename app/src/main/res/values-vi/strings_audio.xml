@@ -24,4 +24,6 @@
     <string name="audio_duck">Hạ âm thanh khác khi đoạn này phát</string>
     <string name="audio_duck_depth">Hạ dB</string>
     <string name="detach_audio">Tách âm thanh</string>
+    <string name="audio_denoise">Giảm tiếng ồn</string>
+    <string name="audio_denoise_db">Mức giảm dB</string>
 </resources>

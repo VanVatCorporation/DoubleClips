@@ -1,5 +1,6 @@
 package com.vanvatcorporation.doubleclips.activities;
 
+import com.vanvatcorporation.doubleclips.AudioDenoise;
 import com.vanvatcorporation.doubleclips.AudioFx;
 import com.vanvatcorporation.doubleclips.AudioPitch;
 import com.vanvatcorporation.doubleclips.ClipEndSnap;
@@ -2062,7 +2063,10 @@ public class EditingActivity extends AppCompatActivityImpl {
         audioEditSpecificAreaScreen.setHost(new AudioEditSpecificAreaScreen.Host() {
             @Override public Clip selectedClip() { return selectedClip; }
             @Override public void execute(CommandUtils.Command command) { executeCommand(command); }
-            @Override public void audioChanged(Clip clip) { if (timelineRenderer != null) timelineRenderer.renderNow(currentTime); }
+            @Override public void audioChanged(Clip clip) {
+                if (timelineRenderer != null) timelineRenderer.renderNow(currentTime);
+                denoiseMayHaveChanged(clip);
+            }
             @Override public void message(int stringRes) { LoggingManager.LogToToast(EditingActivity.this, getString(stringRes)); }
             @Override public float currentTime() { return currentTime; }
             @Override public int frameRate() { return settings.frameRate; }
@@ -2810,7 +2814,30 @@ public class EditingActivity extends AppCompatActivityImpl {
         if(recreateTimeline)
             regeneratingTimelineRenderer();
     }
-    private void regeneratingTimelineRenderer()
+    /** What each clip's preview sound was last built from with noise reduction (the denoised copy's path, or "" when off). */
+    private final java.util.Map<Clip, String> denoiseSignature = new java.util.WeakHashMap<>();
+
+    /**
+     * Noise reduction switched on / off or its strength changed: the clip's renderer reads its sound when it is built, so the preview is
+     * rebuilt - at once when the denoised copy exists, else when it has been made.
+     */
+    private void denoiseMayHaveChanged(Clip clip) {
+        if (clip == null || properties == null) return;
+        File plain = new File(clip.getAbsolutePreviewPath(properties, Constants.DEFAULT_PREVIEW_CLIP_AUDIO_EXTENSION));
+        File ready = AudioDenoise.readyCopy(plain, clip);
+        String sig = ready != null ? ready.getPath() : "";
+        String old = denoiseSignature.get(clip);
+        if (old == null) old = AudioDenoise.active(clip) ? null : "";
+        if (sig.equals(old)) return;
+        denoiseSignature.put(clip, sig);
+        if (AudioDenoise.active(clip) && ready == null) {
+            AudioDenoise.ensure(plain, clip, () -> runOnUiThread(() -> { denoiseSignature.remove(clip); denoiseMayHaveChanged(clip); }));
+            return;
+        }
+        regeneratingTimelineRenderer();
+    }
+
+    void regeneratingTimelineRenderer()
     {
 
         LoggingManager.LogToToast(this, this.getString(R.string.begin_prepare_for_preview));
@@ -6811,6 +6838,9 @@ public class EditingActivity extends AppCompatActivityImpl {
         /** Ducking: this clip lowers every other clip's sound by {@code audioDuckDb} (null = -12) while it plays (AudioDuck). */
         @Expose public boolean audioDuck;
         @Expose public Float audioDuckDb;
+        /** Noise reduction by {@code audioDenoiseDb} dB (AudioDenoise); 0 = the default. Same keys as Desktop / iOS. */
+        @Expose public boolean audioDenoise;
+        @Expose public float audioDenoiseDb;
         /** Pitch shift in semitones (-12 ... 12), the duration kept. */
         @Expose public float audioPitchSemitones;
         /**
@@ -6955,6 +6985,8 @@ public class EditingActivity extends AppCompatActivityImpl {
             this.audioNormalizeDb = clip.audioNormalizeDb;
             this.audioDuck = clip.audioDuck;
             this.audioDuckDb = clip.audioDuckDb;
+            this.audioDenoise = clip.audioDenoise;
+            this.audioDenoiseDb = clip.audioDenoiseDb;
             this.audioPitchSemitones = clip.audioPitchSemitones;
             this.audioAdjustPitch = clip.audioAdjustPitch;
             this.templateGroup = clip.templateGroup;
@@ -9242,7 +9274,10 @@ frameRate = 60;
         private final boolean gpuVisuals;
         private MainAreaScreen.ProjectData data;
 
+        private final EditingActivity hostActivity;
+
         public ClipRenderer(Context context, Clip clip, MainAreaScreen.ProjectData data, VideoSettings settings, EditingActivity editingActivity, FrameLayout previewViewGroup, TextView textCanvasControllerInfo, boolean gpuVisuals) {
+            this.hostActivity = editingActivity;
             this.context = context;
             this.clip = clip;
             this.gpuVisuals = gpuVisuals;
@@ -9667,6 +9702,17 @@ frameRate = 60;
             // No preview sound (yet): silence. Falling back to the original would push its compressed bytes through the speaker.
             if (!PreviewMedia.hasAudioFile(data.getProjectPath(), clip)) return null;
             String path = clip.getAbsolutePreviewPath(data, Constants.DEFAULT_PREVIEW_CLIP_AUDIO_EXTENSION);
+            // Noise reduction on: the denoised copy plays; when it is not made yet the plain sound plays, and the preview is rebuilt
+            // once the copy exists.
+            if (AudioDenoise.active(clip)) {
+                File plain = new File(path);
+                File cleaned = AudioDenoise.readyCopy(plain, clip);
+                if (cleaned != null) path = cleaned.getPath();
+                else if (hostActivity != null) {
+                    final EditingActivity host = hostActivity;
+                    AudioDenoise.ensure(plain, clip, () -> new android.os.Handler(android.os.Looper.getMainLooper()).post(host::regeneratingTimelineRenderer));
+                }
+            }
             if (clip.type == ClipType.VIDEO && ReverseManager.wantsCopy(clip)
                     && ReverseManager.copyFileOf(clip, new File(data.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY)) != null) {
                 File reversed = ReverseWav.ensure(new File(path));
