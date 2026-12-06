@@ -615,6 +615,30 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
                     return true;
                 }
 
+                // Hold, then drag onto a track of the timeline (it stays in view under this panel): the file goes where it is dropped.
+                // Held without moving, the file's menu opens when the finger lifts.
+                final EditingActivity.ProjectFileDrag drag = new EditingActivity.ProjectFileDrag(projectItem.getFileTitle(), projectItem.getFilePath());
+                v.setOnDragListener((view, event) -> {
+                    if (event.getLocalState() != drag) return false;
+                    if (event.getAction() == android.view.DragEvent.ACTION_DRAG_ENDED) {
+                        view.setOnDragListener(null);
+                        if (!event.getResult() && !drag.moved) view.post(() -> showFileMenu(view, projectItem));
+                    }
+                    return event.getAction() == android.view.DragEvent.ACTION_DRAG_STARTED || event.getAction() == android.view.DragEvent.ACTION_DRAG_ENDED;
+                });
+                if (v.startDragAndDrop(android.content.ClipData.newPlainText(drag.title, drag.path), new View.DragShadowBuilder(v), drag, 0)) {
+                    v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                    return true;
+                }
+                v.setOnDragListener(null);
+                showFileMenu(v, projectItem);
+                return true;
+            });
+        }
+
+        /** The file's own menu (move / rename / delete). */
+        private void showFileMenu(View v, ProjectFilesData projectItem) {
+            {
                 {
                     PopupMenu popup = new PopupMenu(context, v);
                     popup.getMenuInflater().inflate(R.menu.menu_cpn_project_files_more, popup.getMenu());
@@ -675,9 +699,7 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
 
                     popup.show();
                 }
-
-                return true;
-            });
+            }
         }
 
 
