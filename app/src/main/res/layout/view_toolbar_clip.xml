@@ -99,7 +99,7 @@
             android:layout_width="64dp"
             android:layout_height="match_parent"
             android:visibility="gone"
-            app:navIcon="@drawable/baseline_music_off_24"
+            app:navIcon="@drawable/ic_detach_audio_24"
             app:navText="@string/detach_audio" />
 
         <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
