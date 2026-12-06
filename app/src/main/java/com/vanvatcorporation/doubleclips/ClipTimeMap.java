@@ -98,7 +98,7 @@ public final class ClipTimeMap {
     /** Timeline [a, b] plays source offsets [s0, s1] (before the trim offset). */
     public static final class Piece {
         public final double a, b, s0, s1;
-        Piece(double a, double b, double s0, double s1) { this.a = a; this.b = b; this.s0 = s0; this.s1 = s1; }
+        public Piece(double a, double b, double s0, double s1) { this.a = a; this.b = b; this.s0 = s0; this.s1 = s1; }
         /** Average speed of the piece. */
         public double speed() { return b > a ? (s1 - s0) / (b - a) : 1.0; }
     }

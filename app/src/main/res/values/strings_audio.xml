@@ -13,4 +13,8 @@
     <string name="audio_pitch">Pitch</string>
     <string name="audio_adjust_pitch">Adjust pitch with speed</string>
     <string name="audio_adjust_pitch_note">Off: speed does not change the pitch. On: faster is higher, slower is lower.</string>
+    <string name="audio_pitch_experimental">Pitch (Experimental)</string>
+    <string name="audio_pitch_one_key">One keyframe is just a value. Add a second keyframe to make a pitch curve.</string>
+    <string name="audio_pitch_keys_title">Pitch keyframes (Experimental)</string>
+    <string name="audio_pitch_keys_message">With two or more pitch keyframes the pitch follows a curve. The preview and the export may sound slightly different, and fast changes can make the sound a little rough. With a single keyframe the pitch stays one value. Continue?</string>
 </resources>

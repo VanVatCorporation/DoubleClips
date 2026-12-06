@@ -45,16 +45,43 @@ public final class AudioSpeedGraph {
      */
     public static String statements(String inputLabel, String outputLabel, String stem, double trimSeconds, ClipTimeMap map,
                                     double timelineDuration, double pitchSemitones, boolean adjustPitch) {
+        return statements(inputLabel, outputLabel, stem, trimSeconds, map, timelineDuration, pitchSemitones, adjustPitch, null);
+    }
+
+    /**
+     * Same, with a pitch that changes over the clip (experimental): {@code pitchCurve} gives the semitones at a timeline second of
+     * the clip. The sound is cut into steps of at most {@link #MAX_PIECE_SECONDS}, each shifted by the curve's value at its middle.
+     * With a null curve this is the plain overload.
+     */
+    public static String statements(String inputLabel, String outputLabel, String stem, double trimSeconds, ClipTimeMap map,
+                                    double timelineDuration, double pitchSemitones, boolean adjustPitch,
+                                    java.util.function.DoubleUnaryOperator pitchCurve) {
         if (map == null || timelineDuration <= 0) return null;
-        if (map.isIdentity() && Math.abs(pitchSemitones) < 1e-6) return null;
+        if (pitchCurve == null && map.isIdentity() && Math.abs(pitchSemitones) < 1e-6) return null;
 
         double maxPiece = Math.max(MAX_PIECE_SECONDS, timelineDuration / MAX_PIECES);
         List<ClipTimeMap.Piece> pieces = map.pieces(timelineDuration, maxPiece);
         if (pieces.isEmpty()) return null;
+        double[] semis = null;
+        if (pitchCurve != null) {
+            // Cut every piece further so the pitch can step: a sub-piece's source span is the piece's, by its share of the time.
+            List<ClipTimeMap.Piece> cut = new java.util.ArrayList<>();
+            for (ClipTimeMap.Piece p : pieces) {
+                int n = Math.max(1, (int) Math.ceil((p.b - p.a) / maxPiece));
+                for (int j = 0; j < n; j++) {
+                    double u0 = j / (double) n, u1 = (j + 1) / (double) n;
+                    cut.add(new ClipTimeMap.Piece(p.a + (p.b - p.a) * u0, p.a + (p.b - p.a) * u1,
+                            p.s0 + (p.s1 - p.s0) * u0, p.s0 + (p.s1 - p.s0) * u1));
+                }
+            }
+            pieces = cut;
+            semis = new double[pieces.size()];
+            for (int i = 0; i < semis.length; i++) semis[i] = pitchCurve.applyAsDouble((pieces.get(i).a + pieces.get(i).b) / 2.0);
+        }
 
         StringBuilder sb = new StringBuilder();
         if (pieces.size() == 1) {
-            sb.append(inputLabel).append(cut(trimSeconds, pieces.get(0), pitchSemitones, adjustPitch)).append(outputLabel).append(";\n");
+            sb.append(inputLabel).append(cut(trimSeconds, pieces.get(0), semis == null ? pitchSemitones : semis[0], adjustPitch)).append(outputLabel).append(";\n");
             return sb.toString();
         }
 
@@ -63,7 +90,7 @@ public final class AudioSpeedGraph {
         for (int i = 0; i < pieces.size(); i++) sb.append("[").append(stem).append("p").append(i).append("]");
         sb.append(";\n");
         for (int i = 0; i < pieces.size(); i++) {
-            sb.append("[").append(stem).append("p").append(i).append("]").append(cut(trimSeconds, pieces.get(i), pitchSemitones, adjustPitch))
+            sb.append("[").append(stem).append("p").append(i).append("]").append(cut(trimSeconds, pieces.get(i), semis == null ? pitchSemitones : semis[i], adjustPitch))
                     .append("[").append(stem).append("q").append(i).append("];\n");
         }
         for (int i = 0; i < pieces.size(); i++) sb.append("[").append(stem).append("q").append(i).append("]");
