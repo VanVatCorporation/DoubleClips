@@ -152,6 +152,7 @@
 
     <string name="assets_preview_play">Xem thử</string>
     <string name="assets_preview_fullscreen">Toàn màn hình</string>
+    <string name="assets_drop_on_track">Hãy thả vào một track.</string>
     <string name="assets_preview_failed">Không phát hoặc hiển thị được tệp này ở đây. Hãy tải về để mở.</string>
     <string name="assets_post_from_phone_folder">Chọn thư mục từ điện thoại…</string>
     <string name="assets_post_uploading_count">Đang tải lên OpenEditz… %1$d / %2$d</string>

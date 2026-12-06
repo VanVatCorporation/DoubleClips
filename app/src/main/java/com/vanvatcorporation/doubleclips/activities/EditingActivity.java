@@ -506,8 +506,76 @@ public class EditingActivity extends AppCompatActivityImpl {
 
     public void addProjectFileMediaToTrack(String filename, String filepath)
     {
+        addProjectFileMediaToTrack(filename, filepath, selectedTrack, currentTime, false);
+    }
+
+    /** A file being dragged out of the Project files panel (see ProjectFilesEditSpecificAreaScreen). */
+    public static final class ProjectFileDrag {
+        public final String title, path;
+        float startX, startY;
+        /** The finger travelled: a press-and-hold that never moved opens the file's menu instead of dropping. */
+        public boolean moved;
+        public ProjectFileDrag(String title, String path) { this.title = title; this.path = path; }
+    }
+
+    /** The whole screen takes the drop: a file dragged from Project files lands on the track and time under the finger. */
+    private void installProjectFileDrop() {
+        final View root = findViewById(android.R.id.content);
+        root.setOnDragListener((v, e) -> {
+            if (!(e.getLocalState() instanceof ProjectFileDrag)) return false;
+            ProjectFileDrag drag = (ProjectFileDrag) e.getLocalState();
+            switch (e.getAction()) {
+                case android.view.DragEvent.ACTION_DRAG_STARTED:
+                    drag.startX = e.getX();
+                    drag.startY = e.getY();
+                    return true;
+                case android.view.DragEvent.ACTION_DRAG_LOCATION:
+                    if (Math.hypot(e.getX() - drag.startX, e.getY() - drag.startY) > 24 * getResources().getDisplayMetrics().density) drag.moved = true;
+                    return true;
+                case android.view.DragEvent.ACTION_DROP: {
+                    int[] origin = new int[2];
+                    v.getLocationOnScreen(origin);
+                    return dropProjectFile(drag, origin[0] + e.getX(), origin[1] + e.getY());
+                }
+                default:
+                    return true;
+            }
+        });
+    }
+
+    /** Puts the dragged file on the track under (rawX, rawY) at the time under it; below the last track it makes a new track. */
+    private boolean dropProjectFile(ProjectFileDrag drag, float rawX, float rawY) {
+        if (!drag.moved || timeline == null) return false;
+        Track target = null;
+        android.graphics.Rect visible = new android.graphics.Rect();
+        for (Track track : timeline.tracks) {
+            if (track.viewRef != null && track.viewRef.getGlobalVisibleRect(visible) && visible.contains((int) rawX, (int) rawY)) {
+                target = track;
+                break;
+            }
+        }
+        if (target == null && !timeline.tracks.isEmpty()) {
+            Track last = timeline.tracks.get(timeline.tracks.size() - 1);
+            if (last.viewRef != null && last.viewRef.getGlobalVisibleRect(visible)
+                    && rawX >= visible.left && rawX <= visible.right && rawY > visible.bottom && rawY <= visible.bottom + TRACK_HEIGHT) {
+                target = addNewTrack();         // the blank row under the last track
+            }
+        }
+        if (target == null || target.viewRef == null) {
+            LoggingManager.LogToToast(this, getString(R.string.assets_drop_on_track));
+            return false;
+        }
+        int[] where = new int[2];
+        target.viewRef.getLocationOnScreen(where);
+        float time = Math.max(0f, (rawX - where[0] - centerOffset) / pixelsPerSecond);
+        addProjectFileMediaToTrack(drag.title, drag.path, target, Math.round(time * 100f) / 100f, true);
+        return true;
+    }
+
+    public void addProjectFileMediaToTrack(String filename, String filepath, Track targetTrack, float startTime, boolean avoidOverlap)
+    {
         if(filepath == null) return;
-        if(selectedTrack == null) return;
+        if(targetTrack == null) return;
         float duration = 3f; // fallback default if needed
 
         MimeHelper.MimeType mimeType = MimeHelper.getMimeTypeFromPath(filepath);
@@ -588,10 +656,22 @@ public class EditingActivity extends AppCompatActivityImpl {
         }
 
 
-        Clip newClip = new Clip(filename, currentTime, duration, selectedTrack.timelineIndex, type, isClipHasAudio, width, height);
+        // Not on top of a clip that is already there: it goes after the ones it would overlap.
+        boolean pushed = avoidOverlap;
+        while (pushed) {
+            pushed = false;
+            for (Clip other : targetTrack.clips) {
+                if (other.startTime < startTime + duration && other.startTime + other.duration > startTime) {
+                    startTime = other.startTime + other.duration;
+                    pushed = true;
+                }
+            }
+        }
+
+        Clip newClip = new Clip(filename, startTime, duration, targetTrack.timelineIndex, type, isClipHasAudio, width, height);
 
 
-        addClipToTrack(selectedTrack, newClip);
+        addClipToTrack(targetTrack, newClip);
 
         // Its preview files may not exist yet (a file imported from another project, say): same rules as an import.
         if (previewMedia != null) previewMedia.syncClip(newClip, settings.isUseProxyPreview());
@@ -1207,6 +1287,7 @@ public class EditingActivity extends AppCompatActivityImpl {
 
 
         setContentView(R.layout.layout_editing);
+        installProjectFileDrop();
         timelineTracksContainer = findViewById(R.id.timeline_tracks_container);
         trackInfoLayout = findViewById(R.id.trackInfoLayout);
 

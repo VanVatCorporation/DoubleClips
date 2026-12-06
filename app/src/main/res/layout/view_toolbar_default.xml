@@ -16,6 +16,21 @@
         android:orientation="horizontal"
         android:paddingHorizontal="4dp">
 
+        <!-- Files and Import first: they are what a project starts with, and this row scrolls sideways -->
+        <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
+            android:id="@+id/projectFilesViewerButton"
+            android:layout_width="64dp"
+            android:layout_height="match_parent"
+            app:navIcon="@drawable/baseline_folder_24"
+            app:navText="@string/files" />
+
+        <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
+            android:id="@+id/importTrackButton"
+            android:layout_width="64dp"
+            android:layout_height="match_parent"
+            app:navIcon="@drawable/baseline_data_object_24"
+            app:navText="@string/add_project_choice_import" />
+
         <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
             android:id="@+id/addTrackButton"
             android:layout_width="64dp"
@@ -52,25 +67,11 @@
             app:navText="@string/paste" />
 
         <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
-            android:id="@+id/projectFilesViewerButton"
-            android:layout_width="64dp"
-            android:layout_height="match_parent"
-            app:navIcon="@drawable/baseline_folder_24"
-            app:navText="@string/files" />
-
-        <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
             android:id="@+id/voiceoverButton"
             android:layout_width="64dp"
             android:layout_height="match_parent"
             app:navIcon="@drawable/baseline_mic_24"
             app:navText="@string/voiceover" />
-
-        <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
-            android:id="@+id/importTrackButton"
-            android:layout_width="64dp"
-            android:layout_height="match_parent"
-            app:navIcon="@drawable/baseline_data_object_24"
-            app:navText="@string/add_project_choice_import" />
 
         <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
             android:id="@+id/captionsButton"

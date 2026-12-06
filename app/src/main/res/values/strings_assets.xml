@@ -152,6 +152,7 @@
 
     <string name="assets_preview_play">Play preview</string>
     <string name="assets_preview_fullscreen">Full screen</string>
+    <string name="assets_drop_on_track">Drop it on a track.</string>
     <string name="assets_preview_failed">This file couldn\'t be played or shown here. Get it to open it.</string>
     <string name="assets_post_from_phone_folder">Choose a folder from this phone…</string>
     <string name="assets_post_uploading_count">Uploading to OpenEditz… %1$d / %2$d</string>
