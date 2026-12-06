@@ -131,7 +131,6 @@
     <string name="hidden_content_show_again">Hiện lại</string>
 
     <!-- Thư mục trong tệp dự án và Assets -->
-    <string name="new_folder">Thư mục mới</string>
     <string name="folder_name">Tên thư mục</string>
     <string name="folder_name_invalid">Không dùng được tên thư mục này.</string>
     <string name="folder_exists">Đã có thư mục tên này.</string>

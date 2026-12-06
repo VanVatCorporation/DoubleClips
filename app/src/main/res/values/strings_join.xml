@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="join">Join</string>
+    <string name="join_clips_title">Join clips</string>
+    <string name="join_pick_two">Select exactly two clips to join.</string>
+    <string name="join_cant_title">These clips can\'t be joined</string>
+    <string name="join_refuse_unsupported">Only video, audio and image clips can be joined.</string>
+    <string name="join_refuse_track">The two clips are on different tracks.</string>
+    <string name="join_refuse_type">The two clips are not the same kind of clip.</string>
+    <string name="join_refuse_source">The two clips come from different files.</string>
+    <string name="join_refuse_reverse">One clip is reversed and the other is not.</string>
+    <string name="join_refuse_source_gap">Some footage between the two clips was cut out, and joining them would bring it back.</string>
+    <string name="join_refuse_time_gap">The two clips don\'t touch on the timeline.</string>
+    <string name="join_refuse_transition">There is a transition between the two clips. Remove it to join them.</string>
+    <string name="join_differ_title">The two clips look different</string>
+    <string name="join_differ_intro">These differ where the two clips meet:</string>
+    <string name="join_differ_question">Which look should the joined clip have?</string>
+    <string name="join_use_first">Use the first clip</string>
+    <string name="join_use_second">Use the second clip</string>
+    <string name="join_hold">Hold at the cut</string>
+    <string name="join_no_fit">The joined clip would run into the next clip.</string>
+    <string name="join_no_hold">Only things that can be keyframed (position, scale, opacity, volume, speed…) can be held.</string>
+    <string name="join_diff_posX">Position X</string>
+    <string name="join_diff_posY">Position Y</string>
+    <string name="join_diff_rot">Rotation</string>
+    <string name="join_diff_scaleX">Scale X</string>
+    <string name="join_diff_scaleY">Scale Y</string>
+    <string name="join_diff_pivotX">Pivot X</string>
+    <string name="join_diff_pivotY">Pivot Y</string>
+    <string name="join_diff_opacity">Opacity</string>
+    <string name="join_diff_speed">Speed</string>
+    <string name="join_diff_volume">Volume</string>
+    <string name="join_diff_hue">Hue</string>
+    <string name="join_diff_saturation">Saturation</string>
+    <string name="join_diff_brightness">Brightness</string>
+    <string name="join_diff_temperature">Temperature</string>
+    <string name="join_diff_mute">Mute</string>
+    <string name="join_diff_blend">Blend mode</string>
+    <string name="join_diff_masks">Masks</string>
+    <string name="join_diff_background">Background</string>
+    <string name="join_diff_clipEffect">Clip effect</string>
+    <string name="join_diff_motion">Motion</string>
+    <string name="join_diff_ffmpeg">Custom FFmpeg command</string>
+    <string name="join_diff_combo">Combo animation</string>
+</resources>

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="join">Nối</string>
+    <string name="join_clips_title">Nối clip</string>
+    <string name="join_pick_two">Hãy chọn đúng hai clip để nối.</string>
+    <string name="join_cant_title">Không nối được các clip này</string>
+    <string name="join_refuse_unsupported">Chỉ nối được clip video, âm thanh và ảnh.</string>
+    <string name="join_refuse_track">Hai clip nằm trên các track khác nhau.</string>
+    <string name="join_refuse_type">Hai clip không cùng loại.</string>
+    <string name="join_refuse_source">Hai clip đến từ các tệp khác nhau.</string>
+    <string name="join_refuse_reverse">Một clip bị đảo ngược còn clip kia thì không.</string>
+    <string name="join_refuse_source_gap">Một đoạn giữa hai clip đã bị cắt bỏ, nối lại sẽ làm đoạn đó hiện về.</string>
+    <string name="join_refuse_time_gap">Hai clip không liền nhau trên dòng thời gian.</string>
+    <string name="join_refuse_transition">Giữa hai clip có chuyển cảnh. Hãy xóa nó rồi nối.</string>
+    <string name="join_differ_title">Hai clip có giao diện khác nhau</string>
+    <string name="join_differ_intro">Những điểm khác nhau tại chỗ hai clip gặp nhau:</string>
+    <string name="join_differ_question">Clip sau khi nối nên theo giao diện nào?</string>
+    <string name="join_use_first">Theo clip thứ nhất</string>
+    <string name="join_use_second">Theo clip thứ hai</string>
+    <string name="join_hold">Giữ nguyên đến điểm cắt</string>
+    <string name="join_no_fit">Clip sau khi nối sẽ đè lên clip kế tiếp.</string>
+    <string name="join_no_hold">Chỉ giữ được những thứ có thể tạo keyframe (vị trí, tỉ lệ, độ mờ, âm lượng, tốc độ…).</string>
+    <string name="join_diff_posX">Vị trí X</string>
+    <string name="join_diff_posY">Vị trí Y</string>
+    <string name="join_diff_rot">Xoay</string>
+    <string name="join_diff_scaleX">Tỉ lệ X</string>
+    <string name="join_diff_scaleY">Tỉ lệ Y</string>
+    <string name="join_diff_pivotX">Tâm X</string>
+    <string name="join_diff_pivotY">Tâm Y</string>
+    <string name="join_diff_opacity">Độ mờ</string>
+    <string name="join_diff_speed">Tốc độ</string>
+    <string name="join_diff_volume">Âm lượng</string>
+    <string name="join_diff_hue">Sắc độ</string>
+    <string name="join_diff_saturation">Độ bão hòa</string>
+    <string name="join_diff_brightness">Độ sáng</string>
+    <string name="join_diff_temperature">Nhiệt độ màu</string>
+    <string name="join_diff_mute">Tắt tiếng</string>
+    <string name="join_diff_blend">Chế độ hòa trộn</string>
+    <string name="join_diff_masks">Mặt nạ</string>
+    <string name="join_diff_background">Nền</string>
+    <string name="join_diff_clipEffect">Hiệu ứng clip</string>
+    <string name="join_diff_motion">Chuyển động</string>
+    <string name="join_diff_ffmpeg">Lệnh FFmpeg tùy chỉnh</string>
+    <string name="join_diff_combo">Hoạt ảnh kết hợp</string>
+</resources>

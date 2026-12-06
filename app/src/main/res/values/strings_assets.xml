@@ -131,7 +131,6 @@
     <string name="hidden_content_show_again">Show again</string>
 
     <!-- Folders in project files and Assets -->
-    <string name="new_folder">New folder</string>
     <string name="folder_name">Folder name</string>
     <string name="folder_name_invalid">That folder name can\'t be used.</string>
     <string name="folder_exists">A folder with that name already exists.</string>
