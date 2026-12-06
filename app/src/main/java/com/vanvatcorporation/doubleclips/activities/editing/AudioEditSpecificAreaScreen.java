@@ -55,12 +55,12 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         String previewWavPath(Clip clip);
     }
 
-    private static final int GAIN = 0, PAN = 1, LEFT = 2, RIGHT = 3, FADE_IN = 4, FADE_OUT = 5, PITCH = 6, DUCK = 7;
+    private static final int GAIN = 0, PAN = 1, LEFT = 2, RIGHT = 3, FADE_IN = 4, FADE_OUT = 5, PITCH = 6, DUCK = 7, DENOISE = 8;
 
     private Host host;
     private LinearLayout content;
-    private final Row[] rows = new Row[8];
-    private com.google.android.material.switchmaterial.SwitchMaterial normalizeSwitch, duckSwitch;
+    private final Row[] rows = new Row[9];
+    private com.google.android.material.switchmaterial.SwitchMaterial normalizeSwitch, duckSwitch, denoiseSwitch;
     private TextView normalizeInfo;
     private com.google.android.material.switchmaterial.SwitchMaterial adjustSwitch;
     private TextView pitchNoteView;
@@ -130,6 +130,8 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             normalizeInfo.setText(clip.audioNormalize ? String.format(Locale.US, "%+.1f dB", clip.audioNormalizeDb) : "");
             duckSwitch.setChecked(clip.audioDuck);
             rows[DUCK].view.setVisibility(clip.audioDuck ? View.VISIBLE : View.GONE);
+            denoiseSwitch.setChecked(clip.audioDenoise);
+            rows[DENOISE].view.setVisibility(clip.audioDenoise ? View.VISIBLE : View.GONE);
         } finally {
             suppress = false;
         }
@@ -152,9 +154,9 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     // ---- the clip's values, in the units the rows show ------------------------------------------------
 
     /** Row index -> the keyed property (null for the fades). */
-    private static final ValueType[] TYPES = {ValueType.AudioGain, ValueType.AudioPan, ValueType.AudioLeft, ValueType.AudioRight, null, null, ValueType.AudioPitch, null};
+    private static final ValueType[] TYPES = {ValueType.AudioGain, ValueType.AudioPan, ValueType.AudioLeft, ValueType.AudioRight, null, null, ValueType.AudioPitch, null, null};
     /** Row index -> shown units per stored unit. */
-    private static final float[] SCALE = {1f, 100f, 100f, 100f, 1f, 1f, 1f, 1f};
+    private static final float[] SCALE = {1f, 100f, 100f, 100f, 1f, 1f, 1f, 1f, 1f};
 
     private float now() { return host.currentTime(); }
 
@@ -168,6 +170,8 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         final boolean normalize, duck;
         final float normalizeDb;
         final Float duckDb;
+        final boolean denoise;
+        final float denoiseDb;
 
         State(Clip c) {
             AudioFx.migrate(c);
@@ -179,6 +183,8 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             normalizeDb = c.audioNormalizeDb;
             duck = c.audioDuck;
             duckDb = c.audioDuckDb;
+            denoise = c.audioDenoise;
+            denoiseDb = c.audioDenoiseDb;
         }
 
         void restore(Clip c) {
@@ -191,11 +197,14 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             c.audioNormalizeDb = normalizeDb;
             c.audioDuck = duck;
             c.audioDuckDb = duckDb;
+            c.audioDenoise = denoise;
+            c.audioDenoiseDb = denoiseDb;
         }
 
         boolean sameAs(State o) {
             if (fadeIn != o.fadeIn || fadeOut != o.fadeOut || keys.size() != o.keys.size()) return false;
             if (normalize != o.normalize || normalizeDb != o.normalizeDb || duck != o.duck || !java.util.Objects.equals(duckDb, o.duckDb)) return false;
+            if (denoise != o.denoise || denoiseDb != o.denoiseDb) return false;
             for (ValueType t : ValueType.AUDIO_TYPES) if (statics.getValue(t) != o.statics.getValue(t)) return false;
             for (int i = 0; i < keys.size(); i++) {
                 Keyframe a = keys.get(i), b = o.keys.get(i);
@@ -208,6 +217,7 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
 
     private static float shown(Clip c, int i, float globalTime) {
         if (i == DUCK) return AudioDuck.depthDb(c);
+        if (i == DENOISE) return com.vanvatcorporation.doubleclips.AudioDenoise.strength(c);
         if (TYPES[i] == null) return i == FADE_IN ? c.audioFadeIn : c.audioFadeOut;
         float raw = AudioFx.valueAt(c, TYPES[i], globalTime);
         return raw * SCALE[i];
@@ -222,6 +232,7 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     private void live(int param, float value) {
         Clip clip = host.selectedClip();
         if (clip == null) return;
+        if (param == DENOISE) { clip.audioDenoiseDb = Math.round(clamp(value, com.vanvatcorporation.doubleclips.AudioDenoise.MIN_DB, com.vanvatcorporation.doubleclips.AudioDenoise.MAX_DB)); return; }
         if (param == DUCK) { clip.audioDuckDb = clamp(value, AudioDuck.MIN_DB, AudioDuck.MAX_DB); return; }
         if (TYPES[param] == null) {
             if (param == FADE_IN) clip.audioFadeIn = Math.max(0f, value); else clip.audioFadeOut = Math.max(0f, value);
@@ -273,6 +284,15 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         VideoProperties v = clip.videoProperties;
         v.valueAudioGain = 0f; v.valueAudioPan = 0f; v.valueAudioLeft = 1f; v.valueAudioRight = 1f; v.valueAudioPitch = 0f;
         clip.audioFadeIn = 0f; clip.audioFadeOut = 0f;
+        finish(clip, start);
+    }
+
+    private void setDenoise(boolean on) {
+        Clip clip = host.selectedClip();
+        if (clip == null || clip.audioDenoise == on) return;
+        State start = new State(clip);
+        clip.audioDenoise = on;
+        if (on && clip.audioDenoiseDb <= 0f) clip.audioDenoiseDb = com.vanvatcorporation.doubleclips.AudioDenoise.DEFAULT_DB;
         finish(clip, start);
     }
 
@@ -415,6 +435,11 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         content.addView(adjustNote);
 
         rows[DUCK] = new Row(DUCK, R.string.audio_duck_depth, -30f, 0f, 1);
+        rows[DENOISE] = new Row(DENOISE, R.string.audio_denoise_db, com.vanvatcorporation.doubleclips.AudioDenoise.MIN_DB, com.vanvatcorporation.doubleclips.AudioDenoise.MAX_DB, 0);
+        denoiseSwitch = new com.google.android.material.switchmaterial.SwitchMaterial(getContext());
+        denoiseSwitch.setText(R.string.audio_denoise);
+        denoiseSwitch.setTextColor(primaryColor());
+        denoiseSwitch.setOnCheckedChangeListener((v, checked) -> { if (!suppress && host != null) setDenoise(checked); });
         normalizeSwitch = new com.google.android.material.switchmaterial.SwitchMaterial(getContext());
         normalizeSwitch.setText(R.string.audio_normalize);
         normalizeSwitch.setTextColor(primaryColor());
@@ -431,6 +456,9 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         np.topMargin = dp(8);
         content.addView(normalizeSwitch, np);
         content.addView(normalizeInfo);
+        content.addView(denoiseSwitch, np);
+        content.addView(rows[DENOISE].view);
+        rows[DENOISE].view.setVisibility(View.GONE);
         content.addView(duckSwitch, np);
         content.addView(rows[DUCK].view);
         rows[DUCK].view.setVisibility(View.GONE);
