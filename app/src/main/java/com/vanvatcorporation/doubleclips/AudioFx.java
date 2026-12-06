@@ -19,6 +19,9 @@ public final class AudioFx {
 
     private AudioFx() {}
 
+    /** Whether the speed also changes the pitch: a project saved before the field existed has none, which reads as true (the old sound). */
+    public static boolean adjustPitch(Clip c) { return c.audioAdjustPitch == null || c.audioAdjustPitch; }
+
     public static float volumeL(Clip c) { return c.audioVolumeL == null ? 1f : c.audioVolumeL; }
 
     public static float volumeR(Clip c) { return c.audioVolumeR == null ? 1f : c.audioVolumeR; }

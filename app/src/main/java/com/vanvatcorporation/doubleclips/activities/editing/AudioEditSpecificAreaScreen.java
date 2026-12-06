@@ -39,11 +39,12 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         void message(int stringRes);
     }
 
-    private static final int GAIN = 0, PAN = 1, LEFT = 2, RIGHT = 3, FADE_IN = 4, FADE_OUT = 5;
+    private static final int GAIN = 0, PAN = 1, LEFT = 2, RIGHT = 3, FADE_IN = 4, FADE_OUT = 5, PITCH = 6;
 
     private Host host;
     private LinearLayout content;
-    private final Row[] rows = new Row[6];
+    private final Row[] rows = new Row[7];
+    private com.google.android.material.switchmaterial.SwitchMaterial adjustSwitch;
     private MaterialButton reset;
     private boolean suppress;
     private float[] before;
@@ -99,7 +100,8 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             rows[FADE_OUT].slider.setRange(0f, dur);
             float[] v = read(clip);
             for (int i = 0; i < rows.length; i++) rows[i].set(v[i]);
-            reset.setEnabled(!AudioFx.isDefault(clip));
+            reset.setEnabled(!AudioFx.isDefault(clip) || clip.audioPitchSemitones != 0f);
+            adjustSwitch.setChecked(AudioFx.adjustPitch(clip));
         } finally {
             suppress = false;
         }
@@ -108,7 +110,7 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     // ---- the clip's values, in the units the rows show ------------------------------------------------
 
     private static float[] read(Clip c) {
-        return new float[]{c.audioGainDb, c.audioPan * 100f, AudioFx.volumeL(c) * 100f, AudioFx.volumeR(c) * 100f, c.audioFadeIn, c.audioFadeOut};
+        return new float[]{c.audioGainDb, c.audioPan * 100f, AudioFx.volumeL(c) * 100f, AudioFx.volumeR(c) * 100f, c.audioFadeIn, c.audioFadeOut, c.audioPitchSemitones};
     }
 
     private static void write(Clip c, float[] v) {
@@ -118,6 +120,7 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         c.audioVolumeR = v[RIGHT] == 100f ? null : clamp(v[RIGHT], 0f, 200f) / 100f;
         c.audioFadeIn = Math.max(0f, v[FADE_IN]);
         c.audioFadeOut = Math.max(0f, v[FADE_OUT]);
+        c.audioPitchSemitones = clamp(v[PITCH], -12f, 12f);
     }
 
     private static float clamp(float v, float lo, float hi) { return Math.max(lo, Math.min(hi, v)); }
@@ -153,7 +156,7 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         Clip clip = host.selectedClip();
         if (clip == null) return;
         float[] start = read(clip);
-        float[] defaults = {0f, 0f, 100f, 100f, 0f, 0f};
+        float[] defaults = {0f, 0f, 100f, 100f, 0f, 0f, 0f};
         if (java.util.Arrays.equals(start, defaults)) return;
         write(clip, defaults);
         host.execute(new AudioCommand(clip, start, read(clip), host));
@@ -184,7 +187,33 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         rows[RIGHT] = new Row(RIGHT, R.string.audio_right_volume, 0f, 200f, 0);
         rows[FADE_IN] = new Row(FADE_IN, R.string.audio_fade_in, 0f, 10f, 2);
         rows[FADE_OUT] = new Row(FADE_OUT, R.string.audio_fade_out, 0f, 10f, 2);
+        rows[PITCH] = new Row(PITCH, R.string.audio_pitch, -12f, 12f, 1);
         for (Row r : rows) content.addView(r.view);
+
+        adjustSwitch = new com.google.android.material.switchmaterial.SwitchMaterial(getContext());
+        adjustSwitch.setText(R.string.audio_adjust_pitch);
+        adjustSwitch.setTextColor(primaryColor());
+        adjustSwitch.setOnCheckedChangeListener((v, checked) -> {
+            if (suppress || host == null) return;
+            Clip clip = host.selectedClip();
+            if (clip == null || AudioFx.adjustPitch(clip) == checked) return;
+            final Boolean old = clip.audioAdjustPitch, now = checked;
+            clip.audioAdjustPitch = now;
+            host.execute(new CommandUtils.Command() {
+                @Override public void execute() { clip.audioAdjustPitch = now; host.audioChanged(clip); }
+                @Override public void undo() { clip.audioAdjustPitch = old; host.audioChanged(clip); refresh(); }
+            });
+            host.audioChanged(clip);
+        });
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sp.topMargin = dp(8);
+        content.addView(adjustSwitch, sp);
+        TextView adjustNote = new TextView(getContext());
+        adjustNote.setText(R.string.audio_adjust_pitch_note);
+        adjustNote.setTextSize(11f);
+        adjustNote.setTextColor(secondaryColor());
+        adjustNote.setPadding(dp(4), dp(2), dp(4), dp(4));
+        content.addView(adjustNote);
 
         reset = new MaterialButton(getContext());
         reset.setText(R.string.audio_reset);
