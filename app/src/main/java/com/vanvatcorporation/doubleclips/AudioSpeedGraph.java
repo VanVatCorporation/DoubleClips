@@ -35,7 +35,18 @@ public final class AudioSpeedGraph {
      */
     public static String statements(String inputLabel, String outputLabel, String stem, double trimSeconds, ClipTimeMap map,
                                     double timelineDuration) {
-        if (map == null || map.isIdentity() || timelineDuration <= 0) return null;
+        return statements(inputLabel, outputLabel, stem, trimSeconds, map, timelineDuration, 0.0, true);
+    }
+
+    /**
+     * Same, with the clip's pitch: {@code pitchSemitones} shifts it (duration kept) and {@code adjustPitch} says whether the speed
+     * also changes the pitch (true: faster = higher, the old varispeed; false: the pitch stays where the semitones put it and
+     * the sound is time-stretched). Returns null only when there is nothing to do (speed 1 and no pitch shift).
+     */
+    public static String statements(String inputLabel, String outputLabel, String stem, double trimSeconds, ClipTimeMap map,
+                                    double timelineDuration, double pitchSemitones, boolean adjustPitch) {
+        if (map == null || timelineDuration <= 0) return null;
+        if (map.isIdentity() && Math.abs(pitchSemitones) < 1e-6) return null;
 
         double maxPiece = Math.max(MAX_PIECE_SECONDS, timelineDuration / MAX_PIECES);
         List<ClipTimeMap.Piece> pieces = map.pieces(timelineDuration, maxPiece);
@@ -43,7 +54,7 @@ public final class AudioSpeedGraph {
 
         StringBuilder sb = new StringBuilder();
         if (pieces.size() == 1) {
-            sb.append(inputLabel).append(cut(trimSeconds, pieces.get(0))).append(outputLabel).append(";\n");
+            sb.append(inputLabel).append(cut(trimSeconds, pieces.get(0), pitchSemitones, adjustPitch)).append(outputLabel).append(";\n");
             return sb.toString();
         }
 
@@ -52,7 +63,7 @@ public final class AudioSpeedGraph {
         for (int i = 0; i < pieces.size(); i++) sb.append("[").append(stem).append("p").append(i).append("]");
         sb.append(";\n");
         for (int i = 0; i < pieces.size(); i++) {
-            sb.append("[").append(stem).append("p").append(i).append("]").append(cut(trimSeconds, pieces.get(i)))
+            sb.append("[").append(stem).append("p").append(i).append("]").append(cut(trimSeconds, pieces.get(i), pitchSemitones, adjustPitch))
                     .append("[").append(stem).append("q").append(i).append("];\n");
         }
         for (int i = 0; i < pieces.size(); i++) sb.append("[").append(stem).append("q").append(i).append("]");
@@ -60,11 +71,34 @@ public final class AudioSpeedGraph {
         return sb.toString();
     }
 
-    /** One cut at one speed: the source span, from time 0, pitched by the speed and back at the common rate. */
-    private static String cut(double trimSeconds, ClipTimeMap.Piece piece) {
+    /**
+     * One cut at one speed: the source span from time 0. The pitch factor F is the semitones' ratio, times the speed when the speed
+     * is allowed to change the pitch; the sound is played at F ({@code asetrate}, back at the common rate) and then time-stretched
+     * ({@code atempo}) by speed / F so it still lasts what the speed says. With the pitch following the speed and no semitones this
+     * is exactly the old varispeed cut.
+     */
+    private static String cut(double trimSeconds, ClipTimeMap.Piece piece, double semitones, boolean adjustPitch) {
         double speed = piece.speed();
-        long rate = Math.max(1L, Math.round(SAMPLE_RATE * speed));
-        return String.format(Locale.US, "atrim=start=%.6f:end=%.6f,asetpts=PTS-STARTPTS,aresample=%d,asetrate=%d,aresample=%d",
-                trimSeconds + piece.s0, trimSeconds + piece.s1, SAMPLE_RATE, rate, SAMPLE_RATE);
+        double ratio = Math.pow(2.0, semitones / 12.0);
+        double factor = ratio * (adjustPitch ? speed : 1.0);
+        StringBuilder sb = new StringBuilder(String.format(Locale.US, "atrim=start=%.6f:end=%.6f,asetpts=PTS-STARTPTS,aresample=%d",
+                trimSeconds + piece.s0, trimSeconds + piece.s1, SAMPLE_RATE));
+        if (Math.abs(factor - 1.0) > 1e-6 || adjustPitch) {
+            long rate = Math.max(1L, Math.round(SAMPLE_RATE * factor));
+            sb.append(String.format(Locale.US, ",asetrate=%d,aresample=%d", rate, SAMPLE_RATE));
+        }
+        sb.append(tempoChain(speed / factor));
+        return sb.toString();
+    }
+
+    /** {@code atempo} stages for a tempo ratio (each stage keeps to 0.5 ... 2, which every FFmpeg build accepts). */
+    static String tempoChain(double tempo) {
+        if (!(tempo > 0) || Math.abs(tempo - 1.0) < 1e-6) return "";
+        StringBuilder sb = new StringBuilder();
+        double t = tempo;
+        while (t > 2.0) { sb.append(",atempo=2.0"); t /= 2.0; }
+        while (t < 0.5) { sb.append(",atempo=0.5"); t *= 2.0; }
+        if (Math.abs(t - 1.0) > 1e-6) sb.append(String.format(Locale.US, ",atempo=%.6f", t));
+        return sb.toString();
     }
 }

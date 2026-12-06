@@ -1,6 +1,7 @@
 package com.vanvatcorporation.doubleclips.activities;
 
 import com.vanvatcorporation.doubleclips.AudioFx;
+import com.vanvatcorporation.doubleclips.AudioPitch;
 import com.vanvatcorporation.doubleclips.ClipEndSnap;
 import com.vanvatcorporation.doubleclips.ClipTimeMap;
 import com.vanvatcorporation.doubleclips.EffectStyleLoader;
@@ -6721,6 +6722,13 @@ public class EditingActivity extends AppCompatActivityImpl {
         /** Fade lengths in seconds of the clip's own time. */
         @Expose public float audioFadeIn;
         @Expose public float audioFadeOut;
+        /** Pitch shift in semitones (-12 ... 12), the duration kept. */
+        @Expose public float audioPitchSemitones;
+        /**
+         * Whether the clip's speed also changes its pitch (faster = higher, the old varispeed). Boxed: a project saved before this
+         * existed has no key and reads as null = true, so it sounds as it always did; a clip made now starts with false.
+         */
+        @Expose public Boolean audioAdjustPitch;
         @Expose
         public boolean isLockedForTemplate;    // for VIDEO type
         /**
@@ -6821,6 +6829,7 @@ public class EditingActivity extends AppCompatActivityImpl {
 
             this.videoProperties = new VideoProperties();
             this.isMute = false;
+            this.audioAdjustPitch = Boolean.FALSE;      // a new clip keeps its pitch at any speed
             this.isReverse = false;
             this.removeBackground = false;
 
@@ -6853,6 +6862,8 @@ public class EditingActivity extends AppCompatActivityImpl {
             this.audioVolumeR = clip.audioVolumeR;
             this.audioFadeIn = clip.audioFadeIn;
             this.audioFadeOut = clip.audioFadeOut;
+            this.audioPitchSemitones = clip.audioPitchSemitones;
+            this.audioAdjustPitch = clip.audioAdjustPitch;
             this.templateGroup = clip.templateGroup;
             this.groupId = clip.groupId;
             this.isReverse = clip.isReverse;
@@ -9522,6 +9533,10 @@ frameRate = 60;
 
             // At another speed the audio is resampled to follow it (same varispeed as the export's audio graph).
             final ClipTimeMap speedMap = clip.timeMap();
+            if (AudioPitch.needed(clip.audioPitchSemitones, AudioFx.adjustPitch(clip), speedMap)) {
+                streamPitchedAudio(clipTime, speedMap);
+                return;
+            }
             if (!speedMap.isIdentity()) {
                 streamVarispeedAudio(clipTime, speedMap);
                 return;
@@ -9689,6 +9704,92 @@ frameRate = 60;
                     }
                 }
             });
+        }
+
+        /**
+         * A pitch shift, or a speed that keeps the pitch (AudioPitch, what the export's asetrate + atempo does): the used part of the
+         * source is decoded once (about 10 MB a minute), then played block by block through the grain engine from the playhead.
+         */
+        private void streamPitchedAudio(float clipTime, ClipTimeMap map) {
+            renderThreadExecutorAudio.execute(() -> {
+                try {
+                    final int rate = audioTrack.getSampleRate();
+                    final int channels = Math.max(1, audioTrack.getChannelCount());
+                    final double base = audioBase();
+                    final double usedSeconds = map.sourceOffset(clip.duration);
+                    if (usedSeconds > 600) { streamVarispeedAudioFallback(clipTime, map); return; }
+
+                    // decode [base - 1 s, base + used + 1 s) into memory
+                    final double from = Math.max(0, base - 1.0);
+                    audioExtractor.seekTo((long) (from * 1_000_000L), MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+                    final long endUs = (long) ((base + usedSeconds + 1.0) * 1_000_000L);
+                    java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+                    ByteBuffer chunk = ByteBuffer.allocate(65536);
+                    long firstUs = -1;
+                    while (audioRunning) {
+                        chunk.clear();
+                        int size = audioExtractor.readSampleData(chunk, 0);
+                        if (size < 0) break;
+                        long us = audioExtractor.getSampleTime();
+                        if (us >= endUs) break;
+                        if (firstUs < 0) firstUs = us;
+                        bytes.write(chunk.array(), 0, size);
+                        audioExtractor.advance();
+                    }
+                    if (!audioRunning || bytes.size() == 0) return;
+                    final long firstFrame = Math.round(Math.max(0, firstUs) * (double) rate / 1_000_000.0);
+                    final java.nio.ShortBuffer pcm = ByteBuffer.wrap(bytes.toByteArray()).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer();
+                    final int totalFrames = pcm.limit() / channels;
+                    AudioPitch.Source source = (frame, ch) -> {
+                        long f = frame - firstFrame;
+                        if (f < 0 || f >= totalFrames) return 0f;
+                        return pcm.get((int) f * channels + Math.min(ch, channels - 1));
+                    };
+
+                    audioTrack.play();
+                    applyProjectMute();
+                    final int block = 1024;
+                    float[] stereo = new float[block * 2];
+                    short[] out = new short[block * channels];
+                    double localStart = map.localTime(Math.max(0, clipTime - base));
+                    long n = Math.round(localStart * rate);
+                    final long endFrame = (long) (clip.duration * rate);
+                    final boolean adjust = AudioFx.adjustPitch(clip);
+                    while (audioRunning && n < endFrame) {
+                        int frames = (int) Math.min(block, endFrame - n);
+                        AudioPitch.render(source, rate, rate, map, adjust, clip.audioPitchSemitones, base, Double.NaN, n, frames, stereo);
+                        for (int f = 0; f < frames; f++) {
+                            if (channels == 1) out[f] = clip16((stereo[f * 2] + stereo[f * 2 + 1]) * 0.5f);
+                            else for (int c = 0; c < channels; c++) out[f * channels + c] = clip16(stereo[f * 2 + Math.min(c, 1)]);
+                        }
+                        if (canApplyGain()) {
+                            double t0 = (double) n / rate, t1 = (double) (n + frames) / rate;
+                            applyGainPcm16(out, frames * channels, channels,
+                                    clip.volumeGainAt(clip.startTime + (float) t0), clip.volumeGainAt(clip.startTime + (float) t1));
+                            AudioFx.applyPcm16(out, frames * channels, channels, rate, clip, t0);
+                        }
+                        int written = audioTrack.write(out, 0, frames * channels, AudioTrack.WRITE_BLOCKING);
+                        if (written < 0) break;
+                        n += frames;
+                    }
+                } catch (Exception e) {
+                    e.printStackTrace();
+                } finally {
+                    if (audioRunning && audioTrack.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) {
+                        audioTrack.stop();
+                    }
+                }
+            });
+        }
+
+        /** A clip too long to decode into memory plays with the plain varispeed instead. */
+        private void streamVarispeedAudioFallback(float clipTime, ClipTimeMap map) {
+            streamVarispeedAudio(clipTime, map);
+        }
+
+        private static short clip16(float v) {
+            int r = Math.round(v);
+            return (short) (r > 32767 ? 32767 : Math.max(r, -32768));
         }
 
         private void stopAudio() {

@@ -599,7 +599,7 @@ public class FFmpegEdit {
                     final String speedLabel = "[asp" + audioClipCount + "]";
                     final String speedStatements = AudioSpeedGraph.statements(
                             "[" + inputLayerIndex + ":a]", speedLabel, "asp" + audioClipCount, clip.startClipTrim,
-                            clip.timeMapSnapshot(), clip.duration);
+                            clip.timeMapSnapshot(), clip.duration, clip.audioPitchSemitones, AudioFx.adjustPitch(clip));
                     if (speedStatements != null) filterComplex.append(speedStatements).append(speedLabel);
                     else filterComplex.append("[").append(inputLayerIndex).append(":a]")
                             .append("atrim=start=").append(clip.startClipTrim).append(":end=").append(clip.startClipTrim + clip.duration).append(",");
@@ -636,7 +636,7 @@ public class FFmpegEdit {
                 final String videoSpeedLabel = "[asp" + audioClipCount + "]";
                 final String videoSpeedStatements = AudioSpeedGraph.statements(
                         "[" + effectiveSourceInputIndex + ":a]", videoSpeedLabel, "asp" + audioClipCount, clip.startClipTrim,
-                        clip.timeMapSnapshot(), clip.duration);
+                        clip.timeMapSnapshot(), clip.duration, clip.audioPitchSemitones, AudioFx.adjustPitch(clip));
                 if (videoSpeedStatements != null) filterComplex.append(videoSpeedStatements).append(videoSpeedLabel);
                 else filterComplex.append("[").append(effectiveSourceInputIndex).append(":a]")
                         .append("atrim=start=").append(clip.startClipTrim).append(":end=").append(clip.startClipTrim + clip.duration + extendMediaDuration).append(",");
