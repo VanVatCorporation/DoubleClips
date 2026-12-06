@@ -2091,7 +2091,17 @@ public class EditingActivity extends AppCompatActivityImpl {
         projectFilesEditSpecificAreaScreen = (ProjectFilesEditSpecificAreaScreen) LayoutInflater.from(this).inflate(R.layout.view_edit_project_files, null);
         projectFilesEditSpecificAreaScreen.properties = properties;
         projectFilesEditSpecificAreaScreen.activityInstance = this;
-        previewZone.addView(projectFilesEditSpecificAreaScreen);
+        // The panel sits ABOVE the timeline, in the root next to the preview (like iOS): opening it slides it up and
+        // the preview zone gives way instead of being covered, so the clip can still be dropped on any track.
+        {
+            RelativeLayout rootLayout = (RelativeLayout) previewZone.getParent();
+            RelativeLayout.LayoutParams filesParams = new RelativeLayout.LayoutParams(
+                    RelativeLayout.LayoutParams.MATCH_PARENT, (int) (270 * getResources().getDisplayMetrics().density));
+            filesParams.addRule(RelativeLayout.ABOVE, R.id.editingZone);
+            rootLayout.addView(projectFilesEditSpecificAreaScreen, filesParams);
+            projectFilesEditSpecificAreaScreen.previewHost = previewZone;
+            projectFilesEditSpecificAreaScreen.editingZoneView = editingZone;
+        }
         // ===========================       PROJECT FILES ZONE       ====================================
 
 
