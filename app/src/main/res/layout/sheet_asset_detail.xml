@@ -11,7 +11,9 @@
         android:orientation="vertical"
         android:padding="20dp">
 
+        <!-- The height follows the picture / video (9:16 gets tall, 16:9 stays wide): AssetDetailSheet.fitPreview sets it. -->
         <FrameLayout
+            android:id="@+id/detailPreviewBox"
             android:layout_width="match_parent"
             android:layout_height="220dp"
             android:background="?attr/colorSurfaceContainerHighest">
@@ -57,6 +59,18 @@
                 android:layout_height="40dp"
                 android:layout_gravity="center"
                 android:visibility="gone" />
+
+            <ImageView
+                android:id="@+id/detailFullscreen"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_gravity="top|start"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/assets_preview_fullscreen"
+                android:padding="8dp"
+                android:src="@drawable/baseline_fullscreen_24"
+                android:visibility="gone"
+                app:tint="#FFFFFFFF" />
 
             <ImageView
                 android:id="@+id/detailPreviewClose"

@@ -151,5 +151,10 @@
     <string name="assets_folder_truncated">Thư mục lớn hơn mức ứng dụng lấy một lần nên chỉ thêm phần đầu.</string>
 
     <string name="assets_preview_play">Xem thử</string>
+    <string name="assets_preview_fullscreen">Toàn màn hình</string>
     <string name="assets_preview_failed">Không phát hoặc hiển thị được tệp này ở đây. Hãy tải về để mở.</string>
+    <string name="assets_post_from_phone_folder">Chọn thư mục từ điện thoại…</string>
+    <string name="assets_post_uploading_count">Đang tải lên OpenEditz… %1$d / %2$d</string>
+    <string name="assets_post_empty_folder">Thư mục đó không có tệp video, ảnh hoặc âm thanh.</string>
+    <string name="assets_post_server_old">Máy chủ chưa hỗ trợ thư mục tài nguyên. Hãy cập nhật máy chủ OpenEditz rồi thử lại.</string>
 </resources>
