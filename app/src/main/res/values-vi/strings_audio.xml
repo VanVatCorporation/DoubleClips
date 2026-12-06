@@ -18,4 +18,9 @@
     <string name="audio_pitch_keys_title">Khung khóa cao độ (Thử nghiệm)</string>
     <string name="audio_pitch_keys_message">Với hai khung khóa cao độ trở lên, cao độ sẽ chạy theo một đường cong. Bản xem trước và bản xuất có thể nghe hơi khác nhau, và thay đổi nhanh có thể làm âm thanh hơi gắt. Với một khung khóa, cao độ vẫn là một giá trị. Tiếp tục?
     </string>
+    <string name="audio_normalize">Chuẩn hóa (đỉnh)</string>
+    <string name="audio_measuring">Đang đo...</string>
+    <string name="audio_nothing_to_measure">Không có gì để đo (chưa có âm thanh xem trước hoặc im lặng).</string>
+    <string name="audio_duck">Hạ âm thanh khác khi đoạn này phát</string>
+    <string name="audio_duck_depth">Hạ dB</string>
 </resources>

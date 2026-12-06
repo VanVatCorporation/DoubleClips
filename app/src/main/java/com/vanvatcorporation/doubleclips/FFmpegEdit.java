@@ -605,6 +605,7 @@ public class FFmpegEdit {
                     else filterComplex.append("[").append(inputLayerIndex).append(":a]")
                             .append("atrim=start=").append(clip.startClipTrim).append(":end=").append(clip.startClipTrim + clip.duration).append(",");
                     filterComplex
+                            .append(duckStage(clip, templateSettings))
                             .append(AudioFx.ffmpegStage(clip))
                             .append("adelay=").append(delayMs).append("|").append(delayMs).append(",")
 //                            .append("volume=").append(clip.getAudioVolume()).append(",")
@@ -643,6 +644,7 @@ public class FFmpegEdit {
                 else filterComplex.append("[").append(effectiveSourceInputIndex).append(":a]")
                         .append("atrim=start=").append(clip.startClipTrim).append(":end=").append(clip.startClipTrim + clip.duration + extendMediaDuration).append(",");
                 filterComplex
+                        .append(duckStage(clip, templateSettings))
                         .append(AudioFx.ffmpegStage(clip))
                         .append("adelay=").append(delayMs).append("|").append(delayMs).append(",")
                         // This handle the extension in silent to match the video
@@ -1846,6 +1848,12 @@ public class FFmpegEdit {
     }
 
     /** True when the clip sits on a muted track: that track's sound is off in the export, as in the preview. */
+    /** The volume stage that ducks this clip under the clips that duck the others (AudioDuck), or "" when none touches it. */
+    private static String duckStage(EditingActivity.Clip clip, RenderSettings rs) {
+        if (clip.audioDuck || rs == null) return "";
+        return AudioDuck.ffmpegStage(AudioDuck.zonesOf(rs.timeline), clip.startTime, clip.duration, clip.isReverse());
+    }
+
     static boolean isTrackMuted(RenderSettings rs, EditingActivity.Clip clip) {
         if (rs == null || rs.timeline == null || rs.timeline.tracks == null) return false;
         for (EditingActivity.Track t : rs.timeline.tracks) {

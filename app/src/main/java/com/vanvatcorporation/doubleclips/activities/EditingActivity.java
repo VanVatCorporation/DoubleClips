@@ -2057,6 +2057,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         // ===========================       AUDIO ZONE       ====================================
         audioEditSpecificAreaScreen = (AudioEditSpecificAreaScreen) LayoutInflater.from(this).inflate(R.layout.view_edit_specific_audio, null);
         editingZone.addView(audioEditSpecificAreaScreen);
+        AudioDuck.provider = () -> AudioDuck.zonesOf(timeline);
         audioEditSpecificAreaScreen.setHost(new AudioEditSpecificAreaScreen.Host() {
             @Override public Clip selectedClip() { return selectedClip; }
             @Override public void execute(CommandUtils.Command command) { executeCommand(command); }
@@ -2066,6 +2067,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             @Override public int frameRate() { return settings.frameRate; }
             @Override public EasingType easing() { return KEYFRAME_DEFAULT_EASING; }
             @Override public void keysChanged(Clip clip) { syncKeyframeKnots(clip); }
+            @Override public String previewWavPath(Clip clip) { return clip.getAbsolutePreviewPath(properties, Constants.DEFAULT_PREVIEW_CLIP_AUDIO_EXTENSION); }
         });
         // ===========================       AUDIO ZONE       ====================================
 
@@ -6727,6 +6729,12 @@ public class EditingActivity extends AppCompatActivityImpl {
         /** Fade lengths in seconds of the clip's own time. */
         @Expose public float audioFadeIn;
         @Expose public float audioFadeOut;
+        /** Peak normalize: when on, {@code audioNormalizeDb} (measured when it was switched on) is added to the gain. Same keys as iOS / Desktop. */
+        @Expose public boolean audioNormalize;
+        @Expose public float audioNormalizeDb;
+        /** Ducking: this clip lowers every other clip's sound by {@code audioDuckDb} (null = -12) while it plays (AudioDuck). */
+        @Expose public boolean audioDuck;
+        @Expose public Float audioDuckDb;
         /** Pitch shift in semitones (-12 ... 12), the duration kept. */
         @Expose public float audioPitchSemitones;
         /**
@@ -6867,6 +6875,10 @@ public class EditingActivity extends AppCompatActivityImpl {
             this.audioVolumeR = clip.audioVolumeR;
             this.audioFadeIn = clip.audioFadeIn;
             this.audioFadeOut = clip.audioFadeOut;
+            this.audioNormalize = clip.audioNormalize;
+            this.audioNormalizeDb = clip.audioNormalizeDb;
+            this.audioDuck = clip.audioDuck;
+            this.audioDuckDb = clip.audioDuckDb;
             this.audioPitchSemitones = clip.audioPitchSemitones;
             this.audioAdjustPitch = clip.audioAdjustPitch;
             this.templateGroup = clip.templateGroup;
@@ -9509,7 +9521,7 @@ frameRate = 60;
 
             audioBuffer.get(audioChunk, 0, sampleSize);
             if (canApplyGain()) {
-                float g = clip.volumeGainAt(playheadTime);
+                float g = gainAt(playheadTime);
                 applyGainPcm16(audioChunk, sampleSize, Math.max(1, audioTrack.getChannelCount()), g, g);
                 AudioFx.applyPcm16(audioChunk, sampleSize, Math.max(1, audioTrack.getChannelCount()), audioTrack.getSampleRate(), clip, playheadTime - clip.startTime);
             }
@@ -9541,7 +9553,30 @@ frameRate = 60;
         }
         /** The preview's audio is plain 16-bit PCM; anything else is played untouched (no gain). */
         private boolean canApplyGain() {
-            return audioTrack != null && audioTrack.getAudioFormat() == AudioFormat.ENCODING_PCM_16BIT && (clip.changesVolume() || clip.hasAudioFx());
+            return audioTrack != null && audioTrack.getAudioFormat() == AudioFormat.ENCODING_PCM_16BIT
+                    && (clip.changesVolume() || clip.hasAudioFx() || !duckZones().isEmpty());
+        }
+
+        private java.util.List<AudioDuck.Zone> duckCache = java.util.Collections.emptyList();
+        private long duckCacheAt = -1000;
+
+        /** The ducking zones that lower this clip (none for a clip that ducks others itself); re-read at most every 400 ms. */
+        private java.util.List<AudioDuck.Zone> duckZones() {
+            if (clip.audioDuck) return java.util.Collections.emptyList();
+            long now = android.os.SystemClock.uptimeMillis();
+            if (now - duckCacheAt > 400) {
+                java.util.function.Supplier<java.util.List<AudioDuck.Zone>> p = AudioDuck.provider;
+                duckCache = p == null ? java.util.Collections.<AudioDuck.Zone>emptyList() : p.get();
+                duckCacheAt = now;
+            }
+            return duckCache;
+        }
+
+        /** The clip's volume at a global time, lowered by the clips that duck it. */
+        private float gainAt(float globalTime) {
+            float g = clip.volumeGainAt(globalTime);
+            java.util.List<AudioDuck.Zone> zones = duckZones();
+            return zones.isEmpty() ? g : g * AudioDuck.factor(zones, globalTime);
         }
 
         /**
@@ -9646,8 +9681,8 @@ frameRate = 60;
                         if (gain) {
                             // The volume at the start and at the end of this chunk (timeline seconds), ramped between them.
                             float local0 = Math.max(0f, chunkUs / 1_000_000f - audioBase()); // speed 1 here: local time = source time - trim
-                            float g0 = clip.volumeGainAt(clip.startTime + local0);
-                            float g1 = clip.volumeGainAt(clip.startTime + local0 + (float) frames / rate);
+                            float g0 = gainAt(clip.startTime + local0);
+                            float g1 = gainAt(clip.startTime + local0 + (float) frames / rate);
                             applyGainPcm16(buffer.array(), sampleSize, channels, g0, g1);
                             AudioFx.applyPcm16(buffer.array(), sampleSize, channels, rate, clip, local0);
                         }
@@ -9745,7 +9780,7 @@ frameRate = 60;
                         if (produced > 0) {
                             if (canApplyGain()) {
                                 applyGainPcm16(out, produced * channels, channels,
-                                        clip.volumeGainAt(clip.startTime + (float) t), clip.volumeGainAt(clip.startTime + (float) t1));
+                                        gainAt(clip.startTime + (float) t), gainAt(clip.startTime + (float) t1));
                                 AudioFx.applyPcm16(out, produced * channels, channels, rate, clip, t);
                             }
                             int written = audioTrack.write(out, 0, produced * channels, AudioTrack.WRITE_BLOCKING);
@@ -9823,7 +9858,7 @@ frameRate = 60;
                         if (canApplyGain()) {
                             double t0 = (double) n / rate, t1 = (double) (n + frames) / rate;
                             applyGainPcm16(out, frames * channels, channels,
-                                    clip.volumeGainAt(clip.startTime + (float) t0), clip.volumeGainAt(clip.startTime + (float) t1));
+                                    gainAt(clip.startTime + (float) t0), gainAt(clip.startTime + (float) t1));
                             AudioFx.applyPcm16(out, frames * channels, channels, rate, clip, t0);
                         }
                         int written = audioTrack.write(out, 0, frames * channels, AudioTrack.WRITE_BLOCKING);

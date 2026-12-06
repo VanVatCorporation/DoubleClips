@@ -17,4 +17,9 @@
     <string name="audio_pitch_one_key">One keyframe is just a value. Add a second keyframe to make a pitch curve.</string>
     <string name="audio_pitch_keys_title">Pitch keyframes (Experimental)</string>
     <string name="audio_pitch_keys_message">With two or more pitch keyframes the pitch follows a curve. The preview and the export may sound slightly different, and fast changes can make the sound a little rough. With a single keyframe the pitch stays one value. Continue?</string>
+    <string name="audio_normalize">Normalize (peak)</string>
+    <string name="audio_measuring">Measuring...</string>
+    <string name="audio_nothing_to_measure">Nothing to measure (no preview sound or silence).</string>
+    <string name="audio_duck">Duck other audio while this plays</string>
+    <string name="audio_duck_depth">Duck dB</string>
 </resources>
