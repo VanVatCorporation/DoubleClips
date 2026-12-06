@@ -77,7 +77,12 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
 
     private TextView notice;
     // preview: the cover picture, or a streamed player / image in its place
-    private ImageView coverImage, kindIcon, playButton, closeButton;
+    private ImageView coverImage, kindIcon, playButton, closeButton, fullscreenButton;
+    private View previewBox;
+    /** What the preview shows now, for full screen: the stream address and login of a video, or the picture. */
+    private String playingUrl;
+    private java.util.Map<String, String> playingHeaders;
+    private AssetKind playingMedia;
     private android.widget.VideoView videoView;
     private View previewLoading;
     private TextView nowPlaying;
@@ -130,7 +135,10 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
         kindIcon = root.findViewById(R.id.detailKindIcon);
         kindIcon.setImageResource(AssetUi.icon(asset.kind));
         coverImage = root.findViewById(R.id.detailPreview);
-        AssetImages.load(coverImage, asset.previewUrl, 1000);
+        previewBox = root.findViewById(R.id.detailPreviewBox);
+        fullscreenButton = root.findViewById(R.id.detailFullscreen);
+        fullscreenButton.setOnClickListener(v -> openFullScreen());
+        loadCover();
         videoView = root.findViewById(R.id.detailVideo);
         playButton = root.findViewById(R.id.detailPlay);
         closeButton = root.findViewById(R.id.detailPreviewClose);
@@ -264,6 +272,95 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
         return AssetsSession.get(requireContext().getApplicationContext()).drive().absoluteUrl("/api/v2/drive" + path);
     }
 
+    /** The cover picture; the preview box takes its shape (a 9:16 video's cover is 9:16, not squeezed into 16:9). */
+    private void loadCover() {
+        fullscreenButton.setVisibility(asset.kind == AssetKind.IMAGE ? View.VISIBLE : View.GONE);
+        AssetImages.load(coverImage, asset.previewUrl, 1000, bitmap -> {
+            if (playingUrl == null && isAdded()) fitPreview(bitmap.getWidth(), bitmap.getHeight());
+        });
+    }
+
+    /** Gives the preview box the shape of what it shows: as wide as the sheet, as tall as the picture needs, at most 60% of the screen. */
+    private void fitPreview(int width, int height) {
+        if (previewBox == null || width <= 0 || height <= 0) return;
+        final float ratio = (float) width / height;
+        previewBox.post(() -> {
+            int w = previewBox.getWidth();
+            if (w <= 0 || !isAdded()) return;
+            float density = getResources().getDisplayMetrics().density;
+            int maxHeight = (int) (getResources().getDisplayMetrics().heightPixels * 0.6f);
+            int h = Math.max((int) (120 * density), Math.min(maxHeight, Math.round(w / ratio)));
+            ViewGroup.LayoutParams params = previewBox.getLayoutParams();
+            if (params.height != h) {
+                params.height = h;
+                previewBox.setLayoutParams(params);
+            }
+        });
+    }
+
+    /** Full screen: a video carries on from where it is (in its own player, the sheet's pauses), a picture is shown on black. */
+    private void openFullScreen() {
+        Context context = getContext();
+        if (context == null) return;
+        final android.app.Dialog dialog = new android.app.Dialog(context, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        final android.widget.FrameLayout frame = new android.widget.FrameLayout(context);
+        frame.setBackgroundColor(android.graphics.Color.BLACK);
+        final android.widget.VideoView[] full = new android.widget.VideoView[1];
+        final android.widget.MediaController[] controller = new android.widget.MediaController[1];
+        final int resumeAt;
+        final boolean wasPlaying;
+        if (playingUrl != null && playingMedia == AssetKind.VIDEO) {
+            resumeAt = videoView.getCurrentPosition();
+            wasPlaying = videoView.isPlaying();
+            videoView.pause();
+            full[0] = new android.widget.VideoView(context);
+            frame.addView(full[0], new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT, android.view.Gravity.CENTER));
+            controller[0] = new android.widget.MediaController(context);
+            controller[0].setAnchorView(full[0]);
+            full[0].setMediaController(controller[0]);
+            full[0].setOnPreparedListener(mp -> {
+                full[0].seekTo(resumeAt);
+                if (wasPlaying) full[0].start();
+                controller[0].show(0);
+            });
+            full[0].setVideoURI(Uri.parse(playingUrl), playingHeaders);
+        } else if (coverImage.getDrawable() != null) {
+            resumeAt = 0;
+            wasPlaying = false;
+            ImageView picture = new ImageView(context);
+            picture.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            picture.setImageDrawable(coverImage.getDrawable());
+            frame.addView(picture, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT));
+            picture.setOnClickListener(v -> dialog.dismiss());
+        } else return;
+        ImageView exit = new ImageView(context);
+        exit.setImageResource(R.drawable.baseline_close_24);
+        exit.setColorFilter(android.graphics.Color.WHITE);
+        exit.setContentDescription(getString(android.R.string.cancel));
+        int pad = (int) (12 * context.getResources().getDisplayMetrics().density);
+        exit.setPadding(pad, pad, pad, pad);
+        exit.setOnClickListener(v -> dialog.dismiss());
+        android.widget.FrameLayout.LayoutParams exitParams = new android.widget.FrameLayout.LayoutParams(pad * 4, pad * 4,
+                android.view.Gravity.TOP | android.view.Gravity.END);
+        exitParams.topMargin = pad;
+        exitParams.rightMargin = pad;
+        frame.addView(exit, exitParams);
+        dialog.setContentView(frame);
+        dialog.setOnDismissListener(d -> {
+            if (full[0] == null) return;
+            int at = full[0].getCurrentPosition();
+            boolean playingNow = full[0].isPlaying();
+            full[0].stopPlayback();
+            if (playingUrl != null && videoView != null) {
+                videoView.seekTo(at);
+                if (playingNow) videoView.start();
+            }
+        });
+        dialog.show();
+    }
+
     /** The media kind of a file of a folder asset (by its extension), or null when it can't be previewed. */
     @Nullable
     private static AssetKind mediaKindOf(String fileName) {
@@ -282,6 +379,10 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
         final int generation = ++previewGeneration;
         playButton.setVisibility(View.GONE);
         closeButton.setVisibility(View.VISIBLE);
+        playingUrl = url;
+        playingHeaders = headers;
+        playingMedia = media;
+        fullscreenButton.setVisibility(media == AssetKind.AUDIO ? View.GONE : View.VISIBLE);
         nowPlaying.setText(title);
         nowPlaying.setVisibility(View.VISIBLE);
         previewLoading.setVisibility(View.VISIBLE);
@@ -309,7 +410,7 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
                 onUi(() -> {
                     if (generation != previewGeneration) return;
                     previewLoading.setVisibility(View.GONE);
-                    if (shown != null) coverImage.setImageBitmap(shown);
+                    if (shown != null) { coverImage.setImageBitmap(shown); fitPreview(shown.getWidth(), shown.getHeight()); }
                     else showNotice(getString(R.string.assets_preview_failed), true);
                 });
             });
@@ -324,6 +425,7 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
         videoView.setOnPreparedListener(mp -> {
             if (generation != previewGeneration) return;
             previewLoading.setVisibility(View.GONE);
+            if (media == AssetKind.VIDEO) fitPreview(mp.getVideoWidth(), mp.getVideoHeight());     // the video's own shape
             mp.start();
             controller.show(0);       // the controls stay up until the file is closed
         });
@@ -352,10 +454,13 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
         videoView.setVisibility(View.GONE);
         previewLoading.setVisibility(View.GONE);
         closeButton.setVisibility(View.GONE);
+        playingUrl = null;
+        playingMedia = null;
+        fullscreenButton.setVisibility(asset.kind == AssetKind.IMAGE ? View.VISIBLE : View.GONE);
         nowPlaying.setVisibility(View.GONE);
         kindIcon.setVisibility(View.VISIBLE);
         coverImage.setVisibility(View.VISIBLE);
-        AssetImages.load(coverImage, asset.previewUrl, 1000);
+        loadCover();
         if (asset.kind == AssetKind.VIDEO || asset.kind == AssetKind.AUDIO) playButton.setVisibility(View.VISIBLE);
         renderTree();
     }

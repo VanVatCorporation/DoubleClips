@@ -34,13 +34,17 @@ public final class AssetImages {
      * Shows the picture at {@code url} in {@code view} (the view's tag marks which url it is waiting for). {@code maxWidth} bounds
      * the decoded size. A failed download simply leaves the placeholder.
      */
-    public static void load(ImageView view, String url, int maxWidth) {
+    public static void load(ImageView view, String url, int maxWidth) { load(view, url, maxWidth, null); }
+
+    /** As above; {@code done} gets the bitmap once it is in the view (to size the view by the picture's shape). */
+    public static void load(ImageView view, String url, int maxWidth, java.util.function.Consumer<Bitmap> done) {
         view.setTag(url);
         view.setImageDrawable(null);
         if (url == null) return;
         Bitmap cached = CACHE.get(url);
         if (cached != null) {
             view.setImageBitmap(cached);
+            if (done != null) done.accept(cached);
             return;
         }
         POOL.execute(() -> {
@@ -48,7 +52,10 @@ public final class AssetImages {
             if (bitmap == null) return;
             CACHE.put(url, bitmap);
             MAIN.post(() -> {
-                if (url.equals(view.getTag())) view.setImageBitmap(bitmap);
+                if (url.equals(view.getTag())) {
+                    view.setImageBitmap(bitmap);
+                    if (done != null) done.accept(bitmap);
+                }
             });
         });
     }

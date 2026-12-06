@@ -10,6 +10,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -79,6 +80,7 @@ public class PostAssetSheet extends BottomSheetDialogFragment {
     private Models.Node node;          // a file already in OpenEditz
     private File local;                // a file from this phone, copied to the cache (uploaded when posting)
     private String localName;
+    private Uri localTree;             // a folder from this phone (its video / image / audio files are copied and uploaded when posting)
     private byte[] preview;
     private boolean customPicture;     // the user picked the picture: a change of kind keeps it
     private AssetKind kind = AssetKind.IMAGE;
@@ -99,6 +101,12 @@ public class PostAssetSheet extends BottomSheetDialogFragment {
             new ActivityResultContracts.StartActivityForResult(), result -> {
                 if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) return;
                 adoptPhoneFile(result.getData().getData());
+            });
+
+    private final ActivityResultLauncher<Intent> treeLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) return;
+                adoptPhoneFolder(result.getData().getData());
             });
 
     private final ActivityResultLauncher<Intent> pictureLauncher = registerForActivityResult(
@@ -140,6 +148,7 @@ public class PostAssetSheet extends BottomSheetDialogFragment {
             intent.setType("*/*");
             fileLauncher.launch(intent);
         });
+        root.findViewById(R.id.postFromPhoneFolder).setOnClickListener(v -> treeLauncher.launch(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)));
         root.findViewById(R.id.postChoosePicture).setOnClickListener(v -> {
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -184,7 +193,7 @@ public class PostAssetSheet extends BottomSheetDialogFragment {
             chip.setOnCheckedChangeListener((button, checked) -> {
                 if (!checked || kind == k) return;
                 // a folder is posted as a folder, a file as a file: the other chips stay off
-                if (k.isFolder() != (node != null && node.isFolder)) {
+                if (k.isFolder() != isFolderChosen()) {
                     kindChips.get(kind.ordinal()).setChecked(true);
                     return;
                 }
@@ -197,6 +206,8 @@ public class PostAssetSheet extends BottomSheetDialogFragment {
             kindChips.add(chip);
         }
     }
+
+    private boolean isFolderChosen() { return (node != null && node.isFolder) || localTree != null; }
 
     private String fileName() { return node != null ? node.name : localName; }
 
@@ -266,6 +277,7 @@ public class PostAssetSheet extends BottomSheetDialogFragment {
                 onUi(() -> {
                     if (generation != fileGeneration) return;
                     node = null;
+                    localTree = null;
                     local = copy;
                     localName = name;
                     adopt(name, true);
@@ -274,6 +286,118 @@ public class PostAssetSheet extends BottomSheetDialogFragment {
                 onUi(() -> showError(describe(e)));
             }
         });
+    }
+
+    /** A folder from this phone: only its name is read now; the files are copied one by one while posting. */
+    private void adoptPhoneFolder(Uri tree) {
+        final Context context = requireContext().getApplicationContext();
+        final int generation = ++fileGeneration;
+        showError(null);
+        IO.execute(() -> {
+            String docId = DocumentsContract.getTreeDocumentId(tree);
+            String name = displayName(context, DocumentsContract.buildDocumentUriUsingTree(tree, docId));
+            // a picture for it: the first image inside (a video would have to be copied whole just for one frame)
+            byte[] jpeg = null;
+            try {
+                Uri image = firstImage(context, tree, docId, 0);
+                if (image != null) jpeg = AssetPreviewMaker.jpegFromPicture(context, image);
+            } catch (RuntimeException ignored) { /* no picture: the user picks one */ }
+            final byte[] picture = jpeg;
+            onUi(() -> {
+                if (generation != fileGeneration) return;
+                node = null;
+                local = null;
+                localTree = tree;
+                localName = name;
+                adopt(name, false);
+                if (picture != null && !customPicture) setPreview(picture);
+            });
+        });
+    }
+
+    private static final class Doc {
+        String id, name, mime;
+        boolean isDir() { return DocumentsContract.Document.MIME_TYPE_DIR.equals(mime); }
+    }
+
+    private static List<Doc> childrenOf(Context context, Uri tree, String parentId) {
+        List<Doc> out = new ArrayList<>();
+        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId);
+        String[] columns = {DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE};
+        try (Cursor c = context.getContentResolver().query(children, columns, null, null, null)) {
+            while (c != null && c.moveToNext()) {
+                Doc d = new Doc();
+                d.id = c.getString(0);
+                d.name = c.getString(1) == null ? "file" : c.getString(1);
+                d.mime = c.getString(2);
+                out.add(d);
+            }
+        } catch (RuntimeException ignored) { /* an unreadable folder counts as empty */ }
+        java.util.Collections.sort(out, (a, b) -> a.name.compareToIgnoreCase(b.name));
+        return out;
+    }
+
+    /** Is this a file a folder asset hands out (video, image, audio)? Anything else in the folder is not uploaded. */
+    private static boolean belongsInFolderAsset(String name) {
+        AssetKind k = AssetKind.detect(name);
+        return k == AssetKind.IMAGE || k == AssetKind.VIDEO || k == AssetKind.AUDIO;
+    }
+
+    private static Uri firstImage(Context context, Uri tree, String parentId, int depth) {
+        if (depth > 4) return null;
+        List<Doc> children = childrenOf(context, tree, parentId);
+        for (Doc d : children) {
+            if (!d.isDir() && AssetKind.detect(d.name) == AssetKind.IMAGE) return DocumentsContract.buildDocumentUriUsingTree(tree, d.id);
+        }
+        for (Doc d : children) {
+            if (d.isDir()) {
+                Uri found = firstImage(context, tree, d.id, depth + 1);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static int countUploadable(Context context, Uri tree, String parentId, int depth) {
+        if (depth > 8) return 0;
+        int n = 0;
+        for (Doc d : childrenOf(context, tree, parentId)) {
+            n += d.isDir() ? countUploadable(context, tree, d.id, depth + 1) : (belongsInFolderAsset(d.name) ? 1 : 0);
+        }
+        return n;
+    }
+
+    /** Copies what belongs in a folder asset into {@code target} on OpenEditz, one file at a time through the cache (sub-folders kept). */
+    private void uploadTree(Context context, OpenEditzClient openEditz, Uri tree, String parentId, Models.Node target,
+                            int[] done, int total) throws IOException {
+        File dir = new File(context.getCacheDir(), "asset-post");
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Couldn't make a temporary folder.");
+        for (Doc d : childrenOf(context, tree, parentId)) {
+            if (d.isDir()) {
+                if (countUploadable(context, tree, d.id, 0) == 0) continue;   // no empty folders on the server
+                Models.Node sub = openEditz.createFolder(d.name, target);
+                uploadTree(context, openEditz, tree, d.id, sub, done, total);
+            } else if (belongsInFolderAsset(d.name)) {
+                done[0]++;
+                final String text = getString(R.string.assets_post_uploading_count, done[0], total);
+                onUi(() -> workingLabel.setText(text));
+                File copy = new File(dir, "up-" + System.nanoTime());
+                try {
+                    try (InputStream in = context.getContentResolver().openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, d.id));
+                         OutputStream out = new FileOutputStream(copy)) {
+                        if (in == null) throw new IOException(getString(R.string.assets_post_cant_read));
+                        byte[] buffer = new byte[64 * 1024];
+                        int n;
+                        while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
+                    }
+                    openEditz.upload(copy, target, d.name, null, (got, all) -> { }, new ResumableUpload.Cancel());
+                } finally {
+                    //noinspection ResultOfMethodCallIgnored
+                    copy.delete();
+                }
+            }
+        }
     }
 
     private static String displayName(Context context, Uri uri) {
@@ -288,7 +412,7 @@ public class PostAssetSheet extends BottomSheetDialogFragment {
     private void adopt(String name, boolean fromPhone) {
         showError(null);
         fileLabel.setText(name);
-        AssetKind detected = node != null && node.isFolder ? AssetKind.FOLDER : AssetKind.detect(name);
+        AssetKind detected = isFolderChosen() ? AssetKind.FOLDER : AssetKind.detect(name);
         if (detected == null && kind.isFolder()) detected = AssetKind.PACK;
         if (detected != null) {
             kind = detected;
@@ -391,6 +515,7 @@ public class PostAssetSheet extends BottomSheetDialogFragment {
                     node = chosen;
                     local = null;
                     localName = null;
+                    localTree = null;
                     adopt(chosen.name, false);
                 }
             });
@@ -402,6 +527,7 @@ public class PostAssetSheet extends BottomSheetDialogFragment {
                 node = folder;
                 local = null;
                 localName = null;
+                localTree = null;
                 adopt(folder.name, false);
             });
         }
@@ -421,7 +547,9 @@ public class PostAssetSheet extends BottomSheetDialogFragment {
         final Context context = requireContext().getApplicationContext();
         final Models.Node pickedNode = node;
         final File pickedLocal = local;
+        final Uri pickedTree = localTree;
         final AssetKind postedKind = kind;
+        final String pickedFolderName = localName == null ? "Folder" : localName;
         final String title = text(titleField);
         final String description = text(descriptionField);
         final List<String> tags = AssetsClient.splitTags(text(tagsField));
@@ -453,6 +581,19 @@ public class PostAssetSheet extends BottomSheetDialogFragment {
                     final Models.Node uploaded = target;
                     onUi(() -> { node = uploaded; local = null; localName = null; });
                 }
+                if (target == null && pickedTree != null) {
+                    String rootId = DocumentsContract.getTreeDocumentId(pickedTree);
+                    int total = countUploadable(context, pickedTree, rootId, 0);
+                    if (total == 0) throw new IOException(getString(R.string.assets_post_empty_folder));
+                    onUi(() -> workingLabel.setText(R.string.assets_post_uploading));
+                    Models.Node parentFolder = openEditz.ensureFolder("Assets");
+                    String folderName = uniqueName(openEditz, parentFolder, pickedFolderName);
+                    target = openEditz.createFolder(folderName, parentFolder);
+                    // created: if something fails now, the next try posts what is already there instead of making a second copy
+                    final Models.Node created = target;
+                    onUi(() -> { node = created; localTree = null; localName = null; });
+                    uploadTree(context, openEditz, pickedTree, rootId, target, new int[]{0}, total);
+                }
                 if (target == null) return;
                 onUi(() -> { progress.setIndeterminate(true); workingLabel.setText(R.string.assets_post_posting); });
                 MyAsset asset = assets.publish(target, postedKind, title, description, tags);
@@ -475,6 +616,8 @@ public class PostAssetSheet extends BottomSheetDialogFragment {
                 onUi(() -> {
                     setWorking(false, null);
                     if (Quota.isQuotaLimit(e)) QuotaUi.blocked(requireContext(), "Limit reached", describe(e));
+                    // the server names no kind it doesn't know: a server older than "folder" answers like this
+                    else if (postedKind.isFolder() && "Unknown kind.".equals(describe(e))) showError(getString(R.string.assets_post_server_old));
                     else showError(describe(e));
                 });
             }
