@@ -17,7 +17,7 @@ public class SplitClipCommand implements CommandUtils.Command {
     private EditingActivity.Clip secondaryClip;
 
     // The clip before the split
-    private float beforeStartClipTrim, beforeEndClipTrim, beforeDuration;
+    private float beforeStartClipTrim, beforeEndClipTrim, beforeDuration, beforeFadeOut;
     // The left half after the split (redo)
     private float afterStartClipTrim, afterEndClipTrim, afterDuration;
 
@@ -40,6 +40,7 @@ public class SplitClipCommand implements CommandUtils.Command {
             beforeStartClipTrim = originalClip.startClipTrim;
             beforeEndClipTrim = originalClip.endClipTrim;
             beforeDuration = originalClip.getDuration();
+            beforeFadeOut = originalClip.audioFadeOut;
 
             secondaryClip = originalClip.splitOff(splitTime);
 
@@ -50,6 +51,7 @@ public class SplitClipCommand implements CommandUtils.Command {
             originalClip.startClipTrim = afterStartClipTrim;
             originalClip.endClipTrim = afterEndClipTrim;
             originalClip.setDuration(afterDuration);
+            originalClip.audioFadeOut = 0f;
         }
 
         EditingActivity.Track track = track();
@@ -72,6 +74,7 @@ public class SplitClipCommand implements CommandUtils.Command {
         originalClip.startClipTrim = beforeStartClipTrim;
         originalClip.endClipTrim = beforeEndClipTrim;
         originalClip.setDuration(beforeDuration);
+        originalClip.audioFadeOut = beforeFadeOut;
         activity.revalidationClipView(originalClip);
         activity.afterGroupEdit();
         wasSplit = false;
