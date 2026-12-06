@@ -1526,6 +1526,7 @@ public class EditingActivity extends AppCompatActivityImpl {
                 if (maskController != null) maskController.onPlayheadMoved(); // the open mask panel shows the values at the playhead
                 if (chromaController != null) chromaController.onPlayheadMoved(); // so does the Background panel
                 if (motionController != null) motionController.onPlayheadMoved();   // and the Motion panel
+                if (audioEditSpecificAreaScreen != null) audioEditSpecificAreaScreen.onPlayheadMoved();   // and the Audio panel
                 refreshJoinButton();                                                // and the Split button, which says Join on a seam
             }
 
@@ -2061,6 +2062,10 @@ public class EditingActivity extends AppCompatActivityImpl {
             @Override public void execute(CommandUtils.Command command) { executeCommand(command); }
             @Override public void audioChanged(Clip clip) { if (timelineRenderer != null) timelineRenderer.renderNow(currentTime); }
             @Override public void message(int stringRes) { LoggingManager.LogToToast(EditingActivity.this, getString(stringRes)); }
+            @Override public float currentTime() { return currentTime; }
+            @Override public int frameRate() { return settings.frameRate; }
+            @Override public EasingType easing() { return KEYFRAME_DEFAULT_EASING; }
+            @Override public void keysChanged(Clip clip) { syncKeyframeKnots(clip); }
         });
         // ===========================       AUDIO ZONE       ====================================
 
@@ -8294,6 +8299,16 @@ frameRate = 60;
         public float valueMotionBlur = ClipMotionBlur.DEFAULT_BLUR;
         @Expose
         public float valueMotionBlend = ClipMotionBlur.DEFAULT_BLEND;
+        /**
+         * The clip's audio effects (see AudioFx), plain or keyframed (channels "audioGain", "audioPan", "audioLeft", "audioRight",
+         * "audioPitch"): gain in dB, pan -1 ... 1, left / right channel volume (1 = as is), pitch in semitones. Held only by a keyframe
+         * that lists them.
+         */
+        @Expose public float valueAudioGain = 0f;
+        @Expose public float valueAudioPan = 0f;
+        @Expose public float valueAudioLeft = 1f;
+        @Expose public float valueAudioRight = 1f;
+        @Expose public float valueAudioPitch = 0f;
 
         public VideoProperties()
         {
@@ -8311,6 +8326,8 @@ frameRate = 60;
             this.valueTemperature = 6500;
             this.valuePivotX = 0;
             this.valuePivotY = 0;
+            this.valueAudioLeft = 1;
+            this.valueAudioRight = 1;
         }
         public VideoProperties(float valuePosX, float valuePosY,
                                float valueRot,
@@ -8358,6 +8375,11 @@ frameRate = 60;
             this.valueChroma = properties.valueChroma == null ? null : properties.valueChroma.clone();
             this.valueMotionBlur = properties.valueMotionBlur;
             this.valueMotionBlend = properties.valueMotionBlend;
+            this.valueAudioGain = properties.valueAudioGain;
+            this.valueAudioPan = properties.valueAudioPan;
+            this.valueAudioLeft = properties.valueAudioLeft;
+            this.valueAudioRight = properties.valueAudioRight;
+            this.valueAudioPitch = properties.valueAudioPitch;
         }
 
         public float getValue(ValueType valueType) {
@@ -8400,6 +8422,16 @@ frameRate = 60;
                     return valueMotionBlur;
                 case MotionBlend:
                     return valueMotionBlend;
+                case AudioGain:
+                    return valueAudioGain;
+                case AudioPan:
+                    return valueAudioPan;
+                case AudioLeft:
+                    return valueAudioLeft;
+                case AudioRight:
+                    return valueAudioRight;
+                case AudioPitch:
+                    return valueAudioPitch;
                 default:
                     if (valueType.isChroma()) return valueChroma == null ? 0f : valueChroma[valueType.chromaIndex()];
                     return 1;
@@ -8462,6 +8494,21 @@ frameRate = 60;
                 case MotionBlend:
                     valueMotionBlend = v;
                     break;
+                case AudioGain:
+                    valueAudioGain = v;
+                    break;
+                case AudioPan:
+                    valueAudioPan = v;
+                    break;
+                case AudioLeft:
+                    valueAudioLeft = v;
+                    break;
+                case AudioRight:
+                    valueAudioRight = v;
+                    break;
+                case AudioPitch:
+                    valueAudioPitch = v;
+                    break;
                 default:
                     if (valueType.isChroma()) {
                         if (valueChroma == null) {
@@ -8498,6 +8545,8 @@ frameRate = 60;
             Strength,
             /** The Motion panel's sliders: like Strength, not in {@link #CHANNELS}. Before the chroma constants, which have to stay the LAST ones. */
             MotionBlur, MotionBlend,
+            /** The audio effects (AudioFx): like Strength, not in CHANNELS; only a keyframe that names one holds it. Before the chroma constants. */
+            AudioGain, AudioPan, AudioLeft, AudioRight, AudioPitch,
             // The chroma-key sliders (see ChromaKey), one per key per slider: the LAST constants, in this order, which isChroma() and
             // chromaIndex() rely on. Not in CHANNELS either: only a keyframe that names one holds it. Raising ChromaKey.MAX_KEYS
             // needs a group more here.
@@ -8536,6 +8585,9 @@ frameRate = 60;
              * The properties an "all properties" keyframe holds (RotInRadians is only Rot in radians), in the order of
              * {@link KeyframeChannels#ALL}.
              */
+            /** The audio effects that can be keyed. */
+            public static final ValueType[] AUDIO_TYPES = {AudioGain, AudioPan, AudioLeft, AudioRight, AudioPitch};
+
             public static final ValueType[] CHANNELS = {
                     PosX, PosY, Rot, ScaleX, ScaleY, PivotX, PivotY, Opacity, Speed, Volume, Hue, Saturation, Brightness, Temperature
             };
@@ -8554,6 +8606,7 @@ frameRate = 60;
                 if (Strength.channelName().equals(channelName)) return Strength;
                 if (MotionBlur.channelName().equals(channelName)) return MotionBlur;
                 if (MotionBlend.channelName().equals(channelName)) return MotionBlend;
+                for (ValueType type : AUDIO_TYPES) if (type.channelName().equals(channelName)) return type;
                 if (channelName != null && channelName.startsWith(KeyframeChannels.CHROMA_PREFIX)) {
                     for (ValueType type : values()) if (type.isChroma() && type.channelName().equals(channelName)) return type;
                 }
@@ -8572,6 +8625,11 @@ frameRate = 60;
                     case PivotY: return "Pivot Y";
                     case MotionBlur: return "Motion blur";
                     case MotionBlend: return "Motion blend";
+                    case AudioGain: return "Audio gain";
+                    case AudioPan: return "Audio pan";
+                    case AudioLeft: return "Audio left volume";
+                    case AudioRight: return "Audio right volume";
+                    case AudioPitch: return "Audio pitch";
                     default:
                         if (isChroma()) {
                             String[] params = {"intensity", "shadow", "feather edge", "clean up edge"};
@@ -9533,7 +9591,7 @@ frameRate = 60;
 
             // At another speed the audio is resampled to follow it (same varispeed as the export's audio graph).
             final ClipTimeMap speedMap = clip.timeMap();
-            if (AudioPitch.needed(clip.audioPitchSemitones, AudioFx.adjustPitch(clip), speedMap)) {
+            if (AudioPitch.needed(AudioFx.pitch(clip), AudioFx.adjustPitch(clip), speedMap) || AudioFx.pitchKeyed(clip)) {
                 streamPitchedAudio(clipTime, speedMap);
                 return;
             }
@@ -9757,7 +9815,7 @@ frameRate = 60;
                     final boolean adjust = AudioFx.adjustPitch(clip);
                     while (audioRunning && n < endFrame) {
                         int frames = (int) Math.min(block, endFrame - n);
-                        AudioPitch.render(source, rate, rate, map, adjust, clip.audioPitchSemitones, base, Double.NaN, n, frames, stereo);
+                        AudioPitch.render(source, rate, rate, map, adjust, AudioFx.pitchAt(clip, clip.startTime + (float) ((n + frames / 2.0) / rate)), base, Double.NaN, n, frames, stereo);
                         for (int f = 0; f < frames; f++) {
                             if (channels == 1) out[f] = clip16((stereo[f * 2] + stereo[f * 2 + 1]) * 0.5f);
                             else for (int c = 0; c < channels; c++) out[f * channels + c] = clip16(stereo[f * 2 + Math.min(c, 1)]);

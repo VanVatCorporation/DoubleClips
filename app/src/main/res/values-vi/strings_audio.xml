@@ -13,4 +13,9 @@
     <string name="audio_pitch">Cao độ</string>
     <string name="audio_adjust_pitch">Điều chỉnh cao độ theo tốc độ</string>
     <string name="audio_adjust_pitch_note">Tắt: tốc độ không đổi cao độ. Bật: nhanh hơn thì cao hơn, chậm hơn thì trầm hơn.</string>
+    <string name="audio_pitch_experimental">Cao độ (Thử nghiệm)</string>
+    <string name="audio_pitch_one_key">Một khung khóa chỉ là một giá trị. Thêm khung khóa thứ hai để tạo đường cong cao độ.</string>
+    <string name="audio_pitch_keys_title">Khung khóa cao độ (Thử nghiệm)</string>
+    <string name="audio_pitch_keys_message">Với hai khung khóa cao độ trở lên, cao độ sẽ chạy theo một đường cong. Bản xem trước và bản xuất có thể nghe hơi khác nhau, và thay đổi nhanh có thể làm âm thanh hơi gắt. Với một khung khóa, cao độ vẫn là một giá trị. Tiếp tục?
+    </string>
 </resources>

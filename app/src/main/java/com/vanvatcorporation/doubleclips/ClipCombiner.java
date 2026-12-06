@@ -264,6 +264,8 @@ public final class ClipCombiner {
         final float tol = tolerance(frameRate);
         final boolean fromRight = policy == Policy.SECOND;
 
+        AudioFx.migrate(left);
+        AudioFx.migrate(right);
         Clip m = new Clip(left);
         m.startTime = left.startTime;
         // the joined clip fades in like the first piece and out like the second

@@ -1,7 +1,9 @@
 package com.vanvatcorporation.doubleclips.activities.editing;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.content.res.TypedArray;
+import android.widget.ImageView;
 import android.text.InputType;
 import android.util.AttributeSet;
 import android.view.Gravity;
@@ -16,6 +18,10 @@ import com.google.android.material.button.MaterialButton;
 import com.vanvatcorporation.doubleclips.AudioFx;
 import com.vanvatcorporation.doubleclips.R;
 import com.vanvatcorporation.doubleclips.activities.EditingActivity.Clip;
+import com.vanvatcorporation.doubleclips.activities.EditingActivity.EasingType;
+import com.vanvatcorporation.doubleclips.activities.EditingActivity.Keyframe;
+import com.vanvatcorporation.doubleclips.activities.EditingActivity.VideoProperties;
+import com.vanvatcorporation.doubleclips.activities.EditingActivity.VideoProperties.ValueType;
 import com.vanvatcorporation.doubleclips.commands.base.CommandUtils;
 import com.vanvatcorporation.doubleclips.impl.RulerSliderView;
 
@@ -37,6 +43,12 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         /** The audio effects of {@code clip} changed (a drag, a typed number, undo, redo): redraw what shows them (the waveform). */
         void audioChanged(Clip clip);
         void message(int stringRes);
+        /** The playhead, in global seconds. */
+        float currentTime();
+        int frameRate();
+        EasingType easing();
+        /** The clip's keyframes changed (a diamond, a keyed edit, undo, redo): redraw the knots on the clip. */
+        void keysChanged(Clip clip);
     }
 
     private static final int GAIN = 0, PAN = 1, LEFT = 2, RIGHT = 3, FADE_IN = 4, FADE_OUT = 5, PITCH = 6;
@@ -45,9 +57,10 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     private LinearLayout content;
     private final Row[] rows = new Row[7];
     private com.google.android.material.switchmaterial.SwitchMaterial adjustSwitch;
+    private TextView pitchNoteView;
     private MaterialButton reset;
     private boolean suppress;
-    private float[] before;
+    private State before;
 
     public AudioEditSpecificAreaScreen(Context context) { super(context); }
 
@@ -98,56 +111,125 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             float dur = Math.max(0.1f, clip.duration);
             rows[FADE_IN].slider.setRange(0f, dur);
             rows[FADE_OUT].slider.setRange(0f, dur);
-            float[] v = read(clip);
-            for (int i = 0; i < rows.length; i++) rows[i].set(v[i]);
-            reset.setEnabled(!AudioFx.isDefault(clip) || clip.audioPitchSemitones != 0f);
+            float t = host.currentTime();
+            for (int i = 0; i < rows.length; i++) {
+                rows[i].set(shown(clip, i, t));
+                rows[i].setKeyMode(modeOf(clip, i, t), inside(clip, t));
+            }
+            boolean oneKey = rows[PITCH] != null && pitchNoteView != null && countKeys(clip, ValueType.AudioPitch) == 1;
+            if (pitchNoteView != null) pitchNoteView.setVisibility(oneKey ? View.VISIBLE : View.GONE);
+            reset.setEnabled(!AudioFx.isDefault(clip) || clip.videoProperties.valueAudioPitch != 0f || AudioFx.isKeyed(clip, ValueType.AudioPitch));
             adjustSwitch.setChecked(AudioFx.adjustPitch(clip));
         } finally {
             suppress = false;
         }
     }
 
+    private static int countKeys(Clip c, ValueType type) {
+        int n = 0;
+        for (Keyframe k : c.keyframes.keyframes) if (k.animates(type)) n++;
+        return n;
+    }
+
+    private static com.vanvatcorporation.doubleclips.activities.editing.ClipEditSpecificAreaScreen.KeyMode modeOf(Clip c, int i, float t) {
+        com.vanvatcorporation.doubleclips.activities.editing.ClipEditSpecificAreaScreen.KeyMode off = com.vanvatcorporation.doubleclips.activities.editing.ClipEditSpecificAreaScreen.KeyMode.OFF;
+        if (TYPES[i] == null || !AudioFx.isKeyed(c, TYPES[i])) return off;
+        return c.keyframes.keyframeIndex(t - c.startTime, TYPES[i]) >= 0
+                ? com.vanvatcorporation.doubleclips.activities.editing.ClipEditSpecificAreaScreen.KeyMode.ON_KEY
+                : com.vanvatcorporation.doubleclips.activities.editing.ClipEditSpecificAreaScreen.KeyMode.ANIMATED;
+    }
+
     // ---- the clip's values, in the units the rows show ------------------------------------------------
 
-    private static float[] read(Clip c) {
-        return new float[]{c.audioGainDb, c.audioPan * 100f, AudioFx.volumeL(c) * 100f, AudioFx.volumeR(c) * 100f, c.audioFadeIn, c.audioFadeOut, c.audioPitchSemitones};
+    /** Row index -> the keyed property (null for the fades). */
+    private static final ValueType[] TYPES = {ValueType.AudioGain, ValueType.AudioPan, ValueType.AudioLeft, ValueType.AudioRight, null, null, ValueType.AudioPitch};
+    /** Row index -> shown units per stored unit. */
+    private static final float[] SCALE = {1f, 100f, 100f, 100f, 1f, 1f, 1f};
+
+    private float now() { return host.currentTime(); }
+
+    private static boolean inside(Clip c, float t) { return t >= c.startTime - 0.001f && t <= c.startTime + c.duration + 0.001f; }
+
+    /** What undo puts back: the clip's properties, every keyframe and the fades. */
+    private static final class State {
+        final VideoProperties statics;
+        final java.util.List<Keyframe> keys = new java.util.ArrayList<>();
+        final float fadeIn, fadeOut;
+
+        State(Clip c) {
+            AudioFx.migrate(c);
+            statics = new VideoProperties(c.videoProperties);
+            for (Keyframe k : c.keyframes.keyframes) keys.add(k.copy());
+            fadeIn = c.audioFadeIn;
+            fadeOut = c.audioFadeOut;
+        }
+
+        void restore(Clip c) {
+            c.videoProperties = new VideoProperties(statics);
+            c.keyframes.keyframes.clear();
+            for (Keyframe k : keys) c.keyframes.keyframes.add(k.copy());
+            c.audioFadeIn = fadeIn;
+            c.audioFadeOut = fadeOut;
+        }
+
+        boolean sameAs(State o) {
+            if (fadeIn != o.fadeIn || fadeOut != o.fadeOut || keys.size() != o.keys.size()) return false;
+            for (ValueType t : ValueType.AUDIO_TYPES) if (statics.getValue(t) != o.statics.getValue(t)) return false;
+            for (int i = 0; i < keys.size(); i++) {
+                Keyframe a = keys.get(i), b = o.keys.get(i);
+                if (a.getLocalTime() != b.getLocalTime() || a.easing != b.easing || !java.util.Objects.equals(a.channels, b.channels)) return false;
+                for (ValueType t : ValueType.AUDIO_TYPES) if (a.value.getValue(t) != b.value.getValue(t)) return false;
+            }
+            return true;
+        }
     }
 
-    private static void write(Clip c, float[] v) {
-        c.audioGainDb = clamp(v[GAIN], AudioFx.GAIN_MIN_DB, AudioFx.GAIN_MAX_DB);
-        c.audioPan = clamp(v[PAN], -100f, 100f) / 100f;
-        c.audioVolumeL = v[LEFT] == 100f ? null : clamp(v[LEFT], 0f, 200f) / 100f;
-        c.audioVolumeR = v[RIGHT] == 100f ? null : clamp(v[RIGHT], 0f, 200f) / 100f;
-        c.audioFadeIn = Math.max(0f, v[FADE_IN]);
-        c.audioFadeOut = Math.max(0f, v[FADE_OUT]);
-        c.audioPitchSemitones = clamp(v[PITCH], -12f, 12f);
+    private static float shown(Clip c, int i, float globalTime) {
+        if (TYPES[i] == null) return i == FADE_IN ? c.audioFadeIn : c.audioFadeOut;
+        float raw = AudioFx.valueAt(c, TYPES[i], globalTime);
+        return raw * SCALE[i];
     }
-
-    private static float clamp(float v, float lo, float hi) { return Math.max(lo, Math.min(hi, v)); }
 
     private void begin() {
         Clip clip = host.selectedClip();
-        before = clip == null ? null : read(clip);
+        before = clip == null ? null : new State(clip);
     }
 
+    /** Writes the value live: through the key at the playhead (adding one) when the property is keyed, else the plain value. */
     private void live(int param, float value) {
         Clip clip = host.selectedClip();
         if (clip == null) return;
-        float[] v = read(clip);
-        v[param] = value;
-        write(clip, v);
+        if (TYPES[param] == null) {
+            if (param == FADE_IN) clip.audioFadeIn = Math.max(0f, value); else clip.audioFadeOut = Math.max(0f, value);
+            return;
+        }
+        float raw = clamp(value, rowMin(param), rowMax(param)) / SCALE[param];
+        if (AudioFx.isKeyed(clip, TYPES[param])) {
+            float t = now();
+            if (!inside(clip, t)) return;
+            clip.keyframes.setKey(TYPES[param], t - clip.startTime, raw, clip, host.frameRate(), host.easing());
+        } else {
+            AudioFx.migrate(clip);
+            clip.videoProperties.setValue(raw, TYPES[param]);
+        }
     }
+
+    private float rowMin(int p) { return rows[p].min; }
+    private float rowMax(int p) { return rows[p].max; }
 
     private void commit(int param, float value) {
         Clip clip = host.selectedClip();
         if (clip == null) return;
-        float[] start = before != null ? before : read(clip);
+        State start = before != null ? before : new State(clip);
         before = null;
-        float[] after = read(clip);
-        after[param] = value;
-        write(clip, after);
-        after = read(clip);
-        if (!java.util.Arrays.equals(start, after)) host.execute(new AudioCommand(clip, start, after, host));
+        live(param, value);
+        finish(clip, start);
+    }
+
+    private void finish(Clip clip, State start) {
+        State after = new State(clip);
+        if (!start.sameAs(after)) host.execute(new AudioCommand(clip, start, after, host));
+        host.keysChanged(clip);
         host.audioChanged(clip);
         refresh();
     }
@@ -155,27 +237,73 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     private void resetAll() {
         Clip clip = host.selectedClip();
         if (clip == null) return;
-        float[] start = read(clip);
-        float[] defaults = {0f, 0f, 100f, 100f, 0f, 0f, 0f};
-        if (java.util.Arrays.equals(start, defaults)) return;
-        write(clip, defaults);
-        host.execute(new AudioCommand(clip, start, read(clip), host));
-        host.audioChanged(clip);
-        refresh();
+        State start = new State(clip);
+        for (ValueType t : ValueType.AUDIO_TYPES) {
+            for (int i = clip.keyframes.keyframes.size() - 1; i >= 0; i--) {
+                Keyframe k = clip.keyframes.keyframes.get(i);
+                if (!k.animates(t)) continue;
+                k.animate(t, false);
+                if (com.vanvatcorporation.doubleclips.KeyframeChannels.holdsNothing(k.channels)) clip.keyframes.keyframes.remove(i);
+            }
+        }
+        VideoProperties v = clip.videoProperties;
+        v.valueAudioGain = 0f; v.valueAudioPan = 0f; v.valueAudioLeft = 1f; v.valueAudioRight = 1f; v.valueAudioPitch = 0f;
+        clip.audioFadeIn = 0f; clip.audioFadeOut = 0f;
+        finish(clip, start);
     }
+
+    /** The diamond of a row: key the property at the playhead (from its value), or take the key there off. */
+    private void diamond(int param) {
+        Clip clip = host.selectedClip();
+        if (clip == null || TYPES[param] == null) return;
+        float t = now();
+        if (!inside(clip, t)) return;
+        final ValueType type = TYPES[param];
+        if (type == ValueType.AudioPitch && !AudioFx.isKeyed(clip, type)) {
+            // Keyframing the pitch is experimental: say so once before the first key.
+            new com.google.android.material.dialog.MaterialAlertDialogBuilder(getContext())
+                    .setTitle(R.string.audio_pitch_keys_title)
+                    .setMessage(R.string.audio_pitch_keys_message)
+                    .setPositiveButton(android.R.string.ok, (d, w) -> toggleKey(clip, type, t))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+            return;
+        }
+        toggleKey(clip, type, t);
+    }
+
+    private void toggleKey(Clip clip, ValueType type, float t) {
+        State start = new State(clip);
+        float local = t - clip.startTime;
+        if (AudioFx.isKeyed(clip, type) && clip.keyframes.keyframeIndex(local, type) >= 0) {
+            Float held = clip.keyframes.removeKey(type, local);
+            if (!AudioFx.isKeyed(clip, type) && held != null) clip.videoProperties.setValue(held, type); // no longer animated: stays where it was
+        } else {
+            float v = AudioFx.valueAt(clip, type, t);
+            clip.keyframes.setKey(type, local, v, clip, host.frameRate(), host.easing());
+        }
+        finish(clip, start);
+    }
+
+    private static float clamp(float v, float lo, float hi) { return Math.max(lo, Math.min(hi, v)); }
 
     private static final class AudioCommand implements CommandUtils.Command {
         private final Clip clip;
-        private final float[] before, after;
+        private final State before, after;
         private final Host host;
 
-        AudioCommand(Clip clip, float[] before, float[] after, Host host) {
-            this.clip = clip; this.before = before.clone(); this.after = after.clone(); this.host = host;
+        AudioCommand(Clip clip, State before, State after, Host host) {
+            this.clip = clip; this.before = before; this.after = after; this.host = host;
         }
 
-        @Override public void execute() { write(clip, after); host.audioChanged(clip); }
+        @Override public void execute() { after.restore(clip); host.keysChanged(clip); host.audioChanged(clip); }
 
-        @Override public void undo() { write(clip, before); host.audioChanged(clip); }
+        @Override public void undo() { before.restore(clip); host.keysChanged(clip); host.audioChanged(clip); }
+    }
+
+    /** The playhead moved: the rows show the values there. */
+    public void onPlayheadMoved() {
+        if (isOpen() && host != null) refresh();
     }
 
     // ---- building ------------------------------------------------------------------------------------
@@ -187,8 +315,15 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         rows[RIGHT] = new Row(RIGHT, R.string.audio_right_volume, 0f, 200f, 0);
         rows[FADE_IN] = new Row(FADE_IN, R.string.audio_fade_in, 0f, 10f, 2);
         rows[FADE_OUT] = new Row(FADE_OUT, R.string.audio_fade_out, 0f, 10f, 2);
-        rows[PITCH] = new Row(PITCH, R.string.audio_pitch, -12f, 12f, 1);
+        rows[PITCH] = new Row(PITCH, R.string.audio_pitch_experimental, -12f, 12f, 1);
         for (Row r : rows) content.addView(r.view);
+        pitchNoteView = new TextView(getContext());
+        pitchNoteView.setText(R.string.audio_pitch_one_key);
+        pitchNoteView.setTextSize(11f);
+        pitchNoteView.setTextColor(secondaryColor());
+        pitchNoteView.setPadding(dp(4), dp(2), dp(4), dp(4));
+        pitchNoteView.setVisibility(View.GONE);
+        content.addView(pitchNoteView);
 
         adjustSwitch = new com.google.android.material.switchmaterial.SwitchMaterial(getContext());
         adjustSwitch.setText(R.string.audio_adjust_pitch);
@@ -237,9 +372,13 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         final LinearLayout view;
         final RulerSliderView slider;
         final EditText number;
+        final ImageView diamond;
+        final float min, max;
 
         Row(int param, int labelRes, float min, float max, int decimals) {
             this.param = param;
+            this.min = min;
+            this.max = max;
             this.decimals = decimals;
             Context context = getContext();
             view = new LinearLayout(context);
@@ -279,6 +418,28 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             });
             number.setOnFocusChangeListener((v, hasFocus) -> { if (!hasFocus) typed(); });
             view.addView(number, new LinearLayout.LayoutParams(dp(60), ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            diamond = new ImageView(context);
+            diamond.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            diamond.setPadding(dp(5), dp(5), dp(5), dp(5));
+            if (TYPES[param] != null) {
+                diamond.setOnClickListener(v -> { if (host != null) diamond(Row.this.param); });
+                view.addView(diamond, new LinearLayout.LayoutParams(dp(36), dp(36)));
+                setKeyMode(com.vanvatcorporation.doubleclips.activities.editing.ClipEditSpecificAreaScreen.KeyMode.OFF, true);
+            }
+        }
+
+        void setKeyMode(com.vanvatcorporation.doubleclips.activities.editing.ClipEditSpecificAreaScreen.KeyMode mode, boolean enabled) {
+            if (TYPES[param] == null) return;
+            diamond.setImageResource(mode == com.vanvatcorporation.doubleclips.activities.editing.ClipEditSpecificAreaScreen.KeyMode.ON_KEY ? R.drawable.ic_key_on
+                    : (mode == com.vanvatcorporation.doubleclips.activities.editing.ClipEditSpecificAreaScreen.KeyMode.ANIMATED ? R.drawable.ic_key_animated : R.drawable.ic_key_off));
+            if (mode == com.vanvatcorporation.doubleclips.activities.editing.ClipEditSpecificAreaScreen.KeyMode.OFF) {
+                diamond.setImageTintList(ColorStateList.valueOf(secondaryColor()));
+            } else {
+                diamond.setImageTintList(ColorStateList.valueOf(getContext().getColor(R.color.keyframe_active)));
+            }
+            diamond.setEnabled(enabled);
+            diamond.setAlpha(enabled ? 1f : 0.3f);
         }
 
         void set(float value) {

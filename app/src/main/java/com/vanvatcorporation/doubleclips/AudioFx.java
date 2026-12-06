@@ -1,6 +1,9 @@
 package com.vanvatcorporation.doubleclips;
 
+import com.vanvatcorporation.doubleclips.activities.EditingActivity;
 import com.vanvatcorporation.doubleclips.activities.EditingActivity.Clip;
+import com.vanvatcorporation.doubleclips.activities.EditingActivity.VideoProperties;
+import com.vanvatcorporation.doubleclips.activities.EditingActivity.VideoProperties.ValueType;
 
 import java.util.Locale;
 
@@ -19,38 +22,110 @@ public final class AudioFx {
 
     private AudioFx() {}
 
+    // ---- plain values and keys -----------------------------------------------------------------------
+
+    /**
+     * The gain / pan / left / right / pitch of a project saved by the first audio builds live in the clip's own fields
+     * ({@code audioGainDb}...); they are values of the clip's properties now, so they can be keyframed. Moves any such value
+     * over, once: every reader calls it, it is cheap when there is nothing to move.
+     */
+    public static void migrate(Clip c) {
+        if (c == null || c.videoProperties == null) return;
+        if (c.audioGainDb != 0f) { c.videoProperties.valueAudioGain = c.audioGainDb; c.audioGainDb = 0f; }
+        if (c.audioPan != 0f) { c.videoProperties.valueAudioPan = c.audioPan; c.audioPan = 0f; }
+        if (c.audioVolumeL != null) { c.videoProperties.valueAudioLeft = c.audioVolumeL; c.audioVolumeL = null; }
+        if (c.audioVolumeR != null) { c.videoProperties.valueAudioRight = c.audioVolumeR; c.audioVolumeR = null; }
+        if (c.audioPitchSemitones != 0f) { c.videoProperties.valueAudioPitch = c.audioPitchSemitones; c.audioPitchSemitones = 0f; }
+    }
+
+    public static boolean isKeyed(Clip c, ValueType type) {
+        return c != null && c.keyframes != null && c.keyframes.keyframes != null && c.keyframes.isAnimated(type);
+    }
+
+    private static int holders(Clip c, ValueType type) {
+        int n = 0;
+        if (c != null && c.keyframes != null && c.keyframes.keyframes != null) {
+            for (EditingActivity.Keyframe k : c.keyframes.keyframes) if (k.animates(type)) n++;
+        }
+        return n;
+    }
+
+    /** The pitch only follows a curve with two or more keys (one key is just the value; the keyed pitch is experimental). */
+    public static boolean pitchKeyed(Clip c) { return holders(c, ValueType.AudioPitch) >= 2; }
+
+    public static boolean channelsKeyed(Clip c) {
+        return isKeyed(c, ValueType.AudioGain) || isKeyed(c, ValueType.AudioPan)
+                || isKeyed(c, ValueType.AudioLeft) || isKeyed(c, ValueType.AudioRight);
+    }
+
+    /** The property at a global time: through its keys when keyed, else the plain value. */
+    public static float valueAt(Clip c, ValueType type, float globalTime) {
+        migrate(c);
+        float plain = c.videoProperties.getValue(type);
+        if (!isKeyed(c, type)) return plain;
+        try {
+            float v = c.keyframes.getValueAtTime(c, globalTime, type);
+            return Float.isNaN(v) || Float.isInfinite(v) ? plain : v;
+        } catch (RuntimeException keyframesChanged) {
+            return plain;
+        }
+    }
+
+    /** The pitch (semitones) at a global time: the curve with two or more keys, else the single value (the one key's, or the plain one). */
+    public static float pitchAt(Clip c, float globalTime) {
+        migrate(c);
+        float v;
+        if (pitchKeyed(c)) {
+            v = valueAt(c, ValueType.AudioPitch, globalTime);
+        } else if (isKeyed(c, ValueType.AudioPitch)) {
+            v = c.videoProperties.valueAudioPitch;
+            for (EditingActivity.Keyframe k : c.keyframes.keyframes) {
+                if (k.animates(ValueType.AudioPitch) && k.value != null) { v = k.value.getValue(ValueType.AudioPitch); break; }
+            }
+        } else {
+            v = c.videoProperties.valueAudioPitch;
+        }
+        return Math.max(-12f, Math.min(12f, v));
+    }
+
+    /** The clip's pitch as one number (its single value). */
+    public static float pitch(Clip c) { return pitchAt(c, c.startTime); }
+
     /** Whether the speed also changes the pitch: a project saved before the field existed has none, which reads as true (the old sound). */
     public static boolean adjustPitch(Clip c) { return c.audioAdjustPitch == null || c.audioAdjustPitch; }
 
-    public static float volumeL(Clip c) { return c.audioVolumeL == null ? 1f : c.audioVolumeL; }
-
-    public static float volumeR(Clip c) { return c.audioVolumeR == null ? 1f : c.audioVolumeR; }
-
     public static boolean isDefault(Clip c) {
-        return c.audioGainDb == 0f && c.audioPan == 0f && volumeL(c) == 1f && volumeR(c) == 1f
-                && c.audioFadeIn <= 0f && c.audioFadeOut <= 0f;
+        migrate(c);
+        VideoProperties v = c.videoProperties;
+        return v.valueAudioGain == 0f && v.valueAudioPan == 0f && v.valueAudioLeft == 1f && v.valueAudioRight == 1f
+                && !channelsKeyed(c) && c.audioFadeIn <= 0f && c.audioFadeOut <= 0f;
     }
 
     public static boolean hasChannelFx(Clip c) {
-        return c.audioGainDb != 0f || c.audioPan != 0f || volumeL(c) != 1f || volumeR(c) != 1f;
+        migrate(c);
+        VideoProperties v = c.videoProperties;
+        return v.valueAudioGain != 0f || v.valueAudioPan != 0f || v.valueAudioLeft != 1f || v.valueAudioRight != 1f || channelsKeyed(c);
     }
 
-    public static float gainLinear(Clip c) {
-        float db = Math.max(GAIN_MIN_DB, Math.min(GAIN_MAX_DB, c.audioGainDb));
+    private static float linearGain(float db) {
+        db = Math.max(GAIN_MIN_DB, Math.min(GAIN_MAX_DB, db));
         return (float) Math.pow(10.0, db / 20.0);
     }
 
-    private static float pan(Clip c) { return Math.max(-1f, Math.min(1f, c.audioPan)); }
-
-    public static float left(Clip c) {
-        float p = pan(c);
-        return gainLinear(c) * (p > 0f ? 1f - p : 1f) * Math.max(0f, Math.min(CHANNEL_MAX, volumeL(c)));
+    public static float left(Clip c, float globalTime) {
+        float p = Math.max(-1f, Math.min(1f, valueAt(c, ValueType.AudioPan, globalTime)));
+        return linearGain(valueAt(c, ValueType.AudioGain, globalTime)) * (p > 0f ? 1f - p : 1f)
+                * Math.max(0f, Math.min(CHANNEL_MAX, valueAt(c, ValueType.AudioLeft, globalTime)));
     }
 
-    public static float right(Clip c) {
-        float p = pan(c);
-        return gainLinear(c) * (p < 0f ? 1f + p : 1f) * Math.max(0f, Math.min(CHANNEL_MAX, volumeR(c)));
+    public static float right(Clip c, float globalTime) {
+        float p = Math.max(-1f, Math.min(1f, valueAt(c, ValueType.AudioPan, globalTime)));
+        return linearGain(valueAt(c, ValueType.AudioGain, globalTime)) * (p < 0f ? 1f + p : 1f)
+                * Math.max(0f, Math.min(CHANNEL_MAX, valueAt(c, ValueType.AudioRight, globalTime)));
     }
+
+    public static float left(Clip c) { return left(c, c.startTime); }
+    public static float right(Clip c) { return right(c, c.startTime); }
 
     /** Fade-in and fade-out in seconds, each kept inside the clip and the two inside each other. */
     public static float[] fades(Clip c) {
@@ -79,10 +154,16 @@ public final class AudioFx {
     /** Scales interleaved 16-bit PCM {@code data[0 .. count)} by the clip's channel gains and fade; {@code localStart}: clip seconds at the first frame. */
     public static void applyPcm16(short[] data, int count, int channels, int rate, Clip c, double localStart) {
         if (isDefault(c) || channels < 1 || rate <= 0) return;
-        final float l = left(c), r = right(c), mono = (l + r) / 2f;
         final boolean fade = c.audioFadeIn > 0f || c.audioFadeOut > 0f;
         int frames = count / channels;
+        // Keyed channels are read at both ends of the block and ramped between them; plain ones are the same at both.
+        final float l0 = left(c, c.startTime + (float) localStart), r0 = right(c, c.startTime + (float) localStart);
+        final boolean keyed = channelsKeyed(c);
+        final float l1 = keyed ? left(c, c.startTime + (float) (localStart + (double) frames / rate)) : l0;
+        final float r1 = keyed ? right(c, c.startTime + (float) (localStart + (double) frames / rate)) : r0;
         for (int f = 0; f < frames; f++) {
+            float k = frames > 0 ? (float) f / frames : 0f;
+            final float l = l0 + (l1 - l0) * k, r = r0 + (r1 - r0) * k, mono = (l + r) / 2f;
             float fg = fade ? fadeAt(c, localStart + (double) f / rate) : 1f;
             for (int ch = 0; ch < channels; ch++) {
                 float g = channels == 1 ? mono : (ch == 0 ? l : ch == 1 ? r : (l + r) / 2f);
@@ -95,10 +176,15 @@ public final class AudioFx {
     /** Same on little-endian 16-bit PCM bytes ({@code length} bytes). */
     public static void applyPcm16(byte[] data, int length, int channels, int rate, Clip c, double localStart) {
         if (isDefault(c) || channels < 1 || rate <= 0) return;
-        final float l = left(c), r = right(c), mono = (l + r) / 2f;
         final boolean fade = c.audioFadeIn > 0f || c.audioFadeOut > 0f;
         int frames = length / (2 * channels);
+        final float l0 = left(c, c.startTime + (float) localStart), r0 = right(c, c.startTime + (float) localStart);
+        final boolean keyed = channelsKeyed(c);
+        final float l1 = keyed ? left(c, c.startTime + (float) (localStart + (double) frames / rate)) : l0;
+        final float r1 = keyed ? right(c, c.startTime + (float) (localStart + (double) frames / rate)) : r0;
         for (int f = 0; f < frames; f++) {
+            float k = frames > 0 ? (float) f / frames : 0f;
+            final float l = l0 + (l1 - l0) * k, r = r0 + (r1 - r0) * k, mono = (l + r) / 2f;
             float fg = fade ? fadeAt(c, localStart + (double) f / rate) : 1f;
             for (int ch = 0; ch < channels; ch++) {
                 float g = channels == 1 ? mono : (ch == 0 ? l : ch == 1 ? r : (l + r) / 2f);
@@ -125,7 +211,10 @@ public final class AudioFx {
         if (!isDefault(c) || !volume.isEmpty()) needsPts = true;
         if (needsPts) sb.append("asetpts=PTS-STARTPTS,");
         sb.append(volume);
-        if (hasChannelFx(c)) {
+        if (channelsKeyed(c)) {
+            sb.append("aformat=channel_layouts=stereo,aeval=exprs='val(0)*(").append(curve(c, true)).append(")|val(1)*(")
+                    .append(curve(c, false)).append(")':channel_layout=stereo,");
+        } else if (hasChannelFx(c)) {
             sb.append(String.format(Locale.US, "aformat=channel_layouts=stereo,pan=stereo|c0=%.6f*c0|c1=%.6f*c1,", left(c), right(c)));
         }
         float[] f = fades(c);
@@ -150,5 +239,53 @@ public final class AudioFx {
             expr.append(String.format(Locale.US, "between(t,%.4f,%.4f)*(%.5f+(%.5f)*(t-%.4f)/%.4f)", a, b, ga, gb - ga, a, step));
         }
         return "volume='" + expr + "':eval=frame,";
+    }
+
+    /**
+     * One channel's multiplier over the clip as a piecewise-linear FFmpeg expression of {@code t} (seconds into the clip after the
+     * trim / speed stage). Gain (dB), pan and the two volumes combine non-linearly, so the curve is sampled here at every key and at an
+     * even step in between, then written as straight pieces (at most about {@link #MAX_VOLUME_PIECES}).
+     */
+    static String curve(Clip c, boolean leftChannel) {
+        final float dur = Math.max(0.001f, c.duration);
+        java.util.List<Float> times = new java.util.ArrayList<>();
+        times.add(0f);
+        float step = Math.max(0.05f, dur / (MAX_VOLUME_PIECES - 2));
+        for (float t = step; t < dur; t += step) times.add(t);
+        times.add(dur);
+        for (ValueType type : new ValueType[]{ValueType.AudioGain, ValueType.AudioPan, ValueType.AudioLeft, ValueType.AudioRight}) {
+            if (!isKeyed(c, type)) continue;
+            for (EditingActivity.Keyframe k : c.keyframes.keyframes) {
+                float lt = k.getLocalTime();
+                if (k.animates(type) && lt > 0f && lt < dur) times.add(lt);
+            }
+        }
+        java.util.Collections.sort(times);
+        java.util.List<Float> ts = new java.util.ArrayList<>();
+        for (float t : times) if (ts.isEmpty() || t - ts.get(ts.size() - 1) > 1e-4f) ts.add(t);
+        float[] vals = new float[ts.size()];
+        for (int i = 0; i < vals.length; i++) {
+            float g = c.startTime + ts.get(i);
+            vals[i] = leftChannel ? left(c, g) : right(c, g);
+        }
+        final boolean reverse = c.isReverse(); // a reversed clip is reversed last in the chain: read the curve backwards
+        final String time = reverse ? "(" + num(dur) + "-t)" : "t";
+        StringBuilder sb = new StringBuilder();
+        int pieces = 0;
+        for (int i = 0; i + 1 < ts.size(); i++) {
+            double t0 = ts.get(i), t1 = ts.get(i + 1);
+            sb.append("if(lt(").append(time).append(',').append(num(t1)).append("),").append(num(vals[i])).append('+')
+                    .append(num((vals[i + 1] - vals[i]) / (t1 - t0))).append("*(").append(time).append('-').append(num(t0)).append("),");
+            pieces++;
+        }
+        sb.append(num(vals[vals.length - 1]));
+        for (int i = 0; i < pieces; i++) sb.append(')');
+        return sb.toString();
+    }
+
+    private static String num(double v) {
+        String s = String.format(Locale.US, "%.6f", v);
+        if (s.indexOf('.') >= 0) s = s.replaceAll("0+$", "").replaceAll("\\.$", "");
+        return s.equals("-0") || s.isEmpty() ? "0" : s;
     }
 }
