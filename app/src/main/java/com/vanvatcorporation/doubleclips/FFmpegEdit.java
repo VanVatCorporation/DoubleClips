@@ -604,6 +604,9 @@ public class FFmpegEdit {
                     if (speedStatements != null) filterComplex.append(speedStatements).append(speedLabel);
                     else filterComplex.append("[").append(inputLayerIndex).append(":a]")
                             .append("atrim=start=").append(clip.startClipTrim).append(":end=").append(clip.startClipTrim + clip.duration).append(",");
+                    // A reversed clip turns its used range round FIRST, so ducking, effects, fades and the delay work in the clip's own
+                    // time (as the preview). Reversing at the end put the sound at the start of the video and mirrored the fades.
+                    if (clip.isReverse()) filterComplex.append("areverse,");
                     filterComplex
                             .append(duckStage(clip, templateSettings))
                             .append(AudioFx.ffmpegStage(clip))
@@ -611,7 +614,6 @@ public class FFmpegEdit {
 //                            .append("volume=").append(clip.getAudioVolume()).append(",")
                             .append("aformat=sample_fmts=s16").append(",")
                             .append("asetpts=PTS-STARTPTS")
-                            .append(clip.isReverse() ? ",areverse" : "")
                             .append(audioLabel).append(";\n");
 
                     audioInputs.append(audioLabel);
@@ -642,7 +644,8 @@ public class FFmpegEdit {
                             AudioFx.pitchKeyed(clip) ? (t -> AudioFx.pitchAt(clip, (float) (clip.startTime + t))) : null);
                 if (videoSpeedStatements != null) filterComplex.append(videoSpeedStatements).append(videoSpeedLabel);
                 else filterComplex.append("[").append(effectiveSourceInputIndex).append(":a]")
-                        .append("atrim=start=").append(clip.startClipTrim).append(":end=").append(clip.startClipTrim + clip.duration + extendMediaDuration).append(",");
+                        .append("atrim=start=").append(clip.startClipTrim).append(":end=").append(clip.startClipTrim + clip.duration + (clip.isReverse() ? 0f : extendMediaDuration)).append(",");
+                if (clip.isReverse()) filterComplex.append("areverse,");   // first, as for audio clips above
                 filterComplex
                         .append(duckStage(clip, templateSettings))
                         .append(AudioFx.ffmpegStage(clip))
@@ -652,7 +655,6 @@ public class FFmpegEdit {
 //                        .append("volume=").append(clip.getAudioVolume()).append(",")
                         .append("aformat=sample_fmts=s16").append(",")
                         .append("asetpts=PTS-STARTPTS")
-                        .append(clip.isReverse() ? ",areverse" : "")
                         .append(audioLabel).append(";\n");
 
                 audioInputs.append(audioLabel);
@@ -1851,7 +1853,7 @@ public class FFmpegEdit {
     /** The volume stage that ducks this clip under the clips that duck the others (AudioDuck), or "" when none touches it. */
     private static String duckStage(EditingActivity.Clip clip, RenderSettings rs) {
         if (clip.audioDuck || rs == null) return "";
-        return AudioDuck.ffmpegStage(AudioDuck.zonesOf(rs.timeline), clip.startTime, clip.duration, clip.isReverse());
+        return AudioDuck.ffmpegStage(AudioDuck.zonesOf(rs.timeline), clip.startTime, clip.duration, false);   // already turned round (areverse)
     }
 
     static boolean isTrackMuted(RenderSettings rs, EditingActivity.Clip clip) {
