@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio">Audio</string>
+    <string name="audio_gain_db">Gain (dB)</string>
+    <string name="audio_pan">Pan</string>
+    <string name="audio_left_volume">Left %</string>
+    <string name="audio_right_volume">Right %</string>
+    <string name="audio_fade_in">Fade in</string>
+    <string name="audio_fade_out">Fade out</string>
+    <string name="audio_reset">Reset audio effects</string>
+    <string name="audio_clip_only">Audio effects are for video and audio clips.</string>
+    <string name="audio_note">Gain, pan, left/right volume and fades are applied on top of the clip\'s volume. Pan: -100 is all left, 100 is all right.</string>
+</resources>

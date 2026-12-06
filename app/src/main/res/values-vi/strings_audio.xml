@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio">Âm thanh</string>
+    <string name="audio_gain_db">Khuếch đại (dB)</string>
+    <string name="audio_pan">Cân bằng</string>
+    <string name="audio_left_volume">Trái %</string>
+    <string name="audio_right_volume">Phải %</string>
+    <string name="audio_fade_in">Mờ dần vào</string>
+    <string name="audio_fade_out">Mờ dần ra</string>
+    <string name="audio_reset">Đặt lại hiệu ứng âm thanh</string>
+    <string name="audio_clip_only">Hiệu ứng âm thanh dành cho clip video và âm thanh.</string>
+    <string name="audio_note">Khuếch đại, cân bằng, âm lượng trái/phải và mờ dần được áp dụng thêm lên âm lượng của clip. Cân bằng: -100 là hoàn toàn bên trái, 100 là hoàn toàn bên phải.</string>
+</resources>

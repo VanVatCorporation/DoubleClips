@@ -1,5 +1,6 @@
 package com.vanvatcorporation.doubleclips.activities;
 
+import com.vanvatcorporation.doubleclips.AudioFx;
 import com.vanvatcorporation.doubleclips.ClipEndSnap;
 import com.vanvatcorporation.doubleclips.ClipTimeMap;
 import com.vanvatcorporation.doubleclips.EffectStyleLoader;
@@ -106,6 +107,7 @@ import com.vanvatcorporation.doubleclips.PreviewEngine;
 import com.vanvatcorporation.doubleclips.activities.editing.ChromaEditController;
 import com.vanvatcorporation.doubleclips.activities.editing.ChromaEditSpecificAreaScreen;
 import com.vanvatcorporation.doubleclips.activities.editing.MotionEditController;
+import com.vanvatcorporation.doubleclips.activities.editing.AudioEditSpecificAreaScreen;
 import com.vanvatcorporation.doubleclips.activities.editing.MotionEditSpecificAreaScreen;
 import com.vanvatcorporation.doubleclips.ClipMotionBlur;
 import com.vanvatcorporation.doubleclips.ClipOpticalFlow;
@@ -219,6 +221,7 @@ public class EditingActivity extends AppCompatActivityImpl {
     private ChromaEditController chromaController;
     private MotionEditSpecificAreaScreen motionEditSpecificAreaScreen; // the Motion panel (toolbar: Motion): optical flow + motion blur
     private MotionEditController motionController;
+    private AudioEditSpecificAreaScreen audioEditSpecificAreaScreen; // the Audio panel (toolbar: Audio): gain, pan, L/R volume, fades
 
     private TrackFrameLayout addNewTrackBlankTrackSpacer;
 
@@ -1816,6 +1819,9 @@ public class EditingActivity extends AppCompatActivityImpl {
         toolbarClip.findViewById(R.id.chromaMediaButton).setOnClickListener(v -> {
             if (chromaController != null) chromaController.open();
         });
+        toolbarClip.findViewById(R.id.audioMediaButton).setOnClickListener(v -> {
+            if (audioEditSpecificAreaScreen != null) audioEditSpecificAreaScreen.openForSelection();
+        });
         toolbarClip.findViewById(R.id.motionMediaButton).setOnClickListener(v -> {
             if (motionController != null) motionController.open();
         });
@@ -2045,6 +2051,17 @@ public class EditingActivity extends AppCompatActivityImpl {
         });
         // ===========================       BACKGROUND (CHROMA KEY) ZONE       ====================================
 
+
+        // ===========================       AUDIO ZONE       ====================================
+        audioEditSpecificAreaScreen = (AudioEditSpecificAreaScreen) LayoutInflater.from(this).inflate(R.layout.view_edit_specific_audio, null);
+        editingZone.addView(audioEditSpecificAreaScreen);
+        audioEditSpecificAreaScreen.setHost(new AudioEditSpecificAreaScreen.Host() {
+            @Override public Clip selectedClip() { return selectedClip; }
+            @Override public void execute(CommandUtils.Command command) { executeCommand(command); }
+            @Override public void audioChanged(Clip clip) { if (timelineRenderer != null) timelineRenderer.renderNow(currentTime); }
+            @Override public void message(int stringRes) { LoggingManager.LogToToast(EditingActivity.this, getString(stringRes)); }
+        });
+        // ===========================       AUDIO ZONE       ====================================
 
         // ===========================       MOTION (OPTICAL FLOW + MOTION BLUR) ZONE       ====================================
         motionEditSpecificAreaScreen = (MotionEditSpecificAreaScreen) LayoutInflater.from(this).inflate(R.layout.view_edit_specific_motion, null);
@@ -5895,6 +5912,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         if (maskController != null) maskController.onSelectionChanged();
         if (chromaController != null) chromaController.onSelectionChanged();
         if (motionController != null) motionController.onSelectionChanged();
+        if (audioEditSpecificAreaScreen != null) audioEditSpecificAreaScreen.onSelectionChanged();
         refreshJoinButton();
 
         if(timelineRenderer != null) timelineRenderer.refreshGizmo();
@@ -6690,6 +6708,19 @@ public class EditingActivity extends AppCompatActivityImpl {
          */
         @Expose
         public boolean isMute;    // for VIDEO type
+        /**
+         * Audio effects (see {@link com.vanvatcorporation.doubleclips.AudioFx}); the defaults change nothing and the same keys are
+         * written by iOS and Desktop. The two channel volumes are boxed: the project loader builds a clip without running the field
+         * initializers, so a missing key must read as "absent" (= 1), never as 0.
+         */
+        @Expose public float audioGainDb;
+        /** -1 (left) ... 1 (right), a balance. */
+        @Expose public float audioPan;
+        @Expose public Float audioVolumeL;
+        @Expose public Float audioVolumeR;
+        /** Fade lengths in seconds of the clip's own time. */
+        @Expose public float audioFadeIn;
+        @Expose public float audioFadeOut;
         @Expose
         public boolean isLockedForTemplate;    // for VIDEO type
         /**
@@ -6816,6 +6847,12 @@ public class EditingActivity extends AppCompatActivityImpl {
 
             this.videoProperties = new VideoProperties(clip.videoProperties);
             this.isMute = clip.isMute;
+            this.audioGainDb = clip.audioGainDb;
+            this.audioPan = clip.audioPan;
+            this.audioVolumeL = clip.audioVolumeL;
+            this.audioVolumeR = clip.audioVolumeR;
+            this.audioFadeIn = clip.audioFadeIn;
+            this.audioFadeOut = clip.audioFadeOut;
             this.templateGroup = clip.templateGroup;
             this.groupId = clip.groupId;
             this.isReverse = clip.isReverse;
@@ -7426,6 +7463,9 @@ public class EditingActivity extends AppCompatActivityImpl {
             secondaryClip.startClipTrim = r.right.startClipTrim;
             secondaryClip.endClipTrim = r.right.endClipTrim;
             secondaryClip.setDuration(r.right.duration);
+            // The fade-in stays with the first part and the fade-out goes to the second: the cut itself is a plain join.
+            secondaryClip.audioFadeIn = 0f;
+            audioFadeOut = 0f;
             return secondaryClip;
         }
         public void restate() {
@@ -7690,6 +7730,9 @@ public class EditingActivity extends AppCompatActivityImpl {
         }
 
         /** Whether the volume is anything but a flat 100 %: false means the audio can be played untouched. */
+        /** Whether the audio effects (gain, pan, L/R, fades) change the sound. */
+        public boolean hasAudioFx() { return !AudioFx.isDefault(this); }
+
         public boolean changesVolume() {
             boolean animated = keyframes != null && keyframes.keyframes != null && keyframes.isAnimated(VideoProperties.ValueType.Volume);
             return animated || (videoProperties != null && Math.abs(videoProperties.valueVolume - 1f) > 1e-3f);
@@ -9399,6 +9442,7 @@ frameRate = 60;
             if (canApplyGain()) {
                 float g = clip.volumeGainAt(playheadTime);
                 applyGainPcm16(audioChunk, sampleSize, Math.max(1, audioTrack.getChannelCount()), g, g);
+                AudioFx.applyPcm16(audioChunk, sampleSize, Math.max(1, audioTrack.getChannelCount()), audioTrack.getSampleRate(), clip, playheadTime - clip.startTime);
             }
             audioTrack.write(audioChunk, 0, sampleSize, AudioTrack.WRITE_NON_BLOCKING);
         }
@@ -9428,7 +9472,7 @@ frameRate = 60;
         }
         /** The preview's audio is plain 16-bit PCM; anything else is played untouched (no gain). */
         private boolean canApplyGain() {
-            return audioTrack != null && audioTrack.getAudioFormat() == AudioFormat.ENCODING_PCM_16BIT && clip.changesVolume();
+            return audioTrack != null && audioTrack.getAudioFormat() == AudioFormat.ENCODING_PCM_16BIT && (clip.changesVolume() || clip.hasAudioFx());
         }
 
         /**
@@ -9532,6 +9576,7 @@ frameRate = 60;
                             float g0 = clip.volumeGainAt(clip.startTime + local0);
                             float g1 = clip.volumeGainAt(clip.startTime + local0 + (float) frames / rate);
                             applyGainPcm16(buffer.array(), sampleSize, channels, g0, g1);
+                            AudioFx.applyPcm16(buffer.array(), sampleSize, channels, rate, clip, local0);
                         }
 
                         // 4. Write to AudioTrack in BLOCKING mode.
@@ -9628,6 +9673,7 @@ frameRate = 60;
                             if (canApplyGain()) {
                                 applyGainPcm16(out, produced * channels, channels,
                                         clip.volumeGainAt(clip.startTime + (float) t), clip.volumeGainAt(clip.startTime + (float) t1));
+                                AudioFx.applyPcm16(out, produced * channels, channels, rate, clip, t);
                             }
                             int written = audioTrack.write(out, 0, produced * channels, AudioTrack.WRITE_BLOCKING);
                             if (written < 0) break;

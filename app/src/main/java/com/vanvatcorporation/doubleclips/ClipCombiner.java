@@ -266,12 +266,18 @@ public final class ClipCombiner {
 
         Clip m = new Clip(left);
         m.startTime = left.startTime;
+        // the joined clip fades in like the first piece and out like the second
+        m.audioFadeOut = right.audioFadeOut;
         m.trackIndex = left.trackIndex;
 
         // Everything that is "how the clip looks" comes from the clip the person picked (the first one unless told otherwise).
         if (fromRight) {
             m.videoProperties = new VideoProperties(right.videoProperties);
             m.isMute = right.isMute;
+            m.audioGainDb = right.audioGainDb;
+            m.audioPan = right.audioPan;
+            m.audioVolumeL = right.audioVolumeL;
+            m.audioVolumeR = right.audioVolumeR;
             m.chromaKeys = ChromaKey.copyAll(right.chromaKeys);
             m.removeBackground = right.removeBackground;
             m.clipEffect = copyEffect(right.clipEffect);

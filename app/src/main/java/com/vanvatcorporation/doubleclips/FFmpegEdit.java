@@ -604,6 +604,7 @@ public class FFmpegEdit {
                     else filterComplex.append("[").append(inputLayerIndex).append(":a]")
                             .append("atrim=start=").append(clip.startClipTrim).append(":end=").append(clip.startClipTrim + clip.duration).append(",");
                     filterComplex
+                            .append(AudioFx.ffmpegStage(clip))
                             .append("adelay=").append(delayMs).append("|").append(delayMs).append(",")
 //                            .append("volume=").append(clip.getAudioVolume()).append(",")
                             .append("aformat=sample_fmts=s16").append(",")
@@ -640,6 +641,7 @@ public class FFmpegEdit {
                 else filterComplex.append("[").append(effectiveSourceInputIndex).append(":a]")
                         .append("atrim=start=").append(clip.startClipTrim).append(":end=").append(clip.startClipTrim + clip.duration + extendMediaDuration).append(",");
                 filterComplex
+                        .append(AudioFx.ffmpegStage(clip))
                         .append("adelay=").append(delayMs).append("|").append(delayMs).append(",")
                         // This handle the extension in silent to match the video
                         .append("apad=pad_dur=").append(freezeFrameDuration).append(",")
