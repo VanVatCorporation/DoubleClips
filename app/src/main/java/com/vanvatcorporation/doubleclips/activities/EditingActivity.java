@@ -174,6 +174,8 @@ import com.vanvatcorporation.doubleclips.helper.MimeHelper;
 import com.vanvatcorporation.doubleclips.helper.ParserHelper;
 import com.vanvatcorporation.doubleclips.helper.StringFormatHelper;
 import com.vanvatcorporation.doubleclips.impl.AppCompatActivityImpl;
+import com.vanvatcorporation.doubleclips.ClipCurve;
+import com.vanvatcorporation.doubleclips.impl.ClipCurveView;
 import com.vanvatcorporation.doubleclips.impl.ImageGroupView;
 import com.vanvatcorporation.doubleclips.impl.WaveformBandView;
 import com.vanvatcorporation.doubleclips.impl.ProcessingBadgeView;
@@ -2343,6 +2345,7 @@ public class EditingActivity extends AppCompatActivityImpl {
                 applySheetProperties();
                 commitKeyframeEdit("Change properties: " + selectedClip.getClipName(), selectedClip, sheetBefore);
                 sheetBefore = null;
+                refreshClipCurves(selectedClip);
 
                 selectedClip.setAdditionalFFmpegCommand(clipEditSpecificAreaScreen.additionFFmpegCommandField.getText().toString());
                 selectedClip.setMute(clipEditSpecificAreaScreen.muteAudioCheckbox.isChecked());
@@ -4155,7 +4158,24 @@ public class EditingActivity extends AppCompatActivityImpl {
         if (clip == null || clip.viewRef == null) return;
         clearKeyframeUi(clip);
         for (Keyframe k : clip.keyframes.keyframes) addKeyframeUi(clip, k);
+        refreshClipCurves(clip);
     }
+
+    /** The clip's opacity / volume curves are drawn from its data: draw them again after the data changed. */
+    private void refreshClipCurves(Clip clip) {
+        if (clip != null && clip.viewRef != null && clip.viewRef.getCurves() != null) clip.viewRef.getCurves().refresh();
+    }
+
+    /** What the curves drawn on a clip need from the editor: undo steps, the frame rate and moving the playhead. */
+    private final ClipCurveView.Host curveHost = new ClipCurveView.Host() {
+        @Override public Object begin(Clip clip) { return KeyframeSnapshot.of(clip); }
+        @Override public void commit(String name, Clip clip, Object before) {
+            commitKeyframeEdit(name, clip, (KeyframeSnapshot) before);   // an undo step only when something changed
+            syncKeyframeKnots(clip);
+        }
+        @Override public int frameRate() { return settings.frameRate; }
+        @Override public void seek(float globalTime) { snapPlayheadTo(globalTime); }
+    };
 
     // ---- mask keyframes on the timeline --------------------------------------------------------
 
@@ -4585,6 +4605,7 @@ public class EditingActivity extends AppCompatActivityImpl {
     }
     public void addKeyframeUi(Clip clip, Keyframe keyframe)
     {
+        if (ClipCurve.drawnAsCurvePoint(clip, keyframe)) return;   // it is a point on a curve drawn on the clip
         View knotView = new View(this);
         knotView.setBackgroundColor(Color.WHITE);
         knotView.setRotation(45f);
@@ -5553,6 +5574,14 @@ public class EditingActivity extends AppCompatActivityImpl {
     private void updateGroupDrag(GroupDrag d, float rawX, float rawY) {
         d.lastRawX = rawX;
         d.lastRawY = rawY;
+        // A finger that wobbles a few dp after the long press has not started moving the clip yet.
+        if (!d.slopPassed) {
+            float slop = Constants.CLIP_DRAG_SLOP_THRESHOLD_DP * getResources().getDisplayMetrics().density;
+            boolean moved = Math.hypot(rawX - d.downRawX, rawY - d.downRawY) >= slop
+                    || Math.abs(timelineScroll.getScrollX() - d.downScrollX) >= slop;   // the timeline scrolled under it (edge scroll)
+            if (!moved) return;
+            d.slopPassed = true;
+        }
         int trackCount = timeline.tracks.size();
 
         // Track delta = the row under the finger minus the row of the clip that was grabbed. Rows are measured
@@ -7420,6 +7449,7 @@ public class EditingActivity extends AppCompatActivityImpl {
 
         public void initClip(ImageGroupView clipView, EditingActivity activity, HorizontalScrollView timelineScroll) {
             viewRef = clipView;
+            viewRef.getCurves().bind(this, activity.curveHost);
             timelineScrollViewRef = timelineScroll;
 
             // Dimensions in DP
@@ -7540,6 +7570,7 @@ public class EditingActivity extends AppCompatActivityImpl {
 
             toggleHandlesVisibility(true);
             clipPropertiesLinearLayoutGroup.setVisibility(View.VISIBLE);
+            viewRef.getCurves().setActive(true);   // its opacity / volume curves can be edited now
             
             // Show clip's own keyframes
             for (int i = 0; i < viewRef.getChildCount(); i++) {
@@ -7560,6 +7591,7 @@ public class EditingActivity extends AppCompatActivityImpl {
 
             toggleHandlesVisibility(false);
             clipPropertiesLinearLayoutGroup.setVisibility(View.GONE);
+            viewRef.getCurves().setActive(false);
             
             // Hide clip's own keyframes
             for (int i = 0; i < viewRef.getChildCount(); i++) {
@@ -8135,6 +8167,8 @@ public class EditingActivity extends AppCompatActivityImpl {
         float groupLeftPx, groupRightPx;
         float dxPx;           // current horizontal shift, after clamping and snapping
         float downRawX, downRawY, lastRawX, lastRawY;
+        /** The finger has left the press point by Constants.CLIP_DRAG_SLOP_THRESHOLD_DP: from then on the ghosts follow it. */
+        boolean slopPassed;
         int downScrollX;
     }
 
