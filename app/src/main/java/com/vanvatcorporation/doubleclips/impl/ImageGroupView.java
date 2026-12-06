@@ -13,6 +13,11 @@ public class ImageGroupView extends RelativeLayout {
     android.widget.ProgressBar loadingIndicator;
     /** A video clip's sound, drawn at the current zoom along the bottom edge (not part of the stretched thumbnail bitmap). */
     WaveformBandView waveformBand;
+    /** The clip's opacity / volume curves drawn over it (see ClipCurveView); draws nothing until the editor binds it to a clip. */
+    ClipCurveView curves;
+    private android.view.GestureDetector doubleTap;
+    /** Was the clip selected (its curves editable) at the last two finger-downs? A double tap uses the first one: the first tap may have toggled the selection. */
+    private boolean activeAtLastDown, activeAtPreviousDown;
     /** "Applying Proxy... 52.6%" while a job runs for this clip (reverse, motion, proxy, ...); hidden otherwise. */
     android.widget.TextView processingLabel;
 
@@ -47,6 +52,10 @@ public class ImageGroupView extends RelativeLayout {
         waveformBand.setLayoutParams(bandParams);
         waveformBand.setVisibility(GONE); // until a clip with sound gives it levels
         addView(waveformBand);
+
+        curves = new ClipCurveView(context);
+        curves.setLayoutParams(new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        addView(curves);
 
         processingLabel = new android.widget.TextView(context);
         processingLabel.setTextColor(0xFFFFFFFF);
@@ -95,6 +104,33 @@ public class ImageGroupView extends RelativeLayout {
         }
         if (!label.contentEquals(processingLabel.getText())) processingLabel.setText(label);
         if (processingLabel.getVisibility() != VISIBLE) processingLabel.setVisibility(VISIBLE);
+    }
+
+    public ClipCurveView getCurves() {
+        return curves;
+    }
+
+    /**
+     * Watches every touch for a double tap on the clip's curve (adds / deletes a point). The detector only observes: the touch goes on
+     * to the children and the clip's own listeners as before.
+     */
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+        if (curves != null) {
+            if (doubleTap == null) {
+                doubleTap = new android.view.GestureDetector(getContext(), new android.view.GestureDetector.SimpleOnGestureListener() {
+                    @Override public boolean onDoubleTap(android.view.MotionEvent e) {
+                        return activeAtPreviousDown && curves.onDoubleTap(e.getX(), e.getY());
+                    }
+                });
+            }
+            if (ev.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                activeAtPreviousDown = activeAtLastDown;
+                activeAtLastDown = curves.isActive();
+            }
+            doubleTap.onTouchEvent(ev);
+        }
+        return super.dispatchTouchEvent(ev);
     }
 
     public WaveformBandView getWaveformBand() {

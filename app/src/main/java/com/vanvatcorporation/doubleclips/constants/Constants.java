@@ -30,6 +30,8 @@ public class Constants {
     public static float TRACK_CLIPS_SNAP_THRESHOLD_SECONDS = 0.1f; // seconds;
     public static float TRACK_CLIPS_MINIMUM_KEYFRAME_SPACE_SECONDS = 0.01f; // seconds;
     public static float TRACK_CLIPS_SHRINK_LIMIT_PIXEL = 20f; // pixels;
+    /** After the long press that picks a clip up, the finger has to travel this far (dp) before the clip follows it (Desktop: CLIP_DRAG_SLOP_THRESHOLD_PIXEL). */
+    public static final float CLIP_DRAG_SLOP_THRESHOLD_DP = 8f;
 
 
 
