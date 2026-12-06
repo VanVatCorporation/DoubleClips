@@ -22,4 +22,5 @@
     <string name="audio_nothing_to_measure">Nothing to measure (no preview sound or silence).</string>
     <string name="audio_duck">Duck other audio while this plays</string>
     <string name="audio_duck_depth">Duck dB</string>
+    <string name="detach_audio">Detach audio</string>
 </resources>

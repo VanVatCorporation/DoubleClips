@@ -23,4 +23,5 @@
     <string name="audio_nothing_to_measure">Không có gì để đo (chưa có âm thanh xem trước hoặc im lặng).</string>
     <string name="audio_duck">Hạ âm thanh khác khi đoạn này phát</string>
     <string name="audio_duck_depth">Hạ dB</string>
+    <string name="detach_audio">Tách âm thanh</string>
 </resources>
