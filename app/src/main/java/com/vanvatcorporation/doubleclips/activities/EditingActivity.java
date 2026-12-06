@@ -1821,6 +1821,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         toolbarClip.findViewById(R.id.chromaMediaButton).setOnClickListener(v -> {
             if (chromaController != null) chromaController.open();
         });
+        toolbarClip.findViewById(R.id.detachAudioButton).setOnClickListener(v -> detachAudioUndoable(selectedClip));
         toolbarClip.findViewById(R.id.audioMediaButton).setOnClickListener(v -> {
             if (audioEditSpecificAreaScreen != null) audioEditSpecificAreaScreen.openForSelection();
         });
@@ -3416,6 +3417,80 @@ public class EditingActivity extends AppCompatActivityImpl {
     private Clip[] joinPairAtPlayhead() {
         if (selectedClip == null || !selectedClips.isEmpty() || settings == null) return null;
         return ClipCombiner.pairAtSeam(timeline, selectedClip, currentTime, settings.frameRate);
+    }
+
+    // ------------------------------------  detach audio  ------------------------------------
+
+    /** A video with sound of its own to take out. */
+    private static boolean canDetachAudio(Clip c) {
+        return c != null && c.type == ClipType.VIDEO && c.isClipHasAudio && !c.isMute && !c.isReverse && c.duration > 0;
+    }
+
+    private void refreshDetachAudioButton() {
+        if (toolbarClip == null) return;
+        View b = toolbarClip.findViewById(R.id.detachAudioButton);
+        if (b != null) b.setVisibility(canDetachAudio(selectedClip) ? View.VISIBLE : View.GONE);
+    }
+
+    /**
+     * "Detach audio": the video's sound becomes an audio clip of its own (same file, part, speed, volume and effects, same start)
+     * on the first track where it fits - or a new one - and the video is muted. ONE undo step. Same as Desktop.
+     */
+    private void detachAudioUndoable(Clip video) {
+        if (!canDetachAudio(video)) return;
+        final Clip source = video;
+        final Clip audio = new Clip(source);
+        audio.type = ClipType.AUDIO;
+        audio.isClipHasAudio = true;
+        audio.isMute = false;
+        audio.groupId = null;
+        audio.viewRef = null;
+        // Nothing of the picture comes along.
+        audio.chromaKeys = null;
+        audio.masks = null;
+        audio.clipEffect = null;
+        audio.removeBackground = false;
+        audio.endTransition = null;
+        audio.endTransitionEnabled = false;
+        audio.opticalFlow = null;
+        audio.motionBlur = null;
+        AudioFx.migrate(audio);
+
+        Track found = null;
+        for (Track t : timeline.tracks) {
+            if (t == timeline.getTrackFromClip(source)) continue;
+            boolean ok = true;
+            for (Clip other : t.clips) {
+                if (other.type != ClipType.AUDIO
+                        || (audio.startTime < other.startTime + other.duration - 1e-4f && other.startTime < audio.startTime + audio.duration - 1e-4f)) { ok = false; break; }
+            }
+            if (ok) { found = t; break; }
+        }
+        final Track existing = found;
+        final Track fresh = existing == null ? new Track() : null;
+        if (fresh != null) fresh.clips.add(audio);
+        final boolean wasMuted = source.isMute;
+        executeCommand(new CommandUtils.GenericCommand(
+                () -> {   // undo
+                    if (fresh != null) removeTrackUi(fresh);
+                    else {
+                        existing.removeClip(audio);
+                        if (audio.viewRef != null && existing.viewRef != null) existing.viewRef.removeView(audio.viewRef);
+                        if (selectedClip == audio) deselectingClip();
+                        timeline.recalculateDuration();
+                    }
+                    source.setMute(wasMuted);
+                    regeneratingTimelineRenderer();
+                    refreshDetachAudioButton();
+                },
+                () -> {   // do / redo
+                    if (fresh != null) insertTrackUi(fresh, timeline.tracks.size());
+                    else addClipToTrack(existing, audio);
+                    source.setMute(true);
+                    timeline.recalculateDuration();
+                    regeneratingTimelineRenderer();
+                    refreshDetachAudioButton();
+                }));
     }
 
     private void refreshJoinButton() {
@@ -5902,6 +5977,7 @@ public class EditingActivity extends AppCompatActivityImpl {
                 this.selectedClip = selectedClip;
                 toolbarClip.setVisibility(View.VISIBLE);
                 toolbarClips.setVisibility(View.GONE);
+                refreshDetachAudioButton();
 
                 // TODO: Still reappear when interacting other the second time
                 // Hide all transition knots cleanly to declutter when focusing a clip
