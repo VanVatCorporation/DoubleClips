@@ -289,6 +289,19 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
         }
     }
 
+    private void appendCrumb(android.text.SpannableStringBuilder out, String text, final String folder) {
+        int start = out.length();
+        out.append(text);
+        if (folder.equals(currentFolder)) {
+            out.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), start, out.length(), 0);
+            return;
+        }
+        out.setSpan(new android.text.style.ClickableSpan() {
+            @Override public void onClick(@NonNull View widget) { currentFolder = folder; applyFilter(); }
+            @Override public void updateDrawState(@NonNull android.text.TextPaint ds) { ds.setUnderlineText(false); }
+        }, start, out.length(), 0);
+    }
+
     /** What each file is used by (clips on the timeline), then the list the open filter shows. */
     private void applyFilter() {
         Map<String, Integer> usage = activityInstance != null ? activityInstance.projectFileUsage() : new java.util.HashMap<>();
@@ -307,7 +320,19 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
         }
         if (pathBar != null) {
             pathBar.setVisibility(currentFolder.isEmpty() ? GONE : VISIBLE);
-            pathBar.setText("‹  Clips / " + currentFolder.replace("/", " / "));
+            // "‹  Clips / A / B": each part takes you to that folder; the arrow (or the rest of the bar) goes one level up
+            android.text.SpannableStringBuilder crumbs = new android.text.SpannableStringBuilder("‹  ");
+            appendCrumb(crumbs, "Clips", "");
+            String walked = "";
+            for (String part : currentFolder.split("/")) {
+                if (part.isEmpty()) continue;
+                walked = walked.isEmpty() ? part : walked + "/" + part;
+                crumbs.append(" / ");
+                appendCrumb(crumbs, part, walked);
+            }
+            pathBar.setText(crumbs);
+            pathBar.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+            pathBar.setHighlightColor(android.graphics.Color.TRANSPARENT);
         }
         for (ProjectFilesData file : allFiles) {
             Integer n = usage.get(file.fileTitle);
