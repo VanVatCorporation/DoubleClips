@@ -1,6 +1,7 @@
 package com.vanvatcorporation.doubleclips.activities;
 
 import com.vanvatcorporation.doubleclips.AudioDenoise;
+import com.vanvatcorporation.doubleclips.AudioDuck;
 import com.vanvatcorporation.doubleclips.AudioFx;
 import com.vanvatcorporation.doubleclips.AudioPitch;
 import com.vanvatcorporation.doubleclips.ClipEndSnap;
@@ -3450,7 +3451,9 @@ public class EditingActivity extends AppCompatActivityImpl {
 
     /** A video with sound of its own to take out. */
     private static boolean canDetachAudio(Clip c) {
-        return c != null && c.type == ClipType.VIDEO && c.isClipHasAudio && !c.isMute && !c.isReverse && c.duration > 0;
+        // Muted or not, reversed or not: the button takes the sound out of this clip. A reversed video gives a reversed audio clip,
+        // which from then on is its own clip (reversing the video again doesn't touch it).
+        return c != null && c.type == ClipType.VIDEO && c.isClipHasAudio && c.duration > 0;
     }
 
     private void refreshDetachAudioButton() {
@@ -3470,6 +3473,8 @@ public class EditingActivity extends AppCompatActivityImpl {
         audio.type = ClipType.AUDIO;
         audio.isClipHasAudio = true;
         audio.isMute = false;
+        audio.isReverse = source.isReverse;     // the sound plays as it did inside the video
+        audio.reversedCopy = null;              // the reversed picture copy belongs to the video
         audio.groupId = null;
         audio.viewRef = null;
         // Nothing of the picture comes along.
@@ -3848,6 +3853,16 @@ public class EditingActivity extends AppCompatActivityImpl {
         if (clip == null || reverseManager == null) return;
         final boolean before = clip.isReverse();
         if (before == checked) return;
+        if (clip.type == ClipType.AUDIO) {
+            // An audio clip reverses its sound only: no picture copy to make (the reversed sound is a twin of its preview WAV)
+            executeCommand(new ClipPropertyCommand<Boolean>(this, clip, "Reverse", before, checked, (c, value) -> {
+                c.setReverse(value);
+                Timeline.saveTimeline(this, timeline, properties, settings);
+                refreshClipWaveform(c);
+                regeneratingTimelineRenderer();
+            }));
+            return;
+        }
         if (clip.type != ClipType.VIDEO) {
             clipEditSpecificAreaScreen.reverseCheckbox.setOnCheckedChangeListener(null);
             clipEditSpecificAreaScreen.reverseCheckbox.setChecked(before);
@@ -7985,7 +8000,7 @@ public class EditingActivity extends AppCompatActivityImpl {
          * {@link #tailTrim} so the left handle always eats what the clip shows first (|4-3-2-1| -> |3-2-1|). Same as iOS and Desktop.
          */
         public boolean playsBackwards() {
-            return type == ClipType.VIDEO && isReverse;
+            return (type == ClipType.VIDEO || type == ClipType.AUDIO) && isReverse;   // a reversed audio clip: e.g. a detached reversed video
         }
 
         /** The trim at the clip's left edge: the start trim, or for a reversed video the end trim (source seconds). */
@@ -9713,8 +9728,12 @@ frameRate = 60;
                     AudioDenoise.ensure(plain, clip, () -> new android.os.Handler(android.os.Looper.getMainLooper()).post(host::regeneratingTimelineRenderer));
                 }
             }
-            if (clip.type == ClipType.VIDEO && ReverseManager.wantsCopy(clip)
-                    && ReverseManager.copyFileOf(clip, new File(data.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY)) != null) {
+            // A reversed video plays the reversed twin once its picture copy is ready (so sound and picture turn together); a reversed
+            // audio clip (the sound detached from a reversed video) has no picture to wait for and plays it at once.
+            boolean reversedVideoReady = clip.type == ClipType.VIDEO && ReverseManager.wantsCopy(clip)
+                    && ReverseManager.copyFileOf(clip, new File(data.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY)) != null;
+            boolean reversedAudio = clip.type == ClipType.AUDIO && clip.isReverse();
+            if (reversedVideoReady || reversedAudio) {
                 File reversed = ReverseWav.ensure(new File(path));
                 if (reversed != null) {
                     double length = ReverseWav.lengthSeconds(reversed);

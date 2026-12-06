@@ -124,7 +124,8 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             }
             boolean oneKey = rows[PITCH] != null && pitchNoteView != null && countKeys(clip, ValueType.AudioPitch) == 1;
             if (pitchNoteView != null) pitchNoteView.setVisibility(oneKey ? View.VISIBLE : View.GONE);
-            reset.setEnabled(!AudioFx.isDefault(clip) || clip.videoProperties.valueAudioPitch != 0f || AudioFx.isKeyed(clip, ValueType.AudioPitch));
+            reset.setEnabled(!AudioFx.isDefault(clip) || clip.videoProperties.valueAudioPitch != 0f || AudioFx.isKeyed(clip, ValueType.AudioPitch)
+                    || clip.audioNormalize || clip.audioDuck || clip.audioDenoise);
             adjustSwitch.setChecked(AudioFx.adjustPitch(clip));
             normalizeSwitch.setChecked(clip.audioNormalize);
             normalizeInfo.setText(clip.audioNormalize ? String.format(Locale.US, "%+.1f dB", clip.audioNormalizeDb) : "");
@@ -284,6 +285,10 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         VideoProperties v = clip.videoProperties;
         v.valueAudioGain = 0f; v.valueAudioPan = 0f; v.valueAudioLeft = 1f; v.valueAudioRight = 1f; v.valueAudioPitch = 0f;
         clip.audioFadeIn = 0f; clip.audioFadeOut = 0f;
+        // Normalize, ducking and noise reduction go back to off too (their amounts to the defaults); one undo step with the rest
+        clip.audioNormalize = false; clip.audioNormalizeDb = 0f;
+        clip.audioDuck = false; clip.audioDuckDb = null;
+        clip.audioDenoise = false; clip.audioDenoiseDb = 0f;
         finish(clip, start);
     }
 

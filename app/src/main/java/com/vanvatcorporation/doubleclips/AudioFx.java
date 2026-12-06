@@ -276,7 +276,7 @@ public final class AudioFx {
             float g = c.startTime + ts.get(i);
             vals[i] = leftChannel ? left(c, g) : right(c, g);
         }
-        final boolean reverse = c.isReverse(); // a reversed clip is reversed last in the chain: read the curve backwards
+        final boolean reverse = false; // the export turns a reversed clip round FIRST (FFmpegEdit), so the curve runs in clip time
         final String time = reverse ? "(" + num(dur) + "-t)" : "t";
         StringBuilder sb = new StringBuilder();
         int pieces = 0;
