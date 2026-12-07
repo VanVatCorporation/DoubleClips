@@ -223,6 +223,12 @@ public class ClipCurveView extends View {
         }
     }
 
+    /** "Opacity" / "Volume" in the app's language (the same strings as the property sheet). */
+    private String labelOf(Channel ch) {
+        return getContext().getString(ch == Channel.VOLUME ? com.vanvatcorporation.doubleclips.R.string.volume
+                                                           : com.vanvatcorporation.doubleclips.R.string.opacity);
+    }
+
     // ── Gestures ─────────────────────────────────────────────────────────────────
 
     private Strand strandOfPoint(float x, float y, Keyframe[] found) {
@@ -271,7 +277,7 @@ public class ClipCurveView extends View {
                 float value = dragStrand.valueAtY(y);
                 if (Math.abs(y - dragStrand.y(1f)) < 6f * density) value = 1f;   // easy to put back to "as recorded"
                 ClipCurve.setPointValue(clip, dragStrand.ch, dragKey, value);
-                chip = String.format(Locale.US, "%.2fs  %s %d%%", dragKey.getLocalTime(), dragStrand.ch.label, Math.round(value * 100));
+                chip = String.format(Locale.US, "%.2fs  %s %d%%", dragKey.getLocalTime(), labelOf(dragStrand.ch), Math.round(value * 100));
                 chipX = dragKey.getLocalTime() * pxPerSecond();
                 chipY = dragStrand.y(value);
                 invalidate();

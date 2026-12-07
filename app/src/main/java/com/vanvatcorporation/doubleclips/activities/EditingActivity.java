@@ -1447,6 +1447,7 @@ public class EditingActivity extends AppCompatActivityImpl {
 
             centerOffset = timelineScroll.getWidth() / 2;
             timelineScroll.scrollTo(centerOffset, 0);
+            updateVisualsWindow();
 
             // Push centerOffset to ruler so 0s aligns with the centre playhead
             updateRuler(timeline.duration, currentRulerInterval);
@@ -1488,6 +1489,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         });
         timelineScroll.getViewTreeObserver().addOnScrollChangedListener(() -> {
             rulerScroll.scrollTo(timelineScroll.getScrollX(), 0);
+            updateVisualsWindow();   // clips coming near the screen get their thumbnails / waveform
             // While playing, the playback tick scrolls the timeline every frame, which fires this every frame. The
             // selection follow-up and the time label don't need 60 updates a second (that is UI-thread time the
             // preview wants); a user scroll, or a paused one, still does everything every time.
@@ -2479,7 +2481,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             boolean gpuPreviewChanged = settings.legacyPreview != legacyNow;
             settings.legacyPreview = legacyNow;
             boolean proxyPreviewChanged = settings.isUseProxyPreview() != videoPropertiesEditSpecificAreaScreen.useProxyPreviewCheckbox.isChecked();
-            settings.noProxyPreview = !videoPropertiesEditSpecificAreaScreen.useProxyPreviewCheckbox.isChecked();
+            settings.setUseProxyPreview(videoPropertiesEditSpecificAreaScreen.useProxyPreviewCheckbox.isChecked());
             settings.noSnapGuides = !videoPropertiesEditSpecificAreaScreen.snapGuidesCheckbox.isChecked();
 
             settings.saveSettings(this, properties);
@@ -3836,7 +3838,7 @@ public class EditingActivity extends AppCompatActivityImpl {
 
     /** The user declined to process the proxies: "Use proxy" goes back off. */
     private void turnProxyOff() {
-        settings.noProxyPreview = true;
+        settings.setUseProxyPreview(false);
         settings.saveSettings(this, properties);
         if (timelineRenderer != null) timelineRenderer.setUseProxyPreview(false);
     }
@@ -3847,6 +3849,8 @@ public class EditingActivity extends AppCompatActivityImpl {
         if (reverseManager != null) reverseManager.shutdown();
         if (previewMedia != null) previewMedia.destroy();
         if (voiceover != null) voiceover.shutdown();
+        visualsPool.shutdownNow();
+        synchronized (visualsLock) { pendingVisuals.clear(); }
         super.onDestroy();
     }
 
@@ -3998,7 +4002,9 @@ public class EditingActivity extends AppCompatActivityImpl {
 
 
         clipView.post(() -> {
-            updateCurrentClipEnd();
+            // Once for all the clips added together (opening a project adds them all): each of them ran this over EVERY clip,
+            // the ruler and every track before, which made opening a long project quadratic.
+            scheduleClipEndUpdate();
 
             for (Keyframe keyframe : data.keyframes.keyframes) {
                 addKeyframeUi(data, keyframe);
@@ -5752,6 +5758,20 @@ public class EditingActivity extends AppCompatActivityImpl {
     {
         updateCurrentClipEnd(true);
     }
+
+    /** An {@link #updateCurrentClipEnd()} is waiting for the next frame. */
+    private boolean clipEndUpdatePending;
+
+    /** {@link #updateCurrentClipEnd()} once, on the next frame, however many clips ask for it before then. UI thread. */
+    void scheduleClipEndUpdate()
+    {
+        if (clipEndUpdatePending) return;
+        clipEndUpdatePending = true;
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            clipEndUpdatePending = false;
+            updateCurrentClipEnd();
+        });
+    }
     void updateCurrentClipEnd(boolean updateRuler)
     {
         int newTimelineEnd = 0;
@@ -5926,6 +5946,7 @@ public class EditingActivity extends AppCompatActivityImpl {
     }
 
     private void updateTimelineZoom() {
+        if (timelineScroll != null) timelineScroll.post(this::updateVisualsWindow);   // other clips are on screen at the new zoom
         updateRulerEfficiently();
         boolean rulerChanged = false;
         if(changedRulerInterval != currentRulerInterval)
@@ -6269,9 +6290,115 @@ public class EditingActivity extends AppCompatActivityImpl {
      * is a view that draws itself from the decoded loudness at the clip's current width, so zooming a long video no longer
      * stretches it and nothing is regenerated on zoom. A video without an audio track just has no band.
      */
+    // ── Clip visuals, loaded as they come on screen ─────────────────────────────
+    // Every clip used to start its own thread at once (a project of 2000 clips: 2000 threads decoding video and audio together,
+    // and never shut down). Now the clips wait in a list and two workers take the ones on screen (and a screen either side),
+    // nearest the middle first; scrolling / zooming brings the others in turn. A clip nobody scrolls to costs nothing.
+
+    private final Object visualsLock = new Object();
+    /** Clip views waiting for their thumbnails / waveform, in the order they were asked for. */
+    private final java.util.LinkedHashMap<ImageGroupView, Clip> pendingVisuals = new java.util.LinkedHashMap<>();
+    private final ExecutorService visualsPool = Executors.newFixedThreadPool(2, r -> {
+        Thread t = new Thread(r, "clip-visuals");
+        t.setDaemon(true);
+        t.setPriority(Thread.NORM_PRIORITY - 1);
+        return t;
+    });
+    private int visualsRunning;
+    /** The stretch of the timeline (seconds) whose clips may load now: what is on screen and a screen either side. UI thread writes. */
+    private volatile float visualsFromSec = 0f, visualsToSec = 60f, visualsCenterSec = 0f;
+
+    /** Asks for the clip's thumbnails / waveform; they are made when the clip is near the screen. */
     private void loadClipVisuals(Clip clip, ImageGroupView view)
     {
-        Executors.newSingleThreadExecutor().execute(() -> {
+        if (clip.type != ClipType.VIDEO && clip.type != ClipType.IMAGE && clip.type != ClipType.AUDIO) {
+            // A text / effect / 3D clip has no file: its tint is shared and shown at once (no worker, no loading circle).
+            view.setFilledImageBitmap(tintBitmapFor(clip));
+            return;
+        }
+        // Waiting (maybe far off screen) shows no spinner: a thousand animating spinners nobody sees cost frames. The worker shows it.
+        view.hideLoading();
+        synchronized (visualsLock) {
+            pendingVisuals.remove(view);
+            pendingVisuals.put(view, clip);
+        }
+        pumpClipVisuals();
+    }
+
+    /** The timeline scrolled or zoomed: which clips are near the screen now. UI thread. */
+    private void updateVisualsWindow()
+    {
+        if (timelineScroll == null || pixelsPerSecond <= 0) return;
+        int width = timelineScroll.getWidth() > 0 ? timelineScroll.getWidth() : getResources().getDisplayMetrics().widthPixels;
+        float left = (timelineScroll.getScrollX() - centerOffset) / (float) pixelsPerSecond;
+        float span = width / (float) pixelsPerSecond;
+        visualsFromSec = left - span;
+        visualsToSec = left + 2 * span;
+        visualsCenterSec = left + span / 2f;
+        pumpClipVisuals();
+    }
+
+    /** Starts workers on the waiting clips that are near the screen, nearest the middle first (any thread). */
+    private void pumpClipVisuals()
+    {
+        while (true) {
+            final Clip clip;
+            final ImageGroupView view;
+            synchronized (visualsLock) {
+                if (visualsRunning >= 2 || pendingVisuals.isEmpty()) return;
+                float from = visualsFromSec, to = visualsToSec, center = visualsCenterSec;
+                ImageGroupView best = null;
+                float bestDistance = Float.MAX_VALUE;
+                for (java.util.Map.Entry<ImageGroupView, Clip> e : pendingVisuals.entrySet()) {
+                    Clip c = e.getValue();
+                    float start = c.startTime, end = c.startTime + c.duration;
+                    if (end < from || start > to) continue;                     // far from the screen: later
+                    float distance = center < start ? start - center : (center > end ? center - end : 0f);
+                    if (distance < bestDistance) { bestDistance = distance; best = e.getKey(); }
+                }
+                if (best == null) return;
+                view = best;
+                clip = pendingVisuals.remove(best);
+                visualsRunning++;
+            }
+            try {
+                visualsPool.execute(() -> {
+                    try {
+                        // The clip was deleted, or its view replaced, meanwhile: nothing to fill.
+                        if (clip.viewRef == null || clip.viewRef == view) makeClipVisuals(clip, view);
+                    } finally {
+                        synchronized (visualsLock) { visualsRunning--; }
+                        pumpClipVisuals();
+                    }
+                });
+            } catch (java.util.concurrent.RejectedExecutionException closed) {
+                synchronized (visualsLock) { visualsRunning--; }
+                return;
+            }
+        }
+    }
+
+    /** One tint bitmap per kind of file-less clip, shared by every such clip (each used to make its own from the launcher art). */
+    private final java.util.Map<ClipType, Bitmap> tintBitmaps = new java.util.EnumMap<>(ClipType.class);
+
+    private Bitmap tintBitmapFor(Clip clip)
+    {
+        ClipType type = clip.type == null ? ClipType.EFFECT : clip.type;
+        synchronized (tintBitmaps) {
+            Bitmap b = tintBitmaps.get(type);
+            if (b == null) {
+                b = thumbnailStrip(clip);
+                tintBitmaps.put(type, b);
+            }
+            return b;
+        }
+    }
+
+    /** The work of {@link #loadClipVisuals}, on a worker thread. */
+    private void makeClipVisuals(Clip clip, ImageGroupView view)
+    {
+        view.post(view::showLoading);   // setFilledImageBitmap hides it again
+        {
             Bitmap strip = thumbnailStrip(clip);
             view.post(() -> view.setFilledImageBitmap(strip));
             if (clip.type == ClipType.AUDIO) {
@@ -6297,7 +6424,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             } catch (Exception | OutOfMemoryError e) {
                 // No audio track (or it couldn't be decoded): the clip just has no waveform band.
             }
-        });
+        }
     }
 
     private static Bitmap combineThumbnails(List<Bitmap> frames)
@@ -6464,6 +6591,29 @@ public class EditingActivity extends AppCompatActivityImpl {
 
 
 
+        /** What each project's preview.png was last made from, so a save does not decode the same frame again. */
+        private static final java.util.Map<String, String> PREVIEW_MADE_FROM = new java.util.concurrent.ConcurrentHashMap<>();
+        private static final java.util.Set<String> SIZE_PENDING = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        private static final ExecutorService PROJECT_BOOKKEEPING = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "project-size");
+            t.setDaemon(true);
+            return t;
+        });
+
+        private static void scheduleProjectSize(Context appContext, MainAreaScreen.ProjectData data)
+        {
+            if (!SIZE_PENDING.add(data.getProjectPath())) return;   // one already waiting covers this save too
+            PROJECT_BOOKKEEPING.execute(() -> {
+                SIZE_PENDING.remove(data.getProjectPath());
+                try {
+                    data.setProjectSize(IOHelper.getFileSize(appContext, data.getProjectPath()));
+                    data.savePropertiesAtProject(appContext);
+                } catch (Exception e) {
+                    e.printStackTrace();
+                }
+            });
+        }
+
         public static void saveTimeline(Context context, Timeline timeline, MainAreaScreen.ProjectData data, VideoSettings settings)
         {
             float max = 0;
@@ -6486,15 +6636,25 @@ public class EditingActivity extends AppCompatActivityImpl {
             }
             if(nearestClip != null)
             {
-                List<Bitmap> previewFrames = extractThumbnail(context, nearestClip.getAbsolutePreviewPath(data, Constants.DEFAULT_PREVIEW_CLIP_VIDEO_EXTENSION), nearestClip, 1);
-                // A clip whose frame can't be read (unsupported format) leaves the project's preview.png as it was.
-                if (!previewFrames.isEmpty() && previewFrames.get(0) != null)
-                    IOImageHelper.SaveFileAsPNGImage(context, IOHelper.CombinePath(data.getProjectPath(), "preview.png"), previewFrames.get(0), 25);
+                // Every save decoded a frame and wrote preview.png on the UI thread: now only when it would be a different picture.
+                String previewPath = IOHelper.CombinePath(data.getProjectPath(), "preview.png");
+                String sourcePath = nearestClip.getAbsolutePreviewPath(data, Constants.DEFAULT_PREVIEW_CLIP_VIDEO_EXTENSION);
+                String wanted = sourcePath + "@" + nearestClip.type + "@" + nearestClip.startClipTrim;
+                if (!wanted.equals(PREVIEW_MADE_FROM.get(data.getProjectPath())) || !new java.io.File(previewPath).exists()) {
+                    List<Bitmap> previewFrames = extractThumbnail(context, sourcePath, nearestClip, 1);
+                    // A clip whose frame can't be read (unsupported format) leaves the project's preview.png as it was.
+                    if (!previewFrames.isEmpty() && previewFrames.get(0) != null) {
+                        IOImageHelper.SaveFileAsPNGImage(context, previewPath, previewFrames.get(0), 25);
+                        PREVIEW_MADE_FROM.put(data.getProjectPath(), wanted);
+                    }
+                }
             }
 
             data.setProjectTimestamp(new Date().getTime());
             data.setProjectDuration((long) (timeline.duration * 1000));
-            data.setProjectSize(IOHelper.getFileSize(context, data.getProjectPath()));
+            // The folder size (a walk over every file of the project) is for the project list: worked out in the background,
+            // once for a burst of saves, then written to project.properties.
+            scheduleProjectSize(context.getApplicationContext(), data);
 
 
             String jsonTimeline = GsonHelper.createExposeOnlyGson().toJson(timeline); // Save
@@ -8243,16 +8403,22 @@ public class EditingActivity extends AppCompatActivityImpl {
         // Preview engine. false (default, and for old project.settings files that lack the field) =
         // GPU preview (PreviewEngine); true = the legacy per-clip-view preview.
         boolean legacyPreview;
-        // GPU preview only: true switches from the lightweight proxies to the original clips. Stored inverted
-        // so that proxies are ON by default, including for project.settings files written before this field
-        // existed (field absent -> false -> proxy on). The old "useProxyPreview" key is no longer read.
+        // "Use proxy": play / show the lightweight proxy copies instead of the original clips. OFF by default (making a proxy of a
+        // large clip is expensive): null = never chosen here = off. Earlier builds stored it inverted as noProxyPreview, which every
+        // file carries (false = on, the old default), so that key can't tell a choice from a default and is only WRITTEN now, kept
+        // in step with proxyPreview so an older build opening the project reads the same thing.
+        Boolean proxyPreview;
         boolean noProxyPreview;
         // On-canvas gizmo: true switches the snapping to canvas edges / other clips off. Stored inverted so
         // that settings files from before this existed (field absent -> false) keep snapping on.
         boolean noSnapGuides;
         public boolean isSnapGuides() { return !noSnapGuides; }
         public boolean isLegacyPreview() { return legacyPreview; }
-        public boolean isUseProxyPreview() { return !noProxyPreview; }
+        public boolean isUseProxyPreview() { return proxyPreview != null && proxyPreview; }
+        public void setUseProxyPreview(boolean on) {
+            proxyPreview = on;
+            noProxyPreview = !on;
+        }
         public VideoSettings(int videoWidth, int videoHeight, int frameRate, int crf, int clipCap, String preset, String tune, boolean isStretchToFull)
         {
             this.videoWidth = videoWidth;
@@ -8266,6 +8432,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             this.isStretchToFull = isStretchToFull;
             this.useHardwareAccel = true;
             this.renderEngine = "ffmpeg";
+            this.noProxyPreview = true;   // a new project: "Use proxy" off (an older build reads this key)
         }
 
         public VideoSettings(int videoWidth, int videoHeight, int frameRate, int crf, int clipCap, String preset, String tune)
@@ -8281,6 +8448,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             this.isStretchToFull = false;
             this.useHardwareAccel = true;
             this.renderEngine = "ffmpeg";
+            this.noProxyPreview = true;   // a new project: "Use proxy" off (an older build reads this key)
         }
 
         public int getVideoWidth() {
@@ -9427,40 +9595,9 @@ frameRate = 60;
 
                         } // end visual
 
-                        // AUDIO (none while the preview sound is still being made)
-                        audioSetup:
-                        {
-                        String audioPath = audioSourcePath();
-                        if (audioPath == null) break audioSetup;
-                        audioExtractor = new MediaExtractor();
-                        audioExtractor.setDataSource(audioPath);
-
-                        int audioTrackIndex = TimelineUtils.findMediaTrackIndex(audioExtractor, ClipType.AUDIO);
-                        audioExtractor.selectTrack(audioTrackIndex);
-
-                        MediaFormat audioFormat = audioExtractor.getTrackFormat(audioTrackIndex);
-
-                        // TODO: Uninitialized AudioTrack when splitting too many Clip. No reason.
-                        //  -> REASON: Too many initialize VIDEO, causing RAM to stall.
-                        if(Objects.requireNonNull(audioFormat.getString(MediaFormat.KEY_MIME)).startsWith("audio/"))
-                        {
-                            int sampleRate = audioFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE);
-                            int channelConfig = (audioFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT) == 1) ?
-                                    AudioFormat.CHANNEL_OUT_MONO : AudioFormat.CHANNEL_OUT_STEREO;
-                            int audioFormatPCM = AudioFormat.ENCODING_PCM_16BIT;
-                            int minBufferSize = AudioTrack.getMinBufferSize(sampleRate, channelConfig, audioFormatPCM);
-
-                            audioTrack = new AudioTrack(
-                                    AudioManager.STREAM_MUSIC,
-                                    sampleRate,
-                                    channelConfig,
-                                    audioFormatPCM,
-                                    minBufferSize,
-                                    AudioTrack.MODE_STREAM
-                            );
-                            audioTrack.play();
-                        }
-                        } // end audioSetup
+                        // AUDIO: its player (an extractor and an AudioTrack) is made when the clip is about to sound (ensureAudio).
+                        // Made here for every clip, a long project ran into Android's limit on audio tracks (and its memory).
+                        audioWanted = true;
 
 
                         break;
@@ -9559,35 +9696,7 @@ frameRate = 60;
                     }
                     case AUDIO:
                     {
-                        String audioPath = audioSourcePath();
-                        if (audioPath == null) break; // the preview sound is still being made: silence
-
-                        audioExtractor = new MediaExtractor();
-                        audioExtractor.setDataSource(audioPath);
-
-                        int audioTrackIndex = TimelineUtils.findMediaTrackIndex(audioExtractor, ClipType.AUDIO);
-                        audioExtractor.selectTrack(audioTrackIndex);
-
-                        MediaFormat audioFormat = audioExtractor.getTrackFormat(audioTrackIndex);
-
-                        int sampleRate = audioFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE);
-                        int channelConfig = (audioFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT) == 1) ?
-                                AudioFormat.CHANNEL_OUT_MONO : AudioFormat.CHANNEL_OUT_STEREO;
-                        int audioFormatPCM = audioFormat.containsKey(MediaFormat.KEY_PCM_ENCODING)
-                                ? audioFormat.getInteger(MediaFormat.KEY_PCM_ENCODING)
-                                : AudioFormat.ENCODING_PCM_16BIT;
-                        int minBufferSize = AudioTrack.getMinBufferSize(sampleRate, channelConfig, audioFormatPCM);
-
-                        audioTrack = new AudioTrack(
-                                AudioManager.STREAM_MUSIC,
-                                sampleRate,
-                                channelConfig,
-                                audioFormatPCM,
-                                minBufferSize,
-                                AudioTrack.MODE_STREAM
-                        );
-                        audioTrack.play();
-
+                        audioWanted = true;   // the player is made when the clip is about to sound (ensureAudio)
                         break;
                     }
                 }
@@ -9663,8 +9772,88 @@ frameRate = 60;
                 videoDecoder.releaseOutputBuffer(outputIndex, true);
             }
         }
+        /** This clip has sound to play (a video or audio clip): {@link #ensureAudio} makes its player on demand. */
+        private boolean audioWanted;
+        /** Making the player failed once (no sound track, file still being made...): not retried on every frame. */
+        private long audioSetupFailedAtMs;
+
+        /**
+         * Makes the clip's sound player (extractor + AudioTrack) if it has none yet. Called right before the clip plays or seeks
+         * its sound, so only the clips at the playhead hold one (see {@link #releaseAudioIfFar}).
+         */
+        private synchronized boolean ensureAudio() {
+            if (audioTrack != null && audioExtractor != null) return true;
+            if (!audioWanted) return false;
+            if (audioSetupFailedAtMs != 0 && System.currentTimeMillis() - audioSetupFailedAtMs < 3000) return false;
+            MediaExtractor extractor = null;
+            try {
+                String audioPath = audioSourcePath();
+                if (audioPath == null) return false;   // the preview sound is still being made: silence
+                extractor = new MediaExtractor();
+                extractor.setDataSource(audioPath);
+                int audioTrackIndex = TimelineUtils.findMediaTrackIndex(extractor, ClipType.AUDIO);
+                extractor.selectTrack(audioTrackIndex);
+                MediaFormat audioFormat = extractor.getTrackFormat(audioTrackIndex);
+                if (!Objects.requireNonNull(audioFormat.getString(MediaFormat.KEY_MIME)).startsWith("audio/")) {
+                    extractor.release();
+                    audioSetupFailedAtMs = System.currentTimeMillis();
+                    return false;
+                }
+                int sampleRate = audioFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE);
+                int channelConfig = (audioFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT) == 1) ?
+                        AudioFormat.CHANNEL_OUT_MONO : AudioFormat.CHANNEL_OUT_STEREO;
+                int audioFormatPCM = clip.type == ClipType.AUDIO && audioFormat.containsKey(MediaFormat.KEY_PCM_ENCODING)
+                        ? audioFormat.getInteger(MediaFormat.KEY_PCM_ENCODING)
+                        : AudioFormat.ENCODING_PCM_16BIT;
+                int minBufferSize = AudioTrack.getMinBufferSize(sampleRate, channelConfig, audioFormatPCM);
+                AudioTrack track = new AudioTrack(AudioManager.STREAM_MUSIC, sampleRate, channelConfig, audioFormatPCM,
+                        minBufferSize, AudioTrack.MODE_STREAM);
+                track.play();
+                audioExtractor = extractor;
+                audioTrack = track;
+                audioSetupFailedAtMs = 0;
+                applyProjectMute();
+                return true;
+            } catch (Exception e) {
+                if (extractor != null) try { extractor.release(); } catch (Exception ignored) {}
+                audioSetupFailedAtMs = System.currentTimeMillis();
+                return false;
+            }
+        }
+
+        /**
+         * The playhead is far from this clip: its sound player is let go (on the audio thread, after anything still writing to it).
+         * It is made again when the playhead comes back.
+         */
+        private void releaseAudioIfFar(float playheadTime) {
+            if (audioTrack == null) return;
+            if (playheadTime >= clip.startTime - 3f && playheadTime <= clip.startTime + clip.duration + 3f) return;
+            audioRunning = false;
+            final AudioTrack t;
+            final MediaExtractor x;
+            synchronized (this) {
+                // Taken off the clip now (coming back makes new ones); let go on the audio thread, after any task still on it.
+                t = audioTrack;
+                x = audioExtractor;
+                audioTrack = null;
+                audioExtractor = null;
+            }
+            Runnable dispose = () -> {
+                if (t != null) {
+                    try { t.pause(); t.flush(); } catch (Exception ignored) {}
+                    try { t.release(); } catch (Exception ignored) {}
+                }
+                if (x != null) try { x.release(); } catch (Exception ignored) {}
+            };
+            try {
+                renderThreadExecutorAudio.execute(dispose);
+            } catch (java.util.concurrent.RejectedExecutionException closed) {
+                dispose.run();
+            }
+        }
+
         private void pumpDecoderAudioSeek(float playheadTime) {
-            if (audioTrack == null || audioExtractor == null) return;
+            if (!ensureAudio()) return;
             float clipTime = audioBase() + (float) clip.timeMap().sourceOffset(playheadTime - clip.startTime);
             long ptsUs = (long)(clipTime * 1_000_000); // override presentation timestamp
             audioTrack.flush(); // discard stale buffered audio from previous position
@@ -9794,7 +9983,7 @@ frameRate = 60;
 
         boolean audioRunning;
         private void streamContinuousAudio(float clipTime) {
-            if (audioTrack == null || audioExtractor == null) return;
+            if (!ensureAudio()) return;
 
             stopAudio();
             audioRunning = true;
@@ -10083,6 +10272,7 @@ frameRate = 60;
 
         public void startPlayingAt(float playheadTime, boolean isSeekingOnly) {
             if (!isVisible(playheadTime)) {
+                releaseAudioIfFar(playheadTime);
 //                Canvas canvas = surfaceHolder.lockCanvas();
 //                if (canvas != null) {
 //                    canvas.drawColor(Color.BLACK); // Fill canvas with black
