@@ -1158,6 +1158,9 @@ public final class PreviewEngine {
 
         PreviewDecoder(String path) { this.path = path; }
 
+        /** How many seeks had to be corrected (see seekAtOrBefore). */
+        private int seekCorrections;
+
         void open(long startUs) throws IOException {
             extractor.setDataSource(path);
             // First video track a decoder here accepts (a Dolby Vision file lists its unplayable
@@ -1207,10 +1210,43 @@ public final class PreviewEngine {
             decoder.start();
 
             if (startUs > FORWARD_WINDOW_US) {
-                extractor.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+                seekAtOrBefore(startUs);
                 anchorUs = startUs;
             }
         }
+
+        /**
+         * Puts the extractor on the keyframe at or before {@code wantedUs}. Some files (downloads like YouTube's videoplayback.mp4,
+         * fragmented or with a sparse index) make SEEK_TO_PREVIOUS_SYNC land on a keyframe AFTER the wanted time, seconds or tens
+         * of seconds later: the decoder then showed that later scene ("wanted 7847 ms, behind the shown frame by 34852 ms") and
+         * flushed again on the next frame. When that happens the seek is retried from further back until it lands at or before
+         * the wanted time (from the start of the file at worst), and the decode runs forward to the wanted frame as usual.
+         */
+        private void seekAtOrBefore(long wantedUs) {
+            extractor.seekTo(wantedUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+            long landed = extractor.getSampleTime();
+            if (landed < 0 || landed <= wantedUs + frameDurationUs) return;
+            long[] stepsBackUs = {1_000_000L, 3_000_000L, 8_000_000L, 20_000_000L};
+            for (long back : stepsBackUs) {
+                long at = Math.max(0L, wantedUs - back);
+                extractor.seekTo(at, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+                landed = extractor.getSampleTime();
+                if (landed >= 0 && landed <= wantedUs + frameDurationUs) {
+                    seekCorrections++;
+                    return;
+                }
+                if (at == 0L) break;
+            }
+            extractor.seekTo(0L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);   // last resort: decode from the start of the file
+            seekCorrections++;
+            if (seekCorrections <= 3) {
+                Log.w(TAG, "Seeking in " + new File(path).getName() + " lands after the wanted time; decoding from the start. "
+                        + "A proxy (or a re-saved copy of the file) seeks properly.");
+            }
+        }
+
+        /** Decoding toward a frame that is far ahead may run this long in one draw before a newer request can cut it short. */
+        private static final long CATCH_UP_BUDGET_NANOS = 40_000_000L;
 
         /** Position used to rank streams: the later of the shown frame and the last one consumed. */
         long positionUs() {
@@ -1244,7 +1280,13 @@ public final class PreviewEngine {
             if (shownUs != NONE && wantedUs < shownUs - tolerance) {
                 return "behind the shown frame by " + (shownUs - wantedUs) / 1000 + " ms";
             }
-            if (wantedUs - positionUs() > FORWARD_WINDOW_US) return "ahead of the decoder by " + (wantedUs - positionUs()) / 1000 + " ms";
+            // Measured from where the decoder is HEADING, not only from the frame it has reached: right after a seek it decodes up
+            // from the keyframe before the wanted time, and with a long GOP (a camera / download original; proxies have short
+            // ones) that keyframe is more than the window behind. Measured from the decoder's frame, the next request was "far
+            // ahead" again, the decoder was flushed and sent back to the same keyframe, and the clip never got past it (the same
+            // restart in the log over and over, and another clip's picture on screen meanwhile).
+            long headingUs = Math.max(positionUs(), anchorUs);
+            if (wantedUs - headingUs > FORWARD_WINDOW_US) return "ahead of the decoder by " + (wantedUs - positionUs()) / 1000 + " ms";
             return null;
         }
 
@@ -1255,7 +1297,7 @@ public final class PreviewEngine {
                 pendingIndex = -1;
             }
             decoder.flush();
-            extractor.seekTo(wantedUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+            seekAtOrBefore(wantedUs);
             sawInputEos = false;
             sawOutputEos = false;
             acceptFirst = true;
@@ -1284,9 +1326,18 @@ public final class PreviewEngine {
             int candidateIndex = -1;
             long candidatePts = NONE;
             long candidateSeq = 0;
+            final long startNanos = System.nanoTime();
 
             while (true) {
-                if (candidateIndex >= 0 && abort != null && abort.getAsBoolean()) break;
+                // A newer request may cut the decode short, but not while the frames are still BEFORE the clip's in-point: those
+                // belong to another part of the file (the keyframe the decode started from), and cutting there left the texture
+                // with a picture of another scene - or of whatever this decoder showed before its seek - on every frame.
+                // Nor while it is still far behind the wanted frame, for a short budget: cut after ONE frame each time, a decoder that
+                // started from a keyframe seconds back moved one frame per screen frame - as fast as the playhead - and never caught
+                // up (the picture stayed seconds behind, near the keyframe).
+                if (candidateIndex >= 0 && candidatePts >= floorUs && abort != null
+                        && (candidatePts >= targetUs - 2 * frameDurationUs || System.nanoTime() - startNanos > CATCH_UP_BUDGET_NANOS)
+                        && abort.getAsBoolean()) break;
                 if (pendingIndex < 0) {
                     fillPending();
                     if (pendingIndex < 0) break; // stream ended (or stalled)

@@ -405,7 +405,8 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         rows[FADE_IN] = new Row(FADE_IN, R.string.audio_fade_in, 0f, 10f, 2);
         rows[FADE_OUT] = new Row(FADE_OUT, R.string.audio_fade_out, 0f, 10f, 2);
         rows[PITCH] = new Row(PITCH, R.string.audio_pitch_experimental, -12f, 12f, 1);
-        for (Row r : rows) content.addView(r.view);
+        // Only the rows made so far; the duck and noise rows are made (and placed under their switches) further down.
+        for (int i = GAIN; i <= PITCH; i++) content.addView(rows[i].view);
         pitchNoteView = new TextView(getContext());
         pitchNoteView.setText(R.string.audio_pitch_one_key);
         pitchNoteView.setTextSize(11f);
