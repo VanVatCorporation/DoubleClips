@@ -158,4 +158,9 @@
     <string name="assets_post_uploading_count">Đang tải lên OpenEditz… %1$d / %2$d</string>
     <string name="assets_post_empty_folder">Thư mục đó không có tệp video, ảnh hoặc âm thanh.</string>
     <string name="assets_post_server_old">Máy chủ chưa hỗ trợ thư mục tài nguyên. Hãy cập nhật máy chủ OpenEditz rồi thử lại.</string>
+    <string name="replace_file">Thay tệp…</string>
+    <string name="replace_kind_mismatch">Clip %1$s chỉ có thể được thay bằng một tệp %2$s khác.</string>
+    <string name="replaced_file">Đã thay %1$s</string>
+    <plurals name="replaced_in_clips"><item quantity="other">Đã thay trong %d clip</item></plurals>
+    <string name="replaced_shortened">" · %1$d bị rút ngắn cho vừa"</string>
 </resources>

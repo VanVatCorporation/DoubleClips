@@ -47,7 +47,7 @@
     <string name="menu_cpn_project_element_clone">Nhân bản dự án</string>
     <string name="menu_cpn_project_files_delete">Xóa media</string>
     <string name="menu_cpn_project_files_edit">Sửa tên tệp</string>
-    <string name="menu_cpn_project_files_swap">Đổi media</string>
+    <string name="menu_cpn_project_files_swap">Thay tệp…</string>
     <string name="menu_cpn_template_export_delete">Xóa clip</string>
     <string name="menu_cpn_template_export_properties">Thuộc tính</string>
     <string name="add_project_choice_new">Mới</string>

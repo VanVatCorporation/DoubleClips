@@ -921,11 +921,24 @@ public class OpenGLEdit {
             });
             for (int r = 0; r < n; r++) rank[idx[r]] = r;
         } else if (o.equals("RANDOM")) {
-            Integer[] idx = new Integer[n];
-            for (int i = 0; i < n; i++) idx[i] = i;
-            java.util.Collections.shuffle(java.util.Arrays.asList(idx),
-                    new java.util.Random((clip.textContent == null ? 0 : clip.textContent.hashCode()) * 31L + n));
-            for (int r = 0; r < n; r++) rank[idx[r]] = r;
+            // iOS's shuffle, bit for bit, so a project shuffles its letters the same way on every platform: FNV-1a of the
+            // text's UTF-8 bytes -> SplitMix64 -> Fisher-Yates (iOS: TextUnitRenderer.ranks). Java's Random gave another order.
+            String text = clip.textContent == null ? "" : clip.textContent;
+            long hash = 0xcbf29ce484222325L;
+            for (byte b : text.getBytes(java.nio.charset.StandardCharsets.UTF_8)) hash = (hash ^ (b & 0xFFL)) * 0x100000001b3L;
+            long[] state = {hash * 31L + n};
+            int[] shuffled = new int[n];
+            for (int i = 0; i < n; i++) shuffled[i] = i;
+            for (int i = n - 1; i > 0; i--) {
+                state[0] += 0x9E3779B97F4A7C15L;
+                long z = state[0];
+                z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L;
+                z = (z ^ (z >>> 27)) * 0x94D049BB133111EBL;
+                z = z ^ (z >>> 31);
+                int j = (int) Long.remainderUnsigned(z, i + 1);
+                int t = shuffled[i]; shuffled[i] = shuffled[j]; shuffled[j] = t;
+            }
+            for (int r = 0; r < n; r++) rank[shuffled[r]] = r;
         } else {
             for (int i = 0; i < n; i++) rank[i] = i;
         }

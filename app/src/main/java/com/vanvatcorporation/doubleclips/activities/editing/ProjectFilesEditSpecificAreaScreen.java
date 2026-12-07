@@ -749,18 +749,8 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
                         }
                         else if(item.getItemId() == R.id.action_swap)
                         {
-
-                            //activityInstance.renameProjectFile(projectFile.getFileTitle(), editText.getText().toString());
-                            // TODO: Swapping the clip
-                            //  add Change File (First rename the Clip name to the Imported Filename,
-                            //  second import the filename, and go through the preview process,
-                            //  then check if the filename and old file are matched,
-                            //  if old filename and new filename are the same,
-                            //  then we will not need to delete the file, else we will delete the old file)
-
-
-
-                            LoggingManager.LogToToast(context, context.getString(R.string.replacing_a_file_isn_t_available_y));
+                            // Replace file: pick a file of the same kind; every clip that uses this one follows it.
+                            activityInstance.pickReplacementFor(projectItem.getFileTitle());
                             return true;
                         }
                         return false;

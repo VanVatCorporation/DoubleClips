@@ -64,7 +64,7 @@
 
     <string name="menu_cpn_project_files_delete">Delete media</string>
     <string name="menu_cpn_project_files_edit">Edit filename</string>
-    <string name="menu_cpn_project_files_swap">Swap media</string>
+    <string name="menu_cpn_project_files_swap">Replace file…</string>
 
     <string name="menu_cpn_template_export_delete">Delete clip</string>
     <string name="menu_cpn_template_export_properties">Properties</string>

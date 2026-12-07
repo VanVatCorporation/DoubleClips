@@ -158,4 +158,9 @@
     <string name="assets_post_uploading_count">Uploading to OpenEditz… %1$d / %2$d</string>
     <string name="assets_post_empty_folder">That folder has no video, image or audio files.</string>
     <string name="assets_post_server_old">The server doesn\'t know folder assets yet. Update the OpenEditz server, then try again.</string>
+    <string name="replace_file">Replace file…</string>
+    <string name="replace_kind_mismatch">A %1$s clip can only be replaced by another %2$s file.</string>
+    <string name="replaced_file">Replaced %1$s</string>
+    <plurals name="replaced_in_clips"><item quantity="one">Replaced in %d clip</item><item quantity="other">Replaced in %d clips</item></plurals>
+    <string name="replaced_shortened">" · %1$d shortened to fit"</string>
 </resources>
