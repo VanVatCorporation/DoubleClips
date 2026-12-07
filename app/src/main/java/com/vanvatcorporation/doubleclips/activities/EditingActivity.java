@@ -1,6 +1,7 @@
 package com.vanvatcorporation.doubleclips.activities;
 
 import com.vanvatcorporation.doubleclips.AudioDenoise;
+import com.vanvatcorporation.doubleclips.AudioDuck;
 import com.vanvatcorporation.doubleclips.AudioFx;
 import com.vanvatcorporation.doubleclips.AudioPitch;
 import com.vanvatcorporation.doubleclips.ClipEndSnap;
@@ -1075,6 +1076,187 @@ public class EditingActivity extends AppCompatActivityImpl {
         File file = new File(dir, safe);
         for (int i = 1; file.exists(); i++) file = new File(dir, stem + " (" + i + ")" + extension);
         return file;
+    }
+
+    // ---- Replace file (Project Files) -----------------------------------------------------------
+    // Same rules as iOS (ProjectLibrary.replace) and Desktop ("Replace file..."): a file of the same kind takes the old one's
+    // place and every clip that used it follows. The same file name overwrites in place; another name is copied in next to the
+    // old file and the old file goes once the clips point at the new one. A clip longer than the new file is shortened.
+
+    /** The project file a pick is replacing (the picker answers later). */
+    private String replacingFileName;
+
+    private final ActivityResultLauncher<Intent> projectFileReplaceLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(),
+            result -> {
+                String old = replacingFileName;
+                replacingFileName = null;
+                if (old == null || result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) return;
+                replaceProjectFile(old, result.getData().getData());
+            });
+
+    /** Opens the picker for a file to put in place of {@code fileName} (a path inside Clips). */
+    public void pickReplacementFor(String fileName)
+    {
+        replacingFileName = fileName;
+        MimeHelper.MimeType kind = MimeHelper.getMimeTypeFromPath(fileName);
+        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+        intent.setType(kind.isVideo() ? "video/*" : kind.isImage() ? "image/*" : kind.isAudio() ? "audio/*" : "*/*");
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        projectFileReplaceLauncher.launch(Intent.createChooser(intent, getString(R.string.replace_file)));
+    }
+
+    private static String kindName(MimeHelper.MimeType t) {
+        return t.isVideo() ? "video" : t.isImage() ? "image" : t.isAudio() ? "audio" : "other";
+    }
+
+    private void replaceProjectFile(String oldName, Uri uri)
+    {
+        final String projectPath = properties.getProjectPath();
+        final boolean useProxy = settings.isUseProxyPreview();
+        Executors.newSingleThreadExecutor().execute(() -> {
+            try {
+                MimeHelper.MimeType oldKind = MimeHelper.getMimeTypeFromPath(oldName);
+                MimeHelper.MimeType newKind = MimeHelper.getMimeTypeFromUri(this, uri);
+                if (!kindName(oldKind).equals(kindName(newKind))) {
+                    String k = kindName(oldKind);
+                    runOnUiThread(() -> LoggingManager.LogToToast(this, getString(R.string.replace_kind_mismatch, k, k)));
+                    return;
+                }
+                File clipsDir = new File(IOHelper.CombinePath(projectPath, Constants.DEFAULT_CLIP_DIRECTORY));
+                File oldFile = new File(clipsDir, oldName);
+                File folder = oldFile.getParentFile() != null ? oldFile.getParentFile() : clipsDir;
+                String picked = new File(getFileName(uri) == null ? "file" : getFileName(uri)).getName();
+
+                // 1. The new file goes in (into a temporary name first, so a failed copy leaves the old file alone).
+                File temporary = new File(folder, ".replace-" + System.nanoTime());
+                try (java.io.InputStream in = getContentResolver().openInputStream(uri);
+                     java.io.OutputStream out = new java.io.FileOutputStream(temporary)) {
+                    if (in == null) throw new java.io.IOException("Couldn't open the picked file.");
+                    byte[] buffer = new byte[64 * 1024];
+                    int n;
+                    while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
+                }
+                final boolean sameName = picked.equalsIgnoreCase(oldFile.getName());
+                File target = sameName ? oldFile : uniqueFileIn(folder, picked);
+                if (sameName && oldFile.exists() && !oldFile.delete()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    temporary.delete();
+                    throw new java.io.IOException("Couldn't replace the file.");
+                }
+                if (!temporary.renameTo(target)) {
+                    //noinspection ResultOfMethodCallIgnored
+                    temporary.delete();
+                    throw new java.io.IOException("Couldn't replace the file.");
+                }
+                int cut = oldName.lastIndexOf('/');
+                final String newName = (cut >= 0 ? oldName.substring(0, cut + 1) : "") + target.getName();
+
+                // 2. What the new file is.
+                float sourceDuration = -1f;
+                int width = 0, height = 0;
+                boolean hasAudio = newKind.isAudio();
+                String path = target.getAbsolutePath();
+                if (newKind.isVideo() || newKind.isAudio()) {
+                    MediaExtractor extractor = new MediaExtractor();
+                    try {
+                        extractor.setDataSource(path);
+                        for (int i = 0; i < extractor.getTrackCount(); i++) {
+                            MediaFormat format = extractor.getTrackFormat(i);
+                            if (format.containsKey(MediaFormat.KEY_DURATION)) {
+                                sourceDuration = Math.max(sourceDuration, format.getLong(MediaFormat.KEY_DURATION) / 1_000_000f);
+                            }
+                        }
+                    } finally { extractor.release(); }
+                }
+                if (newKind.isVideo()) {
+                    MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+                    try {
+                        retriever.setDataSource(path);
+                        String w = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
+                        String h = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
+                        String r = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
+                        width = w == null ? 0 : Integer.parseInt(w);
+                        height = h == null ? 0 : Integer.parseInt(h);
+                        if ("90".equals(r) || "270".equals(r)) { int t = width; width = height; height = t; }
+                        hasAudio = "yes".equals(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO));
+                    } catch (Exception ignored) {
+                        // a codec the platform can't read: the clips keep their old size
+                    } finally {
+                        try { retriever.release(); } catch (Exception ignored) { }
+                    }
+                } else if (newKind.isImage()) {
+                    BitmapFactory.Options options = new BitmapFactory.Options();
+                    options.inJustDecodeBounds = true;
+                    BitmapFactory.decodeFile(path, options);
+                    width = options.outWidth;
+                    height = options.outHeight;
+                }
+
+                // 3. The old file's preview copies are stale now (proxy video, preview sound).
+                //noinspection ResultOfMethodCallIgnored
+                PreviewMedia.proxyFile(projectPath, oldName).delete();
+                //noinspection ResultOfMethodCallIgnored
+                PreviewMedia.audioFile(projectPath, oldName).delete();
+
+                final float source = sourceDuration;
+                final int w = width, h = height;
+                final boolean audio = hasAudio;
+                runOnUiThread(() -> afterFileReplaced(oldName, newName, newKind, source, w, h, audio, useProxy));
+            } catch (Exception e) {
+                LoggingManager.LogExceptionToNoteOverlay(this, e);
+            }
+        });
+    }
+
+    /** UI thread: every clip that used {@code oldName} plays {@code newName} now. */
+    private void afterFileReplaced(String oldName, String newName, MimeHelper.MimeType kind, float source,
+                                   int width, int height, boolean hasAudio, boolean useProxy)
+    {
+        int updated = 0, shortened = 0;
+        List<Clip> moved = new ArrayList<>();
+        for (Track track : timeline.tracks) {
+            for (Clip clip : track.clips) {
+                if (!oldName.equals(clip.clipName)) continue;
+                clip.clipName = newName;
+                if ((kind.isVideo() || kind.isAudio()) && source > 0) {
+                    clip.originalDuration = source;
+                    if (clip.startClipTrim >= source - 0.1f) clip.startClipTrim = 0;
+                    float room = Math.max(0.1f, source - clip.startClipTrim);
+                    float sourceUsed = (float) clip.timeMap().sourceOffset(clip.duration);
+                    if (sourceUsed > room + 1e-3f) {
+                        // keep the clip's speed: its timeline length shrinks with the source it may use
+                        clip.duration = Math.max(0.1f, clip.duration * room / Math.max(1e-3f, sourceUsed));
+                        shortened++;
+                    }
+                    clip.endClipTrim = Math.max(0f, source - clip.startClipTrim - (float) clip.timeMap().sourceOffset(clip.duration));
+                }
+                if (!kind.isAudio() && width > 0 && height > 0) {
+                    clip.width = width;
+                    clip.height = height;
+                }
+                if (kind.isVideo()) clip.isClipHasAudio = hasAudio;
+                attachClipUi(track, clip);  // fresh thumbnails / waveform at the new length
+                moved.add(clip);
+                updated++;
+            }
+        }
+        if (!newName.equals(oldName)) {
+            IOHelper.deleteFile(IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY, oldName));
+        }
+        // The file under the clips changed: earlier undo steps may hold the old trims. Same as deleting a file.
+        actionManager.clearHistory();
+        afterGroupEdit();
+        if (previewMedia != null && !moved.isEmpty()) previewMedia.sync(moved, useProxy);
+        if (!moved.isEmpty()) regeneratingTimelineRenderer();
+        Timeline.saveTimeline(this, timeline, properties, settings);
+        if (projectFilesEditSpecificAreaScreen != null) projectFilesEditSpecificAreaScreen.reloadingProject();
+
+        String leaf = oldName.substring(oldName.lastIndexOf('/') + 1);
+        String text = updated == 0 ? getString(R.string.replaced_file, leaf)
+                : getResources().getQuantityString(R.plurals.replaced_in_clips, updated, updated);
+        if (shortened > 0) text += getString(R.string.replaced_shortened, shortened);
+        LoggingManager.LogToToast(this, text);
     }
 
     public void deleteAllClipWithName(String name)
