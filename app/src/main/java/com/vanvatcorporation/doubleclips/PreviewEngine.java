@@ -68,7 +68,16 @@ public final class PreviewEngine {
 
     /** Long edge of the GL output buffer. The TextureView scales it up to the canvas on screen. */
     public static final int PREVIEW_MAX_EDGE = 1280;
+    /**
+     * Open decoders at most when nothing is known about the device yet (and on Android before 6). The real limit is worked
+     * out from the device once the first clip opens (see {@code DecoderBudget}): a strong tablet gets more, so several tracks
+     * cut from one file stop taking each other's decoder; a low-end phone keeps few. It steps down by itself if opening one fails.
+     */
     static final int MAX_VIDEO_STREAMS = 4;
+    /** Never more than this, whatever the device says (each one holds buffers and a texture). */
+    static final int MAX_VIDEO_STREAMS_CEILING = 8;
+    /** Decoders left for everything else the app decodes at the same time (thumbnails, waveforms, an export). */
+    private static final int DECODER_HEADROOM = 2;
     static final int MAX_IMAGES = 12;
     static final long FORWARD_WINDOW_US = 1_500_000L;
     static final long IDLE_CLOSE_NANOS = 4_000_000_000L;
@@ -992,6 +1001,67 @@ public final class PreviewEngine {
             return com.vanvatcorporation.doubleclips.utils.MediaCompat.resolveSource(project.getProjectPath(), clip.getClipName(), clip.getAbsolutePath(project));
         }
 
+        /** How many decoders this device may have open for the preview (-1: not worked out yet, MAX_VIDEO_STREAMS meanwhile). */
+        private int streamCap = -1;
+
+        private int cap() { return streamCap > 0 ? streamCap : MAX_VIDEO_STREAMS; }
+
+        /**
+         * Works out the decoder limit from the first clip's format: what the codec says it can run at once (minus headroom for
+         * the rest of the app), how many streams of this size its throughput covers at 30 fps (Android 10+), and a low-RAM
+         * device's 3. Logged once, so a slow preview can be read against it.
+         */
+        private void decideCap(MediaFormat format) {
+            if (streamCap > 0 || format == null) return;
+            int cap = MAX_VIDEO_STREAMS;
+            String detail = "default";
+            try {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                    String mime = format.getString(MediaFormat.KEY_MIME);
+                    android.media.MediaCodecList list = new android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS);
+                    String name = list.findDecoderForFormat(format);
+                    android.media.MediaCodecInfo info = null;
+                    if (name != null) for (android.media.MediaCodecInfo i : list.getCodecInfos()) if (i.getName().equals(name)) { info = i; break; }
+                    if (info != null && mime != null) {
+                        android.media.MediaCodecInfo.CodecCapabilities caps = info.getCapabilitiesForType(mime);
+                        int instances = caps.getMaxSupportedInstances();
+                        cap = Math.max(2, Math.min(MAX_VIDEO_STREAMS_CEILING, instances - DECODER_HEADROOM));
+                        detail = name + " allows " + instances + " at once";
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q && caps.getVideoCapabilities() != null) {
+                            java.util.List<android.media.MediaCodecInfo.VideoCapabilities.PerformancePoint> points =
+                                    caps.getVideoCapabilities().getSupportedPerformancePoints();
+                            int w = format.getInteger(MediaFormat.KEY_WIDTH), h = format.getInteger(MediaFormat.KEY_HEIGHT);
+                            if (points != null && !points.isEmpty()) {
+                                int covered = 1;
+                                for (int n = MAX_VIDEO_STREAMS_CEILING; n >= 2; n--) {
+                                    android.media.MediaCodecInfo.VideoCapabilities.PerformancePoint want =
+                                            new android.media.MediaCodecInfo.VideoCapabilities.PerformancePoint(w, h, 30 * n);
+                                    boolean ok = false;
+                                    for (android.media.MediaCodecInfo.VideoCapabilities.PerformancePoint pp : points) {
+                                        if (pp.covers(want)) { ok = true; break; }
+                                    }
+                                    if (ok) { covered = n; break; }
+                                }
+                                // Never below the old fixed 4 for this reason: seeking decodes faster than real time, so the
+                                // throughput is not a hard limit; it only keeps a weak chip from getting more than it can feed.
+                                cap = Math.min(cap, Math.max(MAX_VIDEO_STREAMS, covered + 1));
+                                detail += ", throughput covers " + covered + " x " + w + "x" + h + " at 30 fps";
+                            }
+                        }
+                    }
+                }
+                android.app.ActivityManager am = (android.app.ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+                if (am != null && am.isLowRamDevice()) {
+                    cap = Math.min(cap, 3);
+                    detail += ", low-RAM device";
+                }
+            } catch (RuntimeException e) {
+                detail = "could not ask the device (" + e.getClass().getSimpleName() + ")";
+            }
+            streamCap = Math.max(2, cap);
+            Log.i(TAG, "preview decoders: up to " + streamCap + " open at once (" + detail + ")");
+        }
+
         private Stream acquire(String path, long wantedUs) throws IOException {
             // 1. An open stream of this file that is at the wanted frame or a little behind it.
             Stream best = null;
@@ -1020,7 +1090,7 @@ public final class PreviewEngine {
             }
 
             // 3. Open a new one, making room first.
-            while (streams.size() >= MAX_VIDEO_STREAMS) {
+            while (streams.size() >= cap()) {
                 Stream lru = null;
                 for (Stream s : streams) {
                     if (s.lastUsedFrame == frameCounter) continue;
@@ -1035,8 +1105,36 @@ public final class PreviewEngine {
                 decoder.open(wantedUs);
             } catch (IOException | RuntimeException e) {
                 decoder.release();
+                // The device ran out of decoders below the limit worked out for it: the limit becomes what is open now, the
+                // least recently used one is closed, and the open is tried once more.
+                if (e instanceof RuntimeException && !streams.isEmpty()) {
+                    int was = cap();
+                    streamCap = Math.max(2, Math.min(was, streams.size()));
+                    Stream lru = null;
+                    for (Stream s : streams) {
+                        if (s.lastUsedFrame == frameCounter) continue;
+                        if (lru == null || s.lastUsedNanos < lru.lastUsedNanos) lru = s;
+                    }
+                    if (lru != null) {
+                        lru.decoder.release();
+                        streams.remove(lru);
+                        Log.w(TAG, "preview decoders: opening another one failed (" + e.getClass().getSimpleName()
+                                + "), limit " + was + " -> " + streamCap);
+                        PreviewDecoder retry = new PreviewDecoder(path);
+                        try {
+                            retry.open(wantedUs);
+                        } catch (IOException | RuntimeException again) {
+                            retry.release();
+                            throw again;
+                        }
+                        Stream created = new Stream(path, retry);
+                        streams.add(created);
+                        return created;
+                    }
+                }
                 throw e;
             }
+            decideCap(decoder.format());
             Stream created = new Stream(path, decoder);
             streams.add(created);
             return created;
@@ -1173,6 +1271,11 @@ public final class PreviewEngine {
 
         PreviewDecoder(String path) { this.path = path; }
 
+        /** The video track's format (null until opened). */
+        private MediaFormat format;
+
+        MediaFormat format() { return format; }
+
         /** How many seeks had to be corrected (see seekAtOrBefore). */
         private int seekCorrections;
 
@@ -1184,6 +1287,7 @@ public final class PreviewEngine {
             if (track < 0) throw new IOException("No video track found in " + path);
             extractor.selectTrack(track);
             MediaFormat format = extractor.getTrackFormat(track);
+            this.format = format;
             if (format.containsKey(MediaFormat.KEY_FRAME_RATE)) {
                 try {
                     float fps = format.getFloat(MediaFormat.KEY_FRAME_RATE);
