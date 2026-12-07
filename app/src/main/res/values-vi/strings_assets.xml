@@ -163,4 +163,12 @@
     <string name="replaced_file">Đã thay %1$s</string>
     <plurals name="replaced_in_clips"><item quantity="other">Đã thay trong %d clip</item></plurals>
     <string name="replaced_shortened">" · %1$d bị rút ngắn cho vừa"</string>
+    <string name="blend">Hòa trộn</string>
+    <string name="blend_hint">Chế độ hòa trộn trộn clip với những gì được vẽ bên dưới nó, ở các track thấp hơn. Clip không có gì bên dưới sẽ hiển thị bình thường. Độ mờ vẫn được áp dụng.</string>
+    <string name="blend_not_for_this_clip">Chỉ clip video, hình ảnh và văn bản mới có chế độ hòa trộn.</string>
+    <string-array name="blend_mode_titles">
+        <item>Bình thường</item><item>Nhân</item><item>Màn hình</item><item>Phủ</item><item>Làm tối</item><item>Làm sáng</item>
+        <item>Né màu</item><item>Đốt màu</item><item>Ánh sáng dịu</item><item>Ánh sáng gắt</item><item>Khác biệt</item>
+        <item>Loại trừ</item><item>Cộng</item><item>Sắc độ</item><item>Độ bão hòa</item><item>Màu</item><item>Độ sáng</item>
+    </string-array>
 </resources>

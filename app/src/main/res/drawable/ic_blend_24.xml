@@ -1,0 +1,19 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"
+    android:tint="@color/colorPalette1_1">
+    <!-- Blend: two overlapping circles, the overlap filled -->
+    <path
+        android:fillColor="@android:color/white"
+        android:fillType="evenOdd"
+        android:pathData="M9,4.5a6.5,6.5 0,1 0,0 13a6.5,6.5 0,1 0,0 -13zM9,6.5a4.5,4.5 0,1 1,0 9a4.5,4.5 0,1 1,0 -9z" />
+    <path
+        android:fillColor="@android:color/white"
+        android:fillType="evenOdd"
+        android:pathData="M15,6.5a6.5,6.5 0,1 0,0 13a6.5,6.5 0,1 0,0 -13zM15,8.5a4.5,4.5 0,1 1,0 9a4.5,4.5 0,1 1,0 -9z" />
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M12,8.3c1.4,1.2 2.1,2.9 2,4.7c-0.1,1.4 -0.6,2.7 -1.6,3.7c-1.4,-1.2 -2.1,-2.9 -2,-4.7c0.1,-1.4 0.6,-2.7 1.6,-3.7z" />
+</vector>

@@ -163,4 +163,12 @@
     <string name="replaced_file">Replaced %1$s</string>
     <plurals name="replaced_in_clips"><item quantity="one">Replaced in %d clip</item><item quantity="other">Replaced in %d clips</item></plurals>
     <string name="replaced_shortened">" · %1$d shortened to fit"</string>
+    <string name="blend">Blend</string>
+    <string name="blend_hint">A blend mode mixes the clip with whatever is drawn below it, on lower tracks. A clip with nothing below it is shown normally. Opacity still applies.</string>
+    <string name="blend_not_for_this_clip">Only video, image and text clips have a blend mode.</string>
+    <string-array name="blend_mode_titles">
+        <item>Normal</item><item>Multiply</item><item>Screen</item><item>Overlay</item><item>Darken</item><item>Lighten</item>
+        <item>Color Dodge</item><item>Color Burn</item><item>Soft Light</item><item>Hard Light</item><item>Difference</item>
+        <item>Exclusion</item><item>Add</item><item>Hue</item><item>Saturation</item><item>Color</item><item>Luminosity</item>
+    </string-array>
 </resources>

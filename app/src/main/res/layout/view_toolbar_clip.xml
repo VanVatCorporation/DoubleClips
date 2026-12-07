@@ -95,6 +95,13 @@
             app:navText="@string/background" />
 
         <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
+            android:id="@+id/blendMediaButton"
+            android:layout_width="64dp"
+            android:layout_height="match_parent"
+            app:navIcon="@drawable/ic_blend_24"
+            app:navText="@string/blend" />
+
+        <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
             android:id="@+id/detachAudioButton"
             android:layout_width="64dp"
             android:layout_height="match_parent"

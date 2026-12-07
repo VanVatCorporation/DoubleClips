@@ -176,6 +176,7 @@ public final class PreviewEngine {
     private OpenGLEditNative.GaussianBlurShader blurShader;
     private OpenGLEditNative.PostFxShader postShader; // exposure / edge fill / slide / squeeze / motion blur (transition styles)
     private EffectLayerRenderer effectRenderer;      // effect clips (adjustment layers), created on first use
+    private ClipBlendRenderer blender;               // clip blend modes, created on first use
     private ClipMaskTextures maskTextures;           // clip masks (see ClipMaskTextures), created on first use
     private TransitionMaskRenderer maskRenderer;     // data-driven mask transitions, created on first use
     private Offscreen layerA, layerB, blurA, blurB;
@@ -398,6 +399,7 @@ public final class PreviewEngine {
                     if (blurA != null) blurA.release();
                     if (blurB != null) blurB.release();
                     if (effectRenderer != null) { effectRenderer.release(); effectRenderer = null; }
+                    if (blender != null) { blender.release(); blender = null; }
                     if (maskTextures != null) { maskTextures.release(); maskTextures = null; }
                     if (maskRenderer != null) { maskRenderer.release(); maskRenderer = null; }
                 } catch (RuntimeException e) {
@@ -549,8 +551,16 @@ public final class PreviewEngine {
         float blurScale = previewW / (float) canvasW;
 
         OpenGLEdit.EffectCommand groupEffect = null; // the own effect of the clip whose layers are being drawn into clipFxLayer
+        // Blend modes (same rules as Desktop / iOS): a clip with nothing drawn below it is drawn normally (blending with the
+        // empty black frame would only turn Multiply / Overlay clips black); inside a clip's own-effect layer the mode waits
+        // for the finished layer.
+        boolean backdrop = false, backdropBeforeGroup = false;
+        int groupBlend = 0;
         for (OpenGLEdit.FrameLayer layer : r.layers) {
             if (layer.beginClipEffect != null) {
+                backdropBeforeGroup = backdrop;
+                backdrop = false;
+                groupBlend = layer.groupBlendMode;
                 // A clip with its own effect: its layers go into a transparent layer of their own, the effect filters that
                 // layer alone, then the layer goes onto the frame (at the matching end marker).
                 if (clipFxLayer == null) clipFxLayer = new Offscreen(previewW, previewH);
@@ -568,9 +578,16 @@ public final class PreviewEngine {
                     GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA);
                     if (effectRenderer == null) effectRenderer = new EffectLayerRenderer();
                     effectRenderer.applyToLayer(groupEffect, clipFxLayer.framebuffer, previewW, previewH);
-                    effectRenderer.composite(clipFxLayer.texture, previewW, previewH);
+                    if (groupBlend != 0 && backdropBeforeGroup) {
+                        if (blender == null) blender = new ClipBlendRenderer();
+                        blender.compositeTexture(0, clipFxLayer.texture, groupBlend, previewW, previewH);
+                    } else {
+                        effectRenderer.composite(clipFxLayer.texture, previewW, previewH);
+                    }
                     groupEffect = null;
                 }
+                backdrop = true;
+                groupBlend = 0;
                 continue;
             }
             if (layer.effect != null) {
@@ -582,6 +599,14 @@ public final class PreviewEngine {
             if (layer.simpleDraw != null) {
                 boolean hasBlur = layer.simpleDraw.blurSigmaPixels > 0f;
                 boolean hasPost = layer.simpleDraw.post != null;
+                int blendMode = groupEffect != null ? 0 : layer.simpleDraw.blendMode;
+                boolean blended = blendMode != 0 && backdrop;
+                int frameFbo = screenFramebuffer;
+                if (blended) {
+                    // The finished clip (blur / post passes included) is built in a layer, then mixed with the frame.
+                    if (blender == null) blender = new ClipBlendRenderer();
+                    screenFramebuffer = blender.beginLayer(previewW, previewH);
+                }
                 if (hasBlur || hasPost) {
                     ensureBlur();
                     blurA.bind();
@@ -608,6 +633,11 @@ public final class PreviewEngine {
                 } else {
                     drawCommand(layer.simpleDraw, r.timeSeconds);
                 }
+                if (blended) {
+                    screenFramebuffer = frameFbo;
+                    blender.composite(frameFbo, blendMode);
+                }
+                backdrop = true;
                 continue;
             }
             ensureTransition();
@@ -618,6 +648,13 @@ public final class PreviewEngine {
             layerB.bind();
             layerB.clearTransparent();
             if (t.clipBCommand != null) drawTransitionSide(t.clipBCommand, t.clipBEffect, layerB, r.timeSeconds);
+            int transitionBlend = groupEffect != null ? 0 : t.blendMode();
+            boolean transitionBlended = transitionBlend != 0 && backdrop;
+            int frameFbo = screenFramebuffer;
+            if (transitionBlended) {
+                if (blender == null) blender = new ClipBlendRenderer();
+                screenFramebuffer = blender.beginLayer(previewW, previewH);
+            }
             bindScreen();
             if (t.mask != null) {
                 // Data-driven mask style: B revealed through the style's mask shape.
@@ -626,6 +663,11 @@ public final class PreviewEngine {
             } else {
                 blendShader.draw(layerA.texture, layerB.texture, t.progress, OpenGLEditNative.TransitionBlendShader.styleToId(t.style));
             }
+            if (transitionBlended) {
+                screenFramebuffer = frameFbo;
+                blender.composite(frameFbo, transitionBlend);
+            }
+            backdrop = true;
         }
 
         if (pickRequest != null) { // the eyedropper: read before the swap, while this frame is still the back buffer

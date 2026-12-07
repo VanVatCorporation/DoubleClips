@@ -283,6 +283,8 @@ public class OpenGLEdit {
     /** One clip's contribution to a single output frame. */
     public static class DrawCommand {
         public final EditingActivity.Clip clip;
+        /** The clip's blend mode as the shader's id ({@link ClipBlendMode#glId}); 0 = normal "over" (Desktop's DrawCommand.blendMode). */
+        public int blendMode;
         /** Where to seek/advance this clip's decoder to, in the clip's OWN source time. */
         public final float localSourceTimeSeconds;
         /** Column-major 4x4, ready for glUniformMatrix4fv(..., false, mvpMatrix, ...). */
@@ -384,6 +386,16 @@ public class OpenGLEdit {
         public final MaskSpec mask;
         /** The own effect (Clip.clipEffect) of each side, applied to that side's layer before the two are blended; null = none. */
         public EffectCommand clipAEffect, clipBEffect;
+
+        /**
+         * The blend mode the transition's result is drawn with: that of the clip which is more on screen (the outgoing one
+         * before the middle of the window, the incoming one after), as on iOS and Desktop. 0 = normal.
+         */
+        public int blendMode() {
+            DrawCommand c = progress < 0.5f ? clipACommand : clipBCommand;
+            if (c == null) c = clipACommand != null ? clipACommand : clipBCommand;
+            return c == null ? 0 : c.blendMode;
+        }
 
         /** A data-driven mask transition (either command may be null). */
         public TransitionCommand(DrawCommand clipACommand, DrawCommand clipBCommand, MaskSpec mask, float progress) {
@@ -546,19 +558,22 @@ public class OpenGLEdit {
          */
         public final EffectCommand beginClipEffect;
         public final boolean endClipEffect;
+        /** On a begin marker: the blend mode of the clip, applied when the finished layer goes onto the frame (0 = normal). */
+        public final int groupBlendMode;
         private FrameLayer(DrawCommand simpleDraw, TransitionCommand transition, EffectCommand effect,
-                           EffectCommand beginClipEffect, boolean endClipEffect) {
+                           EffectCommand beginClipEffect, boolean endClipEffect, int groupBlendMode) {
             this.simpleDraw = simpleDraw;
             this.transition = transition;
             this.effect = effect;
             this.beginClipEffect = beginClipEffect;
             this.endClipEffect = endClipEffect;
+            this.groupBlendMode = groupBlendMode;
         }
-        static FrameLayer of(DrawCommand d) { return new FrameLayer(d, null, null, null, false); }
-        static FrameLayer of(TransitionCommand t) { return new FrameLayer(null, t, null, null, false); }
-        static FrameLayer of(EffectCommand e) { return new FrameLayer(null, null, e, null, false); }
-        static FrameLayer beginClipEffect(EffectCommand e) { return new FrameLayer(null, null, null, e, false); }
-        static FrameLayer endClipEffect() { return new FrameLayer(null, null, null, null, true); }
+        static FrameLayer of(DrawCommand d) { return new FrameLayer(d, null, null, null, false, 0); }
+        static FrameLayer of(TransitionCommand t) { return new FrameLayer(null, t, null, null, false, 0); }
+        static FrameLayer of(EffectCommand e) { return new FrameLayer(null, null, e, null, false, 0); }
+        static FrameLayer beginClipEffect(EffectCommand e, int blendMode) { return new FrameLayer(null, null, null, e, false, blendMode); }
+        static FrameLayer endClipEffect() { return new FrameLayer(null, null, null, null, true, 0); }
     }
 
     /**
@@ -680,7 +695,7 @@ public class OpenGLEdit {
     private void addClipLayers(List<FrameLayer> layers, EditingActivity.Clip clip, List<DrawCommand> commands, float outputTimeSeconds,
                                int canvasWidth, int canvasHeight, float[] projection) {
         EffectCommand own = ownEffectOf(clip, outputTimeSeconds, canvasWidth, canvasHeight, projection);
-        if (own != null) layers.add(FrameLayer.beginClipEffect(own));
+        if (own != null) layers.add(FrameLayer.beginClipEffect(own, ClipBlendMode.glId(clip.blendMode)));
         for (DrawCommand command : commands) layers.add(FrameLayer.of(command));
         if (own != null) layers.add(FrameLayer.endClipEffect());
     }
@@ -892,7 +907,7 @@ public class OpenGLEdit {
             float[] mvp = new float[16];
             multiplyMM(mvp, projection, model);
 
-            out.add(new DrawCommand(clip, 0f, mvp,
+            DrawCommand unitCommand = new DrawCommand(clip, 0f, mvp,
                     opacityBase * anim.opacity(),
                     hueBase + anim.hueDegrees(),
                     satBase * anim.saturation(),
@@ -900,7 +915,9 @@ public class OpenGLEdit {
                     tempBase + anim.temperatureKelvin(),
                     0f, // blur is not applied per unit
                     anim.warpTopWidth(), anim.warpBottomWidth(), anim.warpHeight(), anim.contrast(),
-                    u.text));
+                    u.text);
+            unitCommand.blendMode = ClipBlendMode.glId(clip.blendMode);   // units never overlap: each blends on its own
+            out.add(unitCommand);
         }
         return out;
     }
@@ -1128,6 +1145,7 @@ public class OpenGLEdit {
         DrawCommand command = new DrawCommand(clip, localSourceTime, mvp, opacity, hue, saturation, brightness, temperature, blurSigmaPixels,
                 anim.warpTopWidth(), anim.warpBottomWidth(), anim.warpHeight(), anim.contrast());
         command.post = PostFx.from(anim, mvp, canvasWidth, canvasHeight);
+        command.blendMode = ClipBlendMode.glId(clip.blendMode);
         command.mask = maskFrameOf(clip, outputTimeSeconds, box[0], box[1]);
         if (clip.hasChromaKeys() && (clip.type == EditingActivity.ClipType.VIDEO || clip.type == EditingActivity.ClipType.IMAGE)) {
             command.chromaKeys = ChromaKeyframes.pack(clip, outputTimeSeconds, box[0], box[1]);
