@@ -129,6 +129,8 @@ public final class PreviewEngine {
             .idleReset(500_000_000L);
     private final java.util.concurrent.atomic.AtomicInteger supersededRequests = new java.util.concurrent.atomic.AtomicInteger();
     private int restartsBackward, restartsAhead, restartsFresh, restartLogged;
+    /** Frames where a clip's decoder still held another place's picture, so the clip was left out of that frame (see video()). */
+    private int staleFramesHidden;
     private final java.util.concurrent.atomic.AtomicLong uiComputeNanos = new java.util.concurrent.atomic.AtomicLong(); // UI thread: time spent computing a frame (render())
     private final java.util.concurrent.atomic.AtomicInteger uiComputeCount = new java.util.concurrent.atomic.AtomicInteger();
     private List<OpenGLEdit.DrawCommand> cachedPrefetch; private long cachedPrefetchAtNanos;
@@ -139,8 +141,10 @@ public final class PreviewEngine {
         int uiCount = uiComputeCount.getAndSet(0);
         Log.i(TAG, "preview since last line: " + supersededRequests.getAndSet(0) + " requests skipped (a newer one arrived first), "
                 + "decoder restarts: " + restartsBackward + " backwards, " + restartsAhead + " far ahead, " + restartsFresh + " not positioned yet"
+                + ", " + staleFramesHidden + " stale frames hidden"
                 + (uiCount > 0 ? ", UI thread frame computation " + String.format(java.util.Locale.US, "%.2f", uiNanos / 1e6 / uiCount) + " ms avg" : ""));
         restartsBackward = restartsAhead = restartsFresh = 0;
+        staleFramesHidden = 0;
     }
     private final FailureListener failureListener;
 
@@ -891,15 +895,16 @@ public final class PreviewEngine {
             stream.lastUsedFrame = frameCounter;
             stream.lastUsedNanos = System.nanoTime();
             boolean ok;
+            long inPointFloorUs = Long.MIN_VALUE;
+            long targetUs = wantedUs;
             profiler.begin(FrameProfiler.DECODE);
             try {
                 // A frame before the clip's in-point belongs to another part of the file (a keyframe the decoder started
                 // from): never show it. iOS gets this from its composition segments; here it is the floor below.
                 ReverseSource rs = reverseSource(clip);
-                long inPointFloorUs = rs != null ? Math.round(copyStartSeconds(clip, rs) * 1_000_000.0) - stream.decoder.frameDurationUs()
+                inPointFloorUs = rs != null ? Math.round(copyStartSeconds(clip, rs) * 1_000_000.0) - stream.decoder.frameDurationUs()
                         : clip.isReverse() ? Long.MIN_VALUE
                         : Math.round(clip.startClipTrim * 1_000_000.0) - stream.decoder.frameDurationUs();
-                long targetUs = wantedUs;
                 if (cmd.motion != null && motionEngine() != null) {
                     stream.decoder.enableFrames();
                     // optical flow draws between a frame and the one after it: the decode runs one frame interval ahead
@@ -911,6 +916,16 @@ public final class PreviewEngine {
                 if (reported.add(clip)) Log.w(TAG, "Decoder failed in preview: " + e);
             }
             profiler.end(FrameProfiler.DECODE);
+            // The texture must hold a frame of THIS clip's stretch of the file. Right after this decoder served another clip (or
+            // another place), it can still hold that picture for a frame - a flash of another scene at the cut. Then nothing is
+            // drawn for this clip in this one frame (what is under it shows), which reads as a cut, not as a wrong scene.
+            if (ok) {
+                long shownUs = stream.decoder.shownPtsUs();
+                if (shownUs == Long.MIN_VALUE || shownUs < inPointFloorUs || shownUs > targetUs + FORWARD_WINDOW_US) {
+                    staleFramesHidden++;
+                    return null;
+                }
+            }
             if (!ok) {
                 if (reported.add("noframe:" + clip.hashCode())) Log.w(TAG, "A clip produced no frames in preview: " + path);
                 return null;
@@ -1247,6 +1262,9 @@ public final class PreviewEngine {
 
         /** Decoding toward a frame that is far ahead may run this long in one draw before a newer request can cut it short. */
         private static final long CATCH_UP_BUDGET_NANOS = 40_000_000L;
+
+        /** The pts of the frame in the texture now (Long.MIN_VALUE: none of the current position yet). */
+        long shownPtsUs() { return latchedPtsUs; }
 
         /** Position used to rank streams: the later of the shown frame and the last one consumed. */
         long positionUs() {
