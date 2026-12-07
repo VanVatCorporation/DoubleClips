@@ -2182,6 +2182,7 @@ public class OpenGLEditNative {
             EffectLayerRenderer effectRenderer = null; // effect clips (adjustment layers), same lazy pattern
             OffscreenTarget clipFxTarget = null;       // a clip with its own effect (Clip.clipEffect) is drawn here first
             int screenFbo = 0;                         // where "the frame" draws go: 0, or clipFxTarget while a clip's layer is built
+            ClipBlendRenderer blender = null;          // clip blend modes, created on first use
             TransitionMaskRenderer maskRenderer = null; // data-driven mask transitions, same lazy pattern
             ExportEncoder encoder = new ExportEncoder();
 
@@ -2272,8 +2273,15 @@ public class OpenGLEditNative {
                     // and simple/transition layers must interleave correctly, not
                     // be grouped into two passes (see OpenGLEdit.computeFrameForTimestamp).
                     OpenGLEdit.EffectCommand groupEffect = null; // the own effect of the clip whose layers are being drawn into clipFxTarget
+                    // Blend modes (Desktop / iOS rules): nothing drawn below = drawn normally; inside a clip's own-effect layer
+                    // the mode waits for the finished layer.
+                    boolean backdrop = false, backdropBeforeGroup = false;
+                    int groupBlend = 0;
                     for (OpenGLEdit.FrameLayer layer : layers) {
                         if (layer.beginClipEffect != null) {
+                            backdropBeforeGroup = backdrop;
+                            backdrop = false;
+                            groupBlend = layer.groupBlendMode;
                             // A clip with its own effect: its layers (one, or a text clip's units) are drawn, blur / post passes
                             // included, into a transparent layer; the effect filters that layer alone; then the layer goes onto the
                             // frame (at the matching end marker).
@@ -2295,9 +2303,16 @@ public class OpenGLEditNative {
                                 GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA);
                                 if (effectRenderer == null) effectRenderer = new EffectLayerRenderer();
                                 effectRenderer.applyToLayer(groupEffect, clipFxTarget.getFramebufferId(), width, height);
-                                effectRenderer.composite(clipFxTarget.getTextureId(), width, height);
+                                if (groupBlend != 0 && backdropBeforeGroup) {
+                                    if (blender == null) blender = new ClipBlendRenderer();
+                                    blender.compositeTexture(0, clipFxTarget.getTextureId(), groupBlend, width, height);
+                                } else {
+                                    effectRenderer.composite(clipFxTarget.getTextureId(), width, height);
+                                }
                                 groupEffect = null;
                             }
+                            backdrop = true;
+                            groupBlend = 0;
                             continue;
                         }
                         if (layer.effect != null) {
@@ -2309,6 +2324,25 @@ public class OpenGLEditNative {
                         if (layer.simpleDraw != null) {
                             boolean hasBlur = layer.simpleDraw.blurSigmaPixels > 0f;
                             boolean hasPost = layer.simpleDraw.post != null;
+                            int blendMode = groupEffect != null ? 0 : layer.simpleDraw.blendMode;
+                            boolean blended = blendMode != 0 && backdrop;
+                            int frameFbo = screenFbo;
+                            if (blended && (hasBlur || hasPost) && blurScratchA == null) {
+                                // made before the blend layer is bound (creating a target binds the default framebuffer)
+                                blurScratchA = new OffscreenTarget();
+                                blurScratchA.create(width, height);
+                                blurScratchB = new OffscreenTarget();
+                                blurScratchB.create(width, height);
+                                blurShader = new GaussianBlurShader();
+                                blurShader.init();
+                                postFxShader = new PostFxShader();
+                                postFxShader.init();
+                            }
+                            if (blended) {
+                                // The finished clip (blur / post passes included) is built in a layer, then mixed with the frame.
+                                if (blender == null) blender = new ClipBlendRenderer();
+                                screenFbo = blender.beginLayer(width, height);
+                            }
                             if (hasBlur || hasPost) {
                                 // Whole-picture effects and / or in-animation blur: render the clip into a scratch layer,
                                 // run the post pass (exposure, edge fill / slide, squeeze, motion blur) over it, then the
@@ -2355,6 +2389,11 @@ public class OpenGLEditNative {
                                 renderDrawCommand(layer.simpleDraw, shader, imageShader, activeSources, activeImageSources,
                                         reportedNoFrame, reversedClipPaths, projectPath, timeoutUsPerStep, outputTimeSeconds, listener);
                             }
+                            if (blended) {
+                                screenFbo = frameFbo;
+                                blender.composite(frameFbo, blendMode);
+                            }
+                            backdrop = true;
                             continue;
                         }
 
@@ -2404,8 +2443,16 @@ public class OpenGLEditNative {
                         // Back to the main frame's own framebuffer - still the
                         // same EGL context/surface the whole time, only the FBO
                         // binding changed, so no eglMakeCurrent is needed here.
-                        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
-                        GLES20.glViewport(0, 0, width, height);
+                        int transitionBlend = groupEffect != null ? 0 : transition.blendMode();
+                        boolean transitionBlended = transitionBlend != 0 && backdrop;
+                        if (transitionBlended && maskRenderer == null && transition.mask != null) maskRenderer = new TransitionMaskRenderer();
+                        if (transitionBlended) {
+                            if (blender == null) blender = new ClipBlendRenderer();
+                            blender.beginLayer(width, height);       // the transition's result is built here, then blended
+                        } else {
+                            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
+                            GLES20.glViewport(0, 0, width, height);
+                        }
                         if (transition.mask != null) {
                             // Data-driven mask style: B revealed through the style's mask shape.
                             if (maskRenderer == null) maskRenderer = new TransitionMaskRenderer();
@@ -2414,6 +2461,8 @@ public class OpenGLEditNative {
                             blendShader.draw(transitionLayerA.getTextureId(), transitionLayerB.getTextureId(),
                                     transition.progress, TransitionBlendShader.styleToId(transition.style));
                         }
+                        if (transitionBlended) blender.composite(0, transitionBlend);
+                        backdrop = true;
                     }
 
                     profiler.begin(FrameProfiler.ENCODE);
@@ -2459,6 +2508,7 @@ public class OpenGLEditNative {
                 if (blurScratchA != null) blurScratchA.release();
                 if (blurScratchB != null) blurScratchB.release();
                 if (effectRenderer != null) effectRenderer.release();
+                if (blender != null) blender.release();
                 if (clipFxTarget != null) clipFxTarget.release();
                 if (maskRenderer != null) maskRenderer.release();
                 encoder.close();

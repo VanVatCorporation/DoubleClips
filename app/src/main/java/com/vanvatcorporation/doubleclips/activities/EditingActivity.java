@@ -1259,6 +1259,110 @@ public class EditingActivity extends AppCompatActivityImpl {
         LoggingManager.LogToToast(this, text);
     }
 
+    // ---- Blend (iOS BlendPanel / Desktop BlendSection) ------------------------------------------------------------
+    // How the clip mixes with what lower tracks drew (com.vanvatcorporation.doubleclips.ClipBlendMode): a grid of the 17 modes,
+    // each tile drawn with the mode's own maths; a pick is one undo step and the preview redraws.
+
+    private void showBlendPicker(Clip clip)
+    {
+        if (clip == null) {
+            new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_a_clip_first).show();
+            return;
+        }
+        if (clip.type != ClipType.VIDEO && clip.type != ClipType.IMAGE && clip.type != ClipType.TEXT) {
+            LoggingManager.LogToToast(this, getString(R.string.blend_not_for_this_clip));
+            return;
+        }
+        float d = getResources().getDisplayMetrics().density;
+        com.vanvatcorporation.doubleclips.ClipBlendMode[] modes = com.vanvatcorporation.doubleclips.ClipBlendMode.values();
+        String[] titles = getResources().getStringArray(R.array.blend_mode_titles);
+        com.vanvatcorporation.doubleclips.ClipBlendMode current =
+                clip.blendMode == null ? com.vanvatcorporation.doubleclips.ClipBlendMode.NORMAL : clip.blendMode;
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        int pad = Math.round(16 * d);
+        content.setPadding(pad, Math.round(8 * d), pad, 0);
+        android.widget.GridLayout grid = new android.widget.GridLayout(this);
+        grid.setColumnCount(4);
+        content.addView(grid);
+        TextView hint = new TextView(this);
+        hint.setText(R.string.blend_hint);
+        hint.setTextSize(12);
+        hint.setAlpha(0.7f);
+        hint.setPadding(0, Math.round(10 * d), 0, 0);
+        content.addView(hint);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(content);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.blend)
+                .setView(scroll)
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        int tile = Math.round(56 * d);
+        for (int i = 0; i < modes.length; i++) {
+            final com.vanvatcorporation.doubleclips.ClipBlendMode mode = modes[i];
+            LinearLayout cell = new LinearLayout(this);
+            cell.setOrientation(LinearLayout.VERTICAL);
+            cell.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+            int m = Math.round(4 * d);
+            cell.setPadding(m, m, m, m);
+            ImageView image = new ImageView(this);
+            image.setImageBitmap(blendTile(mode, 48));
+            image.setScaleType(ImageView.ScaleType.FIT_XY);
+            GradientDrawable frame = new GradientDrawable();
+            frame.setCornerRadius(6 * d);
+            frame.setStroke(Math.round((mode == current ? 2.5f : 1f) * d), mode == current ? 0xFF4FC3F7 : 0x33FFFFFF);
+            image.setBackground(frame);
+            int inset = Math.round(3 * d);
+            image.setPadding(inset, inset, inset, inset);
+            cell.addView(image, new LinearLayout.LayoutParams(tile, tile));
+            TextView label = new TextView(this);
+            label.setText(i < titles.length ? titles[i] : mode.title);
+            label.setTextSize(10);
+            label.setGravity(android.view.Gravity.CENTER);
+            label.setMaxLines(2);
+            cell.addView(label, new LinearLayout.LayoutParams(tile + Math.round(8 * d), LinearLayout.LayoutParams.WRAP_CONTENT));
+            cell.setOnClickListener(v -> {
+                dialog.dismiss();
+                setBlendMode(clip, mode);
+            });
+            grid.addView(cell);
+        }
+        dialog.show();
+    }
+
+    /** Sets the clip's blend mode as one undo step; the preview redraws. */
+    private void setBlendMode(Clip clip, com.vanvatcorporation.doubleclips.ClipBlendMode mode)
+    {
+        com.vanvatcorporation.doubleclips.ClipBlendMode before = clip.blendMode;
+        com.vanvatcorporation.doubleclips.ClipBlendMode after = mode == com.vanvatcorporation.doubleclips.ClipBlendMode.NORMAL ? null : mode;
+        if (before == after) return;
+        executeCommand(new ClipPropertyCommand<com.vanvatcorporation.doubleclips.ClipBlendMode>(this, clip, "Blend", before, after, (c, value) -> {
+            c.blendMode = value;
+            if (timelineRenderer != null) timelineRenderer.updateTime(currentTime, true);
+        }));
+    }
+
+    /** A picker tile: a warm horizontal ramp below, a cool vertical ramp on top, mixed by {@code mode} (its own maths). */
+    private static Bitmap blendTile(com.vanvatcorporation.doubleclips.ClipBlendMode mode, int size)
+    {
+        int[] px = new int[size * size];
+        for (int y = 0; y < size; y++) {
+            for (int x = 0; x < size; x++) {
+                float u = x / (float) (size - 1), v = y / (float) (size - 1);
+                float[] below = {0.95f - 0.5f * u, 0.55f + 0.3f * u, 0.2f + 0.2f * u};
+                float[] top = {0.15f + 0.7f * v, 0.35f + 0.25f * (1 - v), 0.9f - 0.6f * v};
+                float[] c = mode.composite(below, top, 1f);
+                px[y * size + x] = 0xFF000000 | (Math.round(clamp01(c[0]) * 255) << 16) | (Math.round(clamp01(c[1]) * 255) << 8) | Math.round(clamp01(c[2]) * 255);
+            }
+        }
+        return Bitmap.createBitmap(px, size, size, Bitmap.Config.ARGB_8888);
+    }
+
+    private static float clamp01(float v) { return v < 0f ? 0f : (v > 1f ? 1f : v); }
+
     public void deleteAllClipWithName(String name)
     {
         for (Track track : timeline.tracks) {
@@ -2008,6 +2112,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         toolbarClip.findViewById(R.id.chromaMediaButton).setOnClickListener(v -> {
             if (chromaController != null) chromaController.open();
         });
+        toolbarClip.findViewById(R.id.blendMediaButton).setOnClickListener(v -> showBlendPicker(selectedClip));
         toolbarClip.findViewById(R.id.detachAudioButton).setOnClickListener(v -> detachAudioUndoable(selectedClip));
         toolbarClip.findViewById(R.id.audioMediaButton).setOnClickListener(v -> {
             if (audioEditSpecificAreaScreen != null) audioEditSpecificAreaScreen.openForSelection();
@@ -7297,6 +7402,13 @@ public class EditingActivity extends AppCompatActivityImpl {
         public List<ChromaKey> chromaKeys = null;
 
         /**
+         * How the clip mixes with what is drawn below it (the Blend panel), see {@link com.vanvatcorporation.doubleclips.ClipBlendMode};
+         * null = normal. Same JSON as iOS and Desktop ("blendMode"); effect and audio clips have none.
+         */
+        @Expose
+        public com.vanvatcorporation.doubleclips.ClipBlendMode blendMode = null;
+
+        /**
          * Frame interpolation of this clip (the Motion panel), see {@link ClipOpticalFlow}; null = off. Same JSON as iOS and
          * desktop ("opticalFlow").
          */
@@ -7399,6 +7511,7 @@ public class EditingActivity extends AppCompatActivityImpl {
 
             this.keyframes = new AnimatedProperty(clip.keyframes);
             this.chromaKeys = ChromaKey.copyAll(clip.chromaKeys);
+            this.blendMode = clip.blendMode;
             this.opticalFlow = clip.opticalFlow == null ? null : new ClipOpticalFlow(clip.opticalFlow);
             this.motionBlur = clip.motionBlur == null ? null : new ClipMotionBlur(clip.motionBlur);
 

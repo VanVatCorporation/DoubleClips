@@ -204,13 +204,9 @@ public final class ClipCombiner {
         return out;
     }
 
-    /** The blend mode another platform wrote (this build has no blend mode of its own, it keeps the key as it is); "normal" = none. */
-    private static String blend(Clip c) {
-        JsonObject keys = c.getUnknownKeys();
-        JsonElement e = keys == null ? null : keys.get("blendMode");
-        if (e == null || e.isJsonNull()) return null;
-        String s = e.toString();
-        return "\"normal\"".equals(s) ? null : s;
+    /** The clip's blend mode; normal = none. */
+    private static ClipBlendMode blend(Clip c) {
+        return c.blendMode == ClipBlendMode.NORMAL ? null : c.blendMode;
     }
 
     private static String emptyToNull(String s) {
@@ -287,16 +283,7 @@ public final class ClipCombiner {
             m.motionBlur = right.motionBlur == null ? null : new ClipMotionBlur(right.motionBlur);
             m.additionalFFmpegCommand = right.additionalFFmpegCommand;
             m.comboAnimation = new AnimationClip(right.comboAnimation);
-            // The blend mode is the other platform's key: carry the second clip's.
-            JsonObject keys = m.getUnknownKeys();
-            JsonObject theirs = right.getUnknownKeys();
-            JsonElement blend = theirs == null ? null : theirs.get("blendMode");
-            if (blend != null) {
-                if (keys == null) { keys = new JsonObject(); m.setUnknownKeys(keys); }
-                keys.add("blendMode", blend.deepCopy());
-            } else if (keys != null) {
-                keys.remove("blendMode");
-            }
+            m.blendMode = right.blendMode;
         }
         m.isLockedForTemplate = left.isLockedForTemplate || right.isLockedForTemplate;
         m.reversedCopy = left.reversedCopy != null ? left.reversedCopy : right.reversedCopy;   // one copy of the source, shared
