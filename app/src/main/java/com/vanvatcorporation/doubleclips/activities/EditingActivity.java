@@ -1,7 +1,6 @@
 package com.vanvatcorporation.doubleclips.activities;
 
 import com.vanvatcorporation.doubleclips.AudioDenoise;
-import com.vanvatcorporation.doubleclips.AudioDuck;
 import com.vanvatcorporation.doubleclips.AudioFx;
 import com.vanvatcorporation.doubleclips.AudioPitch;
 import com.vanvatcorporation.doubleclips.ClipEndSnap;
@@ -2743,6 +2742,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             }
         }
 
+        timelineRenderer.setPreviewSpeed(currentPreviewSpeed());   // before the clips start their sound
         timelineRenderer.startPlayAt(currentTime);
         // Driven by the display refresh (Choreographer) instead of Handler.postDelayed: the old loop waited a whole
         // frame interval AFTER its work (and measured "time spent" before the heavy part), so at 30 fps it ticked
@@ -2761,6 +2761,7 @@ public class EditingActivity extends AppCompatActivityImpl {
                 float activeFps = previewFpsRuntime > 0 ? previewFpsRuntime : settings.frameRate;
                 float playbackSpeed = activeFps / settings.frameRate;
                 long targetIntervalNanos = (long) (1_000_000_000f / activeFps);
+                timelineRenderer.setPreviewSpeed(currentPreviewSpeed());   // a speed changed during playback applies at once
 
                 if (lastVsyncNanos >= 0) {
                     float elapsed = (frameTimeNanos - lastVsyncNanos) / 1_000_000_000f;
@@ -2801,9 +2802,20 @@ public class EditingActivity extends AppCompatActivityImpl {
         choreographer.postFrameCallback(playbackFrameCallback);
     }
 
+    /**
+     * The speed the preview's SOUND plays at: the preview speed while playing forwards (time-stretched, pitch kept, like iOS),
+     * 1 otherwise (scrub bursts, reverse).
+     */
+    private float currentPreviewSpeed() {
+        if (isPlayingInReverse) return 1f;
+        float activeFps = previewFpsRuntime > 0 ? previewFpsRuntime : settings.frameRate;
+        return activeFps / settings.frameRate;
+    }
+
     private void stopPlayback(boolean recreateTimeline) {
         boolean wasPlaying = isPlaying;
         isPlaying = false;
+        if (timelineRenderer != null) timelineRenderer.setPreviewSpeed(1f);   // scrubbing sounds at 1x
 
         if (playbackFrameCallback != null) {
             Choreographer.getInstance().removeFrameCallback(playbackFrameCallback);
@@ -9452,6 +9464,22 @@ frameRate = 60;
                 t.setVolume(TimelineRenderer.projectMuted || trackMuted ? 0f : 1f);
             } catch (RuntimeException ignored) {
             }
+            applyPreviewSpeed();   // every place that starts the sound calls this: the speed goes with it
+        }
+
+        /** Plays this clip's sound at the preview speed, pitch kept (see TimelineRenderer.previewSpeed). */
+        void applyPreviewSpeed() {
+            AudioTrack t = audioTrack;
+            if (t == null || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) return;
+            float speed = Math.max(0.25f, Math.min(4f, TimelineRenderer.previewSpeed));
+            try {
+                android.media.PlaybackParams p = t.getPlaybackParams();
+                if (Math.abs(p.getSpeed() - speed) < 1e-3f && Math.abs(p.getPitch() - 1f) < 1e-3f) return;
+                t.setPlaybackParams(p.setSpeed(speed).setPitch(1f)
+                        .setAudioFallbackMode(android.media.PlaybackParams.AUDIO_FALLBACK_MODE_DEFAULT));
+            } catch (RuntimeException ignored) {
+                // a speed this device's time-stretcher refuses: the sound stays at 1x, as before
+            }
         }
 
         // Preallocate once as a field — not every call
@@ -10866,6 +10894,23 @@ frameRate = 60;
     public static class TimelineRenderer {
         /** "Mute project" of a voiceover take: every clip's preview sound is silent (the clock keeps running). */
         static volatile boolean projectMuted;
+        /**
+         * The preview speed the clips' sound plays at. Before, the sound always played at 1x while the playhead moved at the
+         * preview speed: at 0.5x each clip's sound finished half way through the clip and was then silent until the next clip
+         * (it sounded like scrubbing). Each clip's AudioTrack now plays at this speed with its pitch kept (PlaybackParams,
+         * Android's own time-stretcher; iOS: AVPlayer rate + timeDomain).
+         */
+        static volatile float previewSpeed = 1f;
+
+        /** Sets {@link #previewSpeed} and applies it to the clips' sound right away. */
+        public void setPreviewSpeed(float speed) {
+            if (!(speed > 0f)) speed = 1f;
+            if (Math.abs(speed - previewSpeed) < 1e-4f) return;
+            previewSpeed = speed;
+            for (List<ClipRenderer> layer : trackLayers) {
+                for (ClipRenderer cr : layer) cr.applyPreviewSpeed();
+            }
+        }
 
         /** A track's mute switch changed: its clips' preview sound follows at once (matched by clip, so a reorder cannot confuse it). */
         public void setTrackMuted(Track track) {
