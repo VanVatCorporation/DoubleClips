@@ -22,7 +22,9 @@ public final class VoiceDspSelfTest {
 
     public static void main(String[] args) {
         enhancer();
+        cleanup();
         echo();
+        residualEcho();
         System.exit(failures == 0 ? 0 : 1);
     }
 
@@ -76,6 +78,67 @@ public final class VoiceDspSelfTest {
         double peak = 0;
         for (float v : f) peak = Math.max(peak, Math.abs(v));
         check("normalised to about -3 dBFS", peak > 0.55 && peak < 0.95, String.format("peak %.3f (%.1f dBFS)", peak, 20 * Math.log10(peak)));
+    }
+
+    /** "Echo reduction" alone (Mute project on, so nothing to cancel): the background noise still goes, the voice stays. */
+    private static void cleanup() {
+        int rate = 44100, n = rate * 5;
+        Random rnd = new Random(5);
+        float[] x = new float[n];
+        for (int i = 0; i < n; i++) {
+            double t = i / (double) rate;
+            double voice = t >= 1 ? 0.25 * Math.sin(2 * Math.PI * 300 * t) + 0.10 * Math.sin(2 * Math.PI * 900 * t) : 0;
+            x[i] = (float) (rnd.nextGaussian() * 0.02 + voice);
+        }
+        float[] y = VoiceEnhancer.process(x, rate, VoiceEnhancer.Options.echoCleanup(), null);
+        double nb = VoiceEnhancer.rms(x, rate / 10, rate * 9 / 10), na = VoiceEnhancer.rms(y, rate / 10, rate * 9 / 10);
+        check("echo reduction alone: background noise lowered", db(nb, na) >= 8, String.format("%.1f dB (want >= 8)", db(nb, na)));
+        double expected = Math.sqrt((0.25 * 0.25 + 0.10 * 0.10) / 2);
+        double va = VoiceEnhancer.rms(y, rate * 2, rate * 4);
+        check("echo reduction alone: voice level kept within 1 dB", Math.abs(db(va, expected)) <= 1.0,
+                String.format("%.2f dB off", db(va, expected)));
+    }
+
+    /**
+     * A loudspeaker that distorts (tanh) and a voice from 4 s: the linear filter leaves a residue; the cleanup given the
+     * echo estimate must take most of it out of the voice-free part and keep the voice.
+     */
+    private static void residualEcho() {
+        int rate = 44100, n = rate * 8;
+        Random rnd = new Random(13);
+        float[] ref = new float[n];
+        double[] freq = new double[10], ph = new double[10];
+        for (int k = 0; k < 10; k++) { freq[k] = 200 + rnd.nextDouble() * 2500; ph[k] = rnd.nextDouble() * 6.28; }
+        for (int i = 0; i < n; i++) {
+            double t = i / (double) rate, v = 0;
+            for (int k = 0; k < 10; k++) v += Math.sin(2 * Math.PI * freq[k] * t + ph[k]) * (0.5 + 0.5 * Math.sin(2 * Math.PI * (0.2 + 0.13 * k) * t));
+            ref[i] = (float) (v * 0.07);
+        }
+        int d1 = (int) (0.09 * rate);
+        float[] mic = new float[n], voice = new float[n];
+        for (int i = 0; i < n; i++) {
+            double t = i / (double) rate;
+            double e = i >= d1 ? 0.5 * Math.tanh(2.5 * ref[i - d1]) / 2.5 * 2 : 0;    // a speaker driven into its knee
+            voice[i] = t >= 4 ? (float) (0.2 * Math.sin(2 * Math.PI * 220 * t) + 0.08 * Math.sin(2 * Math.PI * 660 * t)) : 0f;
+            mic[i] = (float) (e + voice[i] + rnd.nextGaussian() * 0.002);
+        }
+        EchoCanceller.Result r = EchoCanceller.cancel(mic, ref, rate, null);
+        float[] y = VoiceEnhancer.process(r.output, rate, VoiceEnhancer.Options.echoCleanup(), r.echoEstimate, null);
+        double before = VoiceEnhancer.rms(mic, rate, rate * 4);
+        double linear = VoiceEnhancer.rms(r.output, rate, rate * 4);
+        double after = VoiceEnhancer.rms(y, rate, rate * 4);
+        check("residual echo: cleanup takes out more than the filter alone", db(linear, after) >= 3,
+                String.format("filter %.1f dB, with cleanup %.1f dB (applied=%s)", db(before, linear), db(before, after), r.applied));
+        double vExp = VoiceEnhancer.rms(voice, rate * 5, rate * 8);
+        double vKeep = VoiceEnhancer.rms(y, rate * 5, rate * 8);   // (the high-pass shifts the phase: compare levels, not samples)
+        check("residual echo: voice kept within 1.5 dB", Math.abs(db(vKeep, vExp)) <= 1.5,
+                String.format("%.2f dB off", db(vKeep, vExp)));
+        VoiceEnhancer.Options strong = VoiceEnhancer.Options.enhance();
+        strong.normalise = false;
+        float[] z = VoiceEnhancer.process(r.output, rate, strong, r.echoEstimate, null);
+        double strongAfter = VoiceEnhancer.rms(z, rate, rate * 4);
+        check("residual echo: Enhance voice removes more than Echo reduction", db(after, strongAfter) >= 3,
+                String.format("echo reduction %.1f dB, enhance %.1f dB", db(before, after), db(before, strongAfter)));
     }
 
     private static void echo() {

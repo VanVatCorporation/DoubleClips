@@ -34,6 +34,12 @@ public final class EchoCanceller {
         public double correlation;           // 0..1, how clearly the echo was found
         public boolean applied;
         public double reductionDb;           // how much quieter the signal got where the reference was loud
+        /**
+         * What was subtracted (the echo the filter predicted), full rate, or null when nothing was applied. The cleanup
+         * after this ({@link VoiceEnhancer}, given this array) uses it to take out the echo the linear filter left behind:
+         * a loudspeaker and a room are never quite linear, and that residue is what makes "echo reduction" sound unfinished.
+         */
+        public float[] echoEstimate;
     }
 
     private static final int TARGET_RATE = 11025;
@@ -78,12 +84,14 @@ public final class EchoCanceller {
 
         // 3. upsample the estimate (linear) and subtract
         float[] out = Arrays.copyOf(mic, n);
+        float[] full = new float[n];
         for (int i = 0; i < n; i++) {
             double pos = i / (double) d;
             int k = (int) pos;
             if (k >= len - 1) { k = len - 2; if (k < 0) break; }
             double f = pos - k;
-            out[i] -= (float) (est[k] * (1 - f) + est[k + 1] * f);
+            full[i] = (float) (est[k] * (1 - f) + est[k + 1] * f);
+            out[i] -= full[i];
         }
         // Where the reference was loud: how much quieter did the signal get?
         double before = 0, after = 0;
@@ -95,6 +103,7 @@ public final class EchoCanceller {
         }
         r.reductionDb = before > 0 && after > 0 ? 10 * Math.log10(before / after) : 0;
         r.output = out;
+        r.echoEstimate = full;
         r.applied = true;
         report(progress, 1.0);
         return r;

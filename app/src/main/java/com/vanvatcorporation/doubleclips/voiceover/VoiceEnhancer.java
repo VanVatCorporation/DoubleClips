@@ -7,14 +7,24 @@ import java.util.Arrays;
  * javax.sound, no Android / Apple types, so the same code can be copied to the Android app as it is and ported line by
  * line to Swift.
  * <p>
- * The chain, in order:
+ * Two strengths, one chain (both keep the voice first, best effort):
+ * <ul>
+ *   <li>{@link Options#echoCleanup()} - the "Echo reduction" switch: after {@link EchoCanceller} took out the project's
+ *       sound, a light pass removes what it left (the residual echo) and the steady background noise.</li>
+ *   <li>{@link Options#enhance()} - the "Enhance voice" switch: the same job done harder, plus clicks, a gate, a little
+ *       presence and an even level.</li>
+ * </ul>
+ * The chain, in order (each step is switched by the options):
  * <ol>
  *   <li><b>High-pass</b> (80 Hz, 4th order): rumble, desk thumps, the low part of plosive pops.</li>
  *   <li><b>De-click</b>: short broadband spikes (mouth clicks, digital ticks) are replaced by a straight line.</li>
- *   <li><b>Noise reduction</b>: STFT spectral subtraction. The noise profile is the average spectrum of the quietest
- *       ~0.5 s of the take (so a take should contain a moment of silence), over-subtraction 1.5, spectral floor 0.1
- *       (-20 dB, keeps the result from sounding "underwater"), gains smoothed over frequency and time.</li>
- *   <li><b>Gentle gate</b>: what is still below the speech level for a while is lowered by about 10 dB (not muted).</li>
+ *   <li><b>Noise and residual-echo reduction</b>: an STFT Wiener filter with decision-directed SNR (Ephraim-Malah), which
+ *       leaves far less "musical noise" than plain spectral subtraction. Per bin, the thing to remove is the background
+ *       noise (the average spectrum of the quietest ~0.5 s of the take; a project playing all through the take is part
+ *       of it too) plus, when an echo estimate is given, a share of that estimate (what the echo filter could not take
+ *       out). The gain never goes below a floor, so the voice never sounds "underwater".</li>
+ *   <li><b>Gentle gate</b>: what is still below the speech level for a while is lowered (not muted).</li>
+ *   <li><b>Presence</b>: +2 dB around 3.5 kHz, where consonants live.</li>
  *   <li><b>Normalise</b> to about -3 dBFS (peak, ignoring the very loudest 0.05 % so one click cannot decide), then a
  *       soft limiter so nothing clips.</li>
  * </ol>
@@ -25,18 +35,44 @@ public final class VoiceEnhancer {
     private VoiceEnhancer() {
     }
 
-    /** What to run. The defaults are the "Enhance voice" switch. */
+    /** What to run. The defaults are the "Enhance voice" switch ({@link #enhance()}). */
     public static final class Options {
         public boolean highPass = true;
         public double highPassHz = 80;
         public boolean declick = true;
         public boolean denoise = true;
-        public double overSubtraction = 1.5;
-        public double spectralFloor = 0.1;
+        /** How much more noise to assume than measured (amplitude): higher removes more, and more of the voice's edges. */
+        public double overSubtraction = 1.6;
+        /** The lowest gain a bin can get (0.08 = -22 dB). */
+        public double spectralFloor = 0.08;
+        /** Share of the echo estimate (amplitude) treated as residual echo still in the take; 0 = ignore it. */
+        public double echoSuppression = 0.6;
         public boolean gate = true;
-        public double gateReductionDb = -10;
+        public double gateReductionDb = -14;
+        public boolean presence = true;
         public boolean normalise = true;
         public double targetPeakDb = -3;
+
+        /** "Enhance voice": the full chain, strong. */
+        public static Options enhance() {
+            return new Options();
+        }
+
+        /**
+         * "Echo reduction" on its own: the project's sound left after {@link EchoCanceller} and the steady background
+         * noise come out, lightly; nothing else about the voice changes (no gate, no EQ, no level change).
+         */
+        public static Options echoCleanup() {
+            Options o = new Options();
+            o.declick = false;
+            o.overSubtraction = 1.0;
+            o.spectralFloor = 0.25;          // -12 dB at most
+            o.echoSuppression = 0.35;
+            o.gate = false;
+            o.presence = false;
+            o.normalise = false;
+            return o;
+        }
     }
 
     /** Progress callback, 0..1 (may be null). Called from the calling thread. */
@@ -45,15 +81,30 @@ public final class VoiceEnhancer {
     }
 
     public static float[] process(float[] in, int rate, Options o, Progress progress) {
+        return process(in, rate, o, null, progress);
+    }
+
+    /**
+     * @param echoEstimate what {@link EchoCanceller} subtracted ({@code Result.echoEstimate}), same length and rate as
+     *                     {@code in}, or null: its residue is removed together with the noise.
+     */
+    public static float[] process(float[] in, int rate, Options o, float[] echoEstimate, Progress progress) {
         if (in == null || in.length == 0) return in == null ? new float[0] : in;
         float[] x = Arrays.copyOf(in, in.length);
-        if (o.highPass) highPass(x, rate, o.highPassHz);
+        float[] echo = echoEstimate != null && echoEstimate.length == x.length && o.echoSuppression > 0
+                ? Arrays.copyOf(echoEstimate, echoEstimate.length) : null;
+        if (o.highPass) {
+            highPass(x, rate, o.highPassHz);
+            if (echo != null) highPass(echo, rate, o.highPassHz);   // compared bin by bin with x: same filtering
+        }
         report(progress, 0.05);
         if (o.declick) declick(x, rate);
         report(progress, 0.10);
-        if (o.denoise) x = denoise(x, rate, o.overSubtraction, o.spectralFloor, p -> report(progress, 0.10 + 0.80 * p));
+        if (o.denoise) x = denoise(x, rate, o.overSubtraction, o.spectralFloor, echo, o.echoSuppression,
+                p -> report(progress, 0.10 + 0.80 * p));
         report(progress, 0.92);
         if (o.gate) gate(x, rate, o.gateReductionDb);
+        if (o.presence) peaking(x, rate, 3500, 0.8, 2.0);
         report(progress, 0.96);
         if (o.normalise) normalise(x, o.targetPeakDb);
         report(progress, 1.0);
@@ -123,6 +174,10 @@ public final class VoiceEnhancer {
     // ---- 3. noise reduction ------------------------------------------------------------------------
 
     static float[] denoise(float[] x, int rate, double over, double floor, Progress progress) {
+        return denoise(x, rate, over, floor, null, 0, progress);
+    }
+
+    static float[] denoise(float[] x, int rate, double over, double floor, float[] echo, double echoShare, Progress progress) {
         int n = x.length;
         int N = Fft.nextPow2((int) Math.round(rate * 0.023));   // ~23 ms frame: 1024 at 44.1 kHz
         N = Math.max(256, N);
@@ -163,19 +218,23 @@ public final class VoiceEnhancer {
             for (int k = 0; k < bins; k++) noise[k] += re[k] * re[k] + im[k] * im[k];
         }
         for (int k = 0; k < bins; k++) noise[k] /= want;
-        double[] noiseMag = new double[bins];                    // smoothed over 5 bins, as a magnitude
+        double[] noisePow = new double[bins];                    // smoothed over 5 bins, times the over-estimate
         for (int k = 0; k < bins; k++) {
             double sum = 0; int c = 0;
             for (int d = -2; d <= 2; d++) { int j = k + d; if (j >= 0 && j < bins) { sum += noise[j]; c++; } }
-            noiseMag[k] = Math.sqrt(sum / c);
+            noisePow[k] = over * over * sum / c + 1e-14;
         }
 
         // Pass 2: gain per bin, overlap-add. Frames start at -(N - H) so every sample is covered by four frames.
         float[] out = new float[n];
         double[] norm = new double[n];
-        double[] prev = new double[bins];
-        Arrays.fill(prev, 1.0);
+        double[] prevGain = new double[bins];                    // decision-directed memory: last gain and power
+        double[] prevPow = new double[bins];
         double[] g = new double[bins];
+        double[] er = echo != null ? new double[N] : null, ei = echo != null ? new double[N] : null;
+        final double alpha = 0.98, xiMin = Math.pow(10, -25 / 10.0);
+        final double share2 = echoShare * echoShare;
+        boolean first = true;
         int start = -(N - H);
         int total = (n - start + H - 1) / H;
         int done = 0;
@@ -186,19 +245,32 @@ public final class VoiceEnhancer {
                 im[i] = 0;
             }
             fft.forward(re, im);
-            for (int k = 0; k < bins; k++) {
-                double mag = Math.sqrt(re[k] * re[k] + im[k] * im[k]) + 1e-12;
-                g[k] = Math.max(floor, 1 - over * noiseMag[k] / mag);
+            if (er != null) {
+                for (int i = 0; i < N; i++) {
+                    int idx = s + i;
+                    er[i] = (idx >= 0 && idx < n) ? echo[idx] * win[i] : 0;
+                    ei[i] = 0;
+                }
+                fft.forward(er, ei);
             }
-            // smooth over frequency (3 taps), then over time (fast attack, slower release)
-            double[] gs = new double[bins];
+            for (int k = 0; k < bins; k++) {
+                double pow = re[k] * re[k] + im[k] * im[k];
+                double lambda = noisePow[k];
+                if (er != null) lambda += share2 * (er[k] * er[k] + ei[k] * ei[k]);   // residual echo, this frame
+                double gamma = pow / lambda;                                           // a posteriori SNR
+                double xi = first ? Math.max(gamma - 1, 0)
+                        : alpha * prevGain[k] * prevGain[k] * prevPow[k] / lambda + (1 - alpha) * Math.max(gamma - 1, 0);
+                xi = Math.max(xi, xiMin);                                              // a priori SNR
+                double gain = xi / (1 + xi);                                           // Wiener
+                prevGain[k] = gain;
+                prevPow[k] = pow;
+                g[k] = Math.max(floor, gain);
+            }
+            first = false;
+            // smooth over frequency (3 taps): softens isolated bins
             for (int k = 0; k < bins; k++) {
                 double a = g[Math.max(0, k - 1)], b = g[k], c = g[Math.min(bins - 1, k + 1)];
-                gs[k] = 0.25 * a + 0.5 * b + 0.25 * c;
-            }
-            for (int k = 0; k < bins; k++) {
-                double t = gs[k] >= prev[k] ? 0.7 * gs[k] + 0.3 * prev[k] : 0.2 * gs[k] + 0.8 * prev[k];
-                prev[k] = t;
+                double t = Math.max(floor, 0.25 * a + 0.5 * b + 0.25 * c);
                 re[k] *= t;
                 im[k] *= t;
                 if (k > 0 && k < N / 2) { re[N - k] = re[k]; im[N - k] = -im[k]; }   // keep it a real signal
@@ -214,6 +286,27 @@ public final class VoiceEnhancer {
         }
         for (int i = 0; i < n; i++) if (norm[i] > 1e-6) out[i] /= (float) norm[i];
         return out;
+    }
+
+    // ---- presence EQ -------------------------------------------------------------------------------
+
+    /** RBJ peaking EQ, in place. */
+    static void peaking(float[] x, int rate, double hz, double q, double gainDb) {
+        if (hz <= 0 || hz >= rate / 2.0) return;
+        double A = Math.pow(10, gainDb / 40);
+        double w0 = 2 * Math.PI * hz / rate;
+        double alpha = Math.sin(w0) / (2 * q);
+        double cosw = Math.cos(w0);
+        double a0 = 1 + alpha / A;
+        double b0 = (1 + alpha * A) / a0, b1 = -2 * cosw / a0, b2 = (1 - alpha * A) / a0;
+        double a1 = -2 * cosw / a0, a2 = (1 - alpha / A) / a0;
+        double x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+        for (int i = 0; i < x.length; i++) {
+            double xi = x[i];
+            double y = b0 * xi + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+            x2 = x1; x1 = xi; y2 = y1; y1 = y;
+            x[i] = (float) y;
+        }
     }
 
     // ---- 4. gate -----------------------------------------------------------------------------------
