@@ -47,8 +47,22 @@ public class AudioUtils {
             spanSec = Math.max(0.05f, (float) clip.timeMap().sourceOffset(Math.max(0.05f, clip.duration)));
         }
         int count = (int) Math.max(1, Math.min(MAX_WAVEFORM_LEVELS, Math.ceil(spanSec * (double) WAVEFORM_LEVELS_PER_SECOND)));
-        return new WaveformLevels(decodeBarLevels(filePath, startSec, spanSec, count), startSec, spanSec);
+        // Many clips cut from one source (a long recording split into scenes) all ask for the whole source: it is decoded once.
+        java.io.File f = new java.io.File(filePath);
+        String key = filePath + "|" + f.length() + "|" + f.lastModified() + "|" + startSec + "|" + spanSec + "|" + count;
+        synchronized (WAVEFORM_CACHE) {
+            WaveformLevels known = WAVEFORM_CACHE.get(key);
+            if (known != null) return known;
+        }
+        WaveformLevels made = new WaveformLevels(decodeBarLevels(filePath, startSec, spanSec, count), startSec, spanSec);
+        synchronized (WAVEFORM_CACHE) { WAVEFORM_CACHE.put(key, made); }
+        return made;
     }
+
+    /** The last waveforms decoded (the levels are only read, never changed, so clips share them). */
+    private static final java.util.Map<String, WaveformLevels> WAVEFORM_CACHE = new java.util.LinkedHashMap<String, WaveformLevels>(16, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(java.util.Map.Entry<String, WaveformLevels> eldest) { return size() > 48; }
+    };
 
     /**
      * Loudness (RMS, 0..1) of each of {@code barCount} equal slices of {@code spanSec} seconds of the file's audio from {@code startSec}. The samples are folded into the

@@ -69,14 +69,7 @@ public class ImageGroupView extends RelativeLayout {
         labelParams.addRule(RelativeLayout.CENTER_VERTICAL);
         addView(processingLabel, labelParams);
 
-        // Loading indicator
-        loadingIndicator = new android.widget.ProgressBar(context, null, android.R.attr.progressBarStyleSmall);
-        RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.addRule(RelativeLayout.CENTER_VERTICAL);
-        lp.leftMargin = 15;
-        loadingIndicator.setLayoutParams(lp);
-        loadingIndicator.setVisibility(GONE); // Hidden by default
-        addView(loadingIndicator);
+        // Loading indicator: made the first time it is shown (a long project has many clips that never show one).
     }
 
 
@@ -169,11 +162,19 @@ public class ImageGroupView extends RelativeLayout {
     }
 
     public void showLoading() {
+        if (loadingIndicator == null) {
+            loadingIndicator = new android.widget.ProgressBar(getContext(), null, android.R.attr.progressBarStyleSmall);
+            RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.addRule(RelativeLayout.CENTER_VERTICAL);
+            lp.leftMargin = 15;
+            loadingIndicator.setLayoutParams(lp);
+            addView(loadingIndicator);
+        }
         loadingIndicator.setVisibility(VISIBLE);
     }
 
     public void hideLoading() {
-        loadingIndicator.setVisibility(GONE);
+        if (loadingIndicator != null) loadingIndicator.setVisibility(GONE);
     }
 
 }
