@@ -206,9 +206,9 @@ public final class VoiceoverController {
 
         final float start = startTime;
         final int onTrack = track;
-        final boolean doEcho = echo, doEnhance = enhance;
+        final boolean doEcho = echo, doEnhance = enhance, wasMuted = muted;
         try {
-            worker.execute(() -> process(take, rate, start, onTrack, doEcho && !systemAec, doEnhance, doEcho && systemAec));
+            worker.execute(() -> process(take, rate, start, onTrack, doEcho, doEnhance, wasMuted, systemAec));
         } catch (RuntimeException rejected) {                // the worker was shut down with the editor
             host.liveHide();
         }
@@ -216,22 +216,35 @@ public final class VoiceoverController {
 
     // ---- processing (background thread) ----------------------------------------------------------------
 
-    private void process(float[] take, int rate, float start, int onTrack, boolean doEcho, boolean doEnhance, boolean systemHandled) {
+    /**
+     * What the two switches do (same as Desktop's VoiceoverController):
+     * Echo reduction takes the project's sound the microphone heard out ({@link EchoCanceller}, then its residue) and the
+     * steady background noise, lightly; Enhance voice does the same at a higher level (it also takes the project's sound
+     * out), plus clicks, a gate, presence and an even level. With Mute project on, or when the system's echo canceller
+     * already ran on the microphone, the slow echo search is skipped and only the cleanup runs.
+     */
+    private void process(float[] take, int rate, float start, int onTrack, boolean doEcho, boolean doEnhance,
+                         boolean projectMuted, boolean systemHandled) {
         float[] x = take;
         String note = null;
         try {
-            if (doEcho) {
-                status(host.activity().getString(R.string.voiceover_reducing_echo, 0));
-                float[] ref = host.audioReference(start, take.length / (double) rate, rate);
-                EchoCanceller.Result res = EchoCanceller.cancel(x, ref, rate,
-                        p -> status(host.activity().getString(R.string.voiceover_reducing_echo, (int) Math.round(p * 100))));
-                x = res.output;
-                if (!res.applied) note = host.activity().getString(R.string.voiceover_no_echo_found);
-            }
-            if (doEnhance) {
-                status(host.activity().getString(R.string.voiceover_enhancing, 0));
-                x = VoiceEnhancer.process(x, rate, new VoiceEnhancer.Options(),
-                        p -> status(host.activity().getString(R.string.voiceover_enhancing, (int) Math.round(p * 100))));
+            if (doEcho || doEnhance) {
+                final int label = doEnhance ? R.string.voiceover_enhancing : R.string.voiceover_reducing_echo;
+                status(host.activity().getString(label, 0));
+                float[] echoEstimate = null;
+                boolean search = !projectMuted && !systemHandled;
+                if (search) {
+                    float[] ref = host.audioReference(start, take.length / (double) rate, rate);
+                    EchoCanceller.Result res = EchoCanceller.cancel(x, ref, rate,
+                            p -> status(host.activity().getString(label, (int) Math.round(p * 50))));
+                    x = res.output;
+                    echoEstimate = res.echoEstimate;
+                    if (!res.applied && doEcho && !doEnhance) note = host.activity().getString(R.string.voiceover_no_echo_found);
+                }
+                final int from = search ? 50 : 0;
+                VoiceEnhancer.Options options = doEnhance ? VoiceEnhancer.Options.enhance() : VoiceEnhancer.Options.echoCleanup();
+                x = VoiceEnhancer.process(x, rate, options, echoEstimate,
+                        p -> status(host.activity().getString(label, (int) Math.round(from + p * (100 - from)))));
             }
             File clipsDir = new File(host.projectPath(), Constants.DEFAULT_CLIP_DIRECTORY);
             String base = nextName(clipsDir);
