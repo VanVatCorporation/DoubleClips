@@ -6129,14 +6129,14 @@ public class EditingActivity extends AppCompatActivityImpl {
             Clip other = track.clips.get(i);
             // Snap ghost start to other end
             if (Math.abs(at.startTime - (other.startTime + other.duration)) <= Constants.TRACK_CLIPS_SNAP_THRESHOLD_SECONDS) {
-                addTransitionBridge(other, at, 0.2f);
+                addTransitionBridge(other, at, Constants.TRANSITION_DEFAULT_SECONDS);
             }
             else {
                 other.setEndTransitionEnabled(false);
             }
             // Snap ghost end to other start
             if (Math.abs((at.startTime + at.duration) - other.startTime) <= Constants.TRACK_CLIPS_SNAP_THRESHOLD_SECONDS) {
-                addTransitionBridge(at, other, 0.2f);
+                addTransitionBridge(at, other, Constants.TRANSITION_DEFAULT_SECONDS);
             }
             else {
                 at.setEndTransitionEnabled(false);
