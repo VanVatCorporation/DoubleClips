@@ -30,4 +30,9 @@
     <string name="voiceover_add_failed">The recording was saved as %1$s but adding it to the timeline failed: %2$s</string>
     <string name="voiceover_done_note">Done (%1$s)</string>
     <string name="voiceover_no_echo_found">no project sound was heard</string>
+    <string name="voice_cleanup">Voice clean-up</string>
+    <string name="voice_cleanup_off">Off</string>
+    <string name="voice_cleanup_hint">Removes the project\'s sound picked up while recording a voiceover, or background noise; Enhance voice does it more strongly and evens out the level.</string>
+    <string name="voice_cleanup_ready">The cleaned copy plays in the preview and the export. Off plays the original again.</string>
+    <string name="voice_cleanup_pending">Cleaning in the background - the original plays until it is ready.</string>
 </resources>

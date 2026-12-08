@@ -23,7 +23,8 @@ public final class AudioDenoise {
     private AudioDenoise() {}
 
     public static boolean active(Clip clip) {
-        return clip != null && clip.audioDenoise;
+        // a voice clean-up already takes the noise out (and the clip plays its cleaned copy): no second pass
+        return clip != null && clip.audioDenoise && !VoiceCleanup.active(clip);
     }
 
     public static float strength(Clip clip) {
