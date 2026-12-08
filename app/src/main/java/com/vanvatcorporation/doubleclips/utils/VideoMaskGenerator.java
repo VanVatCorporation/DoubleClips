@@ -104,6 +104,11 @@ public class VideoMaskGenerator {
 
     /** Step 2: the raw frames with the clip's Edge settings and brush strokes, encoded as the mask video. Blocking. */
     static void finish(Context context, EditingActivity.Clip clip, MainAreaScreen.ProjectData data, Progress progress) throws Exception {
+        if (BackgroundRemover.isManual(clip, data)) {
+            finishManual(context, clip, data);
+            progress.update(1f);
+            return;
+        }
         File rawDir = BackgroundRemover.rawOf(clip, data);
         String[] info = readText(new File(rawDir, "info.txt")).trim().split("\\s+");
         int width = Integer.parseInt(info[0]), height = Integer.parseInt(info[1]);
@@ -136,6 +141,55 @@ public class VideoMaskGenerator {
         } finally {
             IOHelper.deleteDir(work);
         }
+    }
+
+    /** Manual Remove Background of a video: one still mask (everything kept except the strokes), held for the whole length of the video. */
+    private static void finishManual(Context context, EditingActivity.Clip clip, MainAreaScreen.ProjectData data) throws Exception {
+        String videoPath = clip.getAbsolutePath(data);
+        File folder = new File(clip.getCutoutPath(data.getProjectPath())).getParentFile();
+        File work = new File(folder, "manual_mask_work");
+        IOHelper.deleteDir(work);
+        IOHelper.createEmptyDirectories(work.getAbsolutePath());
+        try {
+            // the video's own (upright) size, from one of its frames
+            File frame = new File(work, "frame.png");
+            frameAt(videoPath, 0, frame.getAbsolutePath());
+            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(frame.getAbsolutePath(), bounds);
+            int width = bounds.outWidth, height = bounds.outHeight;
+            if (width <= 0 || height <= 0) throw new Exception("Could not read the video");
+            double fps = readFps(videoPath);
+            double duration = clip.originalDuration > 0 ? clip.originalDuration : readDuration(videoPath);
+            if (duration <= 0) duration = 3600;
+
+            Bitmap strokesBitmap = BitmapFactory.decodeFile(BackgroundRemover.strokesFile(clip, data).getAbsolutePath());
+            if (strokesBitmap == null) throw new Exception("The brush strokes are unreadable");
+            int sw = strokesBitmap.getWidth(), sh = strokesBitmap.getHeight();
+            strokesBitmap.recycle();
+            float[] mask = new float[sw * sh];
+            Arrays.fill(mask, 1f);
+            mask = MaskEdge.apply(mask, sw, sh, clip.removeBackgroundFeather, clip.removeBackgroundShift, clip.removeBackgroundSharpness,
+                    BackgroundRemover.strokesFitted(clip, data, sw, sh));
+            File still = new File(work, "mask.png");
+            BackgroundRemover.saveGray(context, mask, sw, sh, still.getAbsolutePath());
+            run("-y -loop 1 -framerate " + fps + " -t " + String.format(java.util.Locale.US, "%.3f", duration + 1.0) + " -i \"" + still.getAbsolutePath()
+                    + "\" -vf \"format=gray,scale=" + width + ":" + height + ":flags=bicubic:in_range=full:out_range=full,format=yuv420p,fps=" + fps
+                    + "\" -c:v libopenh264 -b:v 6M -color_range pc \"" + maskPath(clip, data) + "\"");
+        } finally {
+            IOHelper.deleteDir(work);
+        }
+    }
+
+    /** The video's length in seconds (0 when it can't be told). */
+    static double readDuration(String videoPath) {
+        try {
+            MediaInformation information = FFprobeKit.getMediaInformation(videoPath).getMediaInformation();
+            if (information != null && information.getDuration() != null) return Double.parseDouble(information.getDuration());
+        } catch (RuntimeException ignored) {
+            // unknown
+        }
+        return 0.0;
     }
 
     /** A small text file (java.nio.file.Files needs API 26, the app supports 24). */

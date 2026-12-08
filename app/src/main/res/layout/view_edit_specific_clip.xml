@@ -1417,7 +1417,7 @@
                         android:layout_height="wrap_content"
                         android:layout_centerVertical="true"
                         android:layout_marginStart="34dp"
-                        android:text="@string/remove_background"
+                        android:text="@string/remove_background_auto"
                         android:textColor="?android:attr/textColorPrimary"
                         android:textSize="15sp" />
 
@@ -1441,7 +1441,33 @@
                     android:max="100"
                     android:indeterminate="true" />
 
-                <!-- Remove Background: Edge controls and the brush (shown while the cut-out is on) -->
+                <!-- Manual Remove Background: the brush on its own (no model); it and the automatic switch replace each other -->
+                <RelativeLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="52dp"
+                    android:paddingHorizontal="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_centerVertical="true"
+                        android:layout_marginStart="34dp"
+                        android:text="@string/remove_background_manual"
+                        android:textColor="?android:attr/textColorPrimary"
+                        android:textSize="15sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/removeBackgroundBrushButton"
+                        style="?attr/materialButtonOutlinedStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_alignParentEnd="true"
+                        android:layout_centerVertical="true"
+                        android:text="@string/remove_background_brush" />
+
+                </RelativeLayout>
+
+                <!-- Remove Background: Edge controls (shown while the cut-out is on) -->
                 <LinearLayout
                     android:id="@+id/removeBackgroundEdgeBox"
                     android:layout_width="match_parent"
@@ -1491,14 +1517,6 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:max="100" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/removeBackgroundBrushButton"
-                        style="?attr/materialButtonOutlinedStyle"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginVertical="8dp"
-                        android:text="@string/remove_background_brush" />
 
                 </LinearLayout>
 

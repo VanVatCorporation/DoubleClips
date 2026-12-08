@@ -59,6 +59,14 @@ public class BackgroundRemover {
         return new File(out.getParentFile(), stem(out) + "_strokes.png");
     }
 
+    /**
+     * True when the cut-out is the clip's own brush work (Manual Remove Background): no model, everything is kept except where the
+     * strokes erase. A clip with brush strokes is manual; one without, with the cut-out on, is automatic.
+     */
+    public static boolean isManual(EditingActivity.Clip clip, MainAreaScreen.ProjectData data) {
+        return strokesFile(clip, data).isFile();
+    }
+
     public static boolean rawExists(EditingActivity.Clip clip, MainAreaScreen.ProjectData data) {
         File raw = rawOf(clip, data);
         return clip.type == EditingActivity.ClipType.VIDEO ? new File(raw, "info.txt").isFile() : raw.isFile();
@@ -80,7 +88,8 @@ public class BackgroundRemover {
         WORKER.execute(() -> {
             try {
                 IOHelper.createEmptyDirectories(cutoutOf(clip, data).getParent());
-                if (!rawExists(clip, data)) {
+                final boolean manual = isManual(clip, data);
+                if (!manual && !rawExists(clip, data)) {
                     boolean needsModel = !BackgroundModel.isReady(app);
                     final int modelShare = needsModel ? 12 : 0;
                     final int finishShare = 15;
@@ -127,11 +136,25 @@ public class BackgroundRemover {
     }
 
     private static void finishImage(Context context, EditingActivity.Clip clip, MainAreaScreen.ProjectData data) throws Exception {
-        Bitmap rawBitmap = BitmapFactory.decodeFile(rawOf(clip, data).getAbsolutePath());
-        if (rawBitmap == null) throw new Exception("The raw mask is unreadable");
-        int mw = rawBitmap.getWidth(), mh = rawBitmap.getHeight();
-        float[] mask = readGray(rawBitmap);
-        rawBitmap.recycle();
+        int mw, mh;
+        float[] mask;
+        if (isManual(clip, data)) {
+            // Manual: everything is kept (a white mask as large as the strokes' picture); the brush erases what it marked
+            Bitmap strokesBitmap = BitmapFactory.decodeFile(strokesFile(clip, data).getAbsolutePath());
+            if (strokesBitmap == null) throw new Exception("The brush strokes are unreadable");
+            mw = strokesBitmap.getWidth();
+            mh = strokesBitmap.getHeight();
+            strokesBitmap.recycle();
+            mask = new float[mw * mh];
+            java.util.Arrays.fill(mask, 1f);
+        } else {
+            Bitmap rawBitmap = BitmapFactory.decodeFile(rawOf(clip, data).getAbsolutePath());
+            if (rawBitmap == null) throw new Exception("The raw mask is unreadable");
+            mw = rawBitmap.getWidth();
+            mh = rawBitmap.getHeight();
+            mask = readGray(rawBitmap);
+            rawBitmap.recycle();
+        }
         mask = MaskEdge.apply(mask, mw, mh, clip.removeBackgroundFeather, clip.removeBackgroundShift, clip.removeBackgroundSharpness,
                 strokesFitted(clip, data, mw, mh));
 
