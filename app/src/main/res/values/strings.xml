@@ -569,4 +569,25 @@
     <string name="brush_undo">Undo</string>
     <string name="brush_clear">Clear all</string>
     <string name="brush_apply">Apply</string>
+
+    <!-- Media a project points at instead of copying (Link media) -->
+    <string name="media_not_found">Media not found</string>
+    <string name="media_lost">Media lost</string>
+    <string name="import_link_unavailable">This file has no location we can point at; it was copied into the project instead.</string>
+    <string name="link_media">Link media</string>
+    <string name="link_media_col_name">Name</string>
+    <string name="link_media_col_path">Last path</string>
+    <string name="link_media_col_duration">Duration</string>
+    <string name="link_media_by_folder">Link media when selecting a folder</string>
+    <string name="link_media_count">%1$d/%2$d media linked</string>
+    <string name="link_media_linked">Linked</string>
+    <string name="link_media_no_path">That location can\'t be linked. Pick a file or folder from the device storage.</string>
+    <string name="link_media_none_found">No lost media was found in that folder.</string>
+    <string name="copy_imported_media">Copy imported media</string>
+    <string name="copy_imported_media_hint">On: imports are copied into the project. Off: imports only point at the original file (keep it where it is); media already copied stays copied. Turning it on copies the media that is only pointed at.</string>
+    <string name="copy_imported_media_global_hint">Default for new projects. Each project can change it in its video properties.</string>
+    <string name="copying_linked_media">Copying media into the project…</string>
+    <string name="copied_linked_media">Copied %1$d file(s) into the project.</string>
+    <string name="copied_linked_media_left">Copied %1$d file(s); %2$d can\'t be copied (lost or changed) and stay linked.</string>
+    <string name="export_media_lost">Some media is lost. Link it before exporting.</string>
 </resources>

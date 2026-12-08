@@ -30,6 +30,13 @@
             android:key="early_access_issues_notification"
             android:title="@string/settings_general_early_access_issues_notification" />
 
+        <!-- Default for NEW projects; each project has its own switch in its video properties -->
+        <SwitchPreference
+            android:defaultValue="true"
+            android:key="import_copies_media"
+            android:summary="@string/copy_imported_media_global_hint"
+            android:title="@string/copy_imported_media" />
+
         <!-- What was hidden in the Assets tab and in the template preview, with a way back; the summary is filled in by SettingsFragment -->
         <Preference
             android:key="hidden_content"

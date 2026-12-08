@@ -99,6 +99,14 @@
             android:layout_alignParentBottom="true"
             android:layout_marginBottom="0dp">
 
+            <com.vanvatcorporation.doubleclips.impl.AudioLevelMeterView
+                android:id="@+id/audioLevelMeter"
+                android:layout_width="18dp"
+                android:layout_height="28dp"
+                android:layout_alignParentStart="true"
+                android:layout_centerVertical="true"
+                android:layout_marginStart="12dp" />
+
             <ImageButton
                 android:id="@+id/playPauseButton"
                 android:layout_width="40dp"

@@ -543,4 +543,25 @@
     <string name="brush_undo">Hoàn tác</string>
     <string name="brush_clear">Xóa hết</string>
     <string name="brush_apply">Áp dụng</string>
+
+    <!-- Media a project points at instead of copying (Link media) -->
+    <string name="media_not_found">Không tìm thấy phương tiện</string>
+    <string name="media_lost">Mất phương tiện</string>
+    <string name="import_link_unavailable">Tệp này không có vị trí để liên kết; nó đã được sao chép vào dự án.</string>
+    <string name="link_media">Liên kết phương tiện</string>
+    <string name="link_media_col_name">Tên</string>
+    <string name="link_media_col_path">Đường dẫn cuối</string>
+    <string name="link_media_col_duration">Thời lượng</string>
+    <string name="link_media_by_folder">Liên kết phương tiện khi chọn thư mục</string>
+    <string name="link_media_count">Đã liên kết %1$d/%2$d phương tiện</string>
+    <string name="link_media_linked">Đã liên kết</string>
+    <string name="link_media_no_path">Không thể liên kết vị trí đó. Hãy chọn tệp hoặc thư mục trong bộ nhớ thiết bị.</string>
+    <string name="link_media_none_found">Không tìm thấy phương tiện bị mất trong thư mục đó.</string>
+    <string name="copy_imported_media">Sao chép phương tiện đã nhập</string>
+    <string name="copy_imported_media_hint">Bật: tệp nhập vào được sao chép vào dự án. Tắt: chỉ trỏ tới tệp gốc (hãy giữ nguyên vị trí); phương tiện đã sao chép vẫn được giữ. Bật lại sẽ sao chép các phương tiện đang chỉ được trỏ tới.</string>
+    <string name="copy_imported_media_global_hint">Mặc định cho dự án mới. Mỗi dự án có thể đổi trong thuộc tính video.</string>
+    <string name="copying_linked_media">Đang sao chép phương tiện vào dự án…</string>
+    <string name="copied_linked_media">Đã sao chép %1$d tệp vào dự án.</string>
+    <string name="copied_linked_media_left">Đã sao chép %1$d tệp; %2$d tệp không thể sao chép (bị mất hoặc đã đổi) và vẫn giữ liên kết.</string>
+    <string name="export_media_lost">Một số phương tiện bị mất. Hãy liên kết trước khi xuất.</string>
 </resources>

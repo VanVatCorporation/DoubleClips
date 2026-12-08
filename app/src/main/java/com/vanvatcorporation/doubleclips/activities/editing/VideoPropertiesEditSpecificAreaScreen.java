@@ -23,7 +23,7 @@ public class VideoPropertiesEditSpecificAreaScreen extends BaseEditSpecificAreaS
     public SwitchMaterial reversePlaybackCheckbox; // Playback
     public SwitchMaterial keepPlaybackWhenClipSelectedCheckbox; // Playback
     public EditText audioBarWidthField, audioBarGapField;
-    public SwitchMaterial gpuPreviewCheckbox, useProxyPreviewCheckbox, snapGuidesCheckbox; // Preview section
+    public SwitchMaterial gpuPreviewCheckbox, useProxyPreviewCheckbox, snapGuidesCheckbox, copyImportsCheckbox; // Preview section
 
     public VideoPropertiesEditSpecificAreaScreen(Context context) {
         super(context);
@@ -78,6 +78,7 @@ public class VideoPropertiesEditSpecificAreaScreen extends BaseEditSpecificAreaS
         gpuPreviewCheckbox = findViewById(R.id.gpuPreviewCheckbox);
         useProxyPreviewCheckbox = findViewById(R.id.useProxyPreviewCheckbox);
         snapGuidesCheckbox = findViewById(R.id.snapGuidesCheckbox);
+        copyImportsCheckbox = findViewById(R.id.copyImportsCheckbox);
 
         // Wire toggle: gray out SW-only or HW-only controls based on state
         hardwareAccelCheckbox.setOnCheckedChangeListener((buttonView, isChecked) ->

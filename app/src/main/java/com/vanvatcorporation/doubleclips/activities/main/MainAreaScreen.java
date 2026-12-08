@@ -217,6 +217,8 @@ public class MainAreaScreen extends BaseAreaScreen {
         File file = new File(projectPath);
         if (file.mkdirs()) // If directory created operation was success
         {
+            // A new project starts with the app's setting for imports (copy into the project, or keep pointers to the originals).
+            com.vanvatcorporation.doubleclips.MediaLinks.initNewProject(projectPath, com.vanvatcorporation.doubleclips.MediaLinks.globalCopyImports(getContext()));
             ProjectData data = new ProjectData(projectPath, title, new Date().getTime(), 31122007, 8032007);
             data.version = BuildConfig.VERSION_NAME;
             projectList.add(data);

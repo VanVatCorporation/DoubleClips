@@ -14,12 +14,15 @@ import java.nio.FloatBuffer;
  * along that motion, and the streak of motion blur along the same motion. The same three shaders and the same passes as
  * Desktop's OpticalFlowGl, ported from GLSL 330 to GLSL ES 3.00.
  *
- * <p>Per output picture, fragment passes only:
+ * <p>Fragment passes only. Per pair of frames, once: a Gaussian pyramid of both frames (not glGenerateMipmap: the plain 2 x 2
+ * averages of mipmaps let patterns finer than two pixels through as noise at the coarse levels, and the motion search then
+ * locks onto the wrong bar of a keyboard, a grille, fabric: patches of doubled, shifted stripes). Per output picture:
  * <ol>
- * <li>a motion pyramid, coarse to fine (one search pass per level): a symmetric block match at the new frame's own pixels,
- *     so there are no holes; the finest level gets one more pass in half pixels;</li>
+ * <li>the motion, coarse to fine: the coarsest level is a block match (the big jumps), every finer level starts from the
+ *     median of the coarser one and is improved by Lucas-Kanade steps with a median of the motion after each. It is found at
+ *     the new frame's own pixels, so there are no holes;</li>
  * <li>compose: frame A pulled forward and frame B pulled back by that motion, mixed, with a plain cross-fade where the match
- *     is bad; or</li>
+ *     is bad or no better than no motion; or</li>
  * <li>streak: the picture smeared along the motion ("Speed" passes, the last one mixes the sharp picture back in: Blend).</li>
  * </ol>
  * The two frames come in as mipmapped RGBA8 textures (see {@link #createFrameTexture}, {@link #blitFrame}) in the layout the
@@ -31,16 +34,20 @@ import java.nio.FloatBuffer;
  */
 final class OpticalFlowGl {
 
-    // Per pyramid level: search radius (candidates are start + step * (i, j), i and j from -radius to radius), step in that
-    // level's pixels, block half size, block sampling stride. Tuned on Desktop against ground truth.
-    private static final int[] COARSE = {8, 1, 4, 2}, MID = {2, 1, 3, 2}, FINE = {2, 1, 3, 2};
-    // The extra pass on the finest level: half pixel steps around what it found.
-    private static final int SUB_RADIUS = 1, SUB_WIN = 1, SUB_STRIDE = 1;
-    private static final float SUB_STEP = 0.5f;
-    private static final float BIAS = 0.002f;
+    // The coarsest level's block match: search radius (candidates are start + step * (i, j), i and j from -radius to radius),
+    // step in that level's pixels, block half size, block sampling stride; and the cost per pixel a candidate moves away from
+    // "no motion". Tuned on Desktop (against real footage with repeating texture and against pictures with known motion).
+    private static final int[] COARSE = {4, 1, 7, 2};
+    private static final float COARSE_BIAS = 0.01f;
+    // Lucas-Kanade steps (each followed by a median of the motion) at the coarsest level, the ones in between and the finest.
+    private static final int LK_COARSE = 4, LK_MID = 2, LK_FINE = 2;
+    private static final int LK_WIN = 2;
+    private static final float LK_LAMBDA = 0.05f, LK_MAX_STEP = 1.0f;
     // Compose: the match cost relative to the block's contrast, and the jump of the motion between neighbours (flow pixels),
-    // from "use the warped picture" (Lo) to "use the cross-fade" (Hi).
+    // from "use the warped picture" (Lo) to "use the cross-fade" (Hi); and how much worse the two pulled pictures may agree
+    // than the two frames do with no motion (ratio), measured on taps this many pixels apart.
     private static final float COST_LO = 0.4f, COST_HI = 1.0f, JUMP_LO = 3.0f, JUMP_HI = 8.0f;
+    private static final float RATIO_LO = 0.8f, RATIO_HI = 1.2f, TAP_GAP = 2.0f;
 
     /** The blur is applied at most this many times to a picture however many the user types (the model keeps the number). */
     static final int MAX_BLUR_PASSES = 24;
@@ -63,11 +70,11 @@ final class OpticalFlowGl {
             "precision highp int;\n" +
             "precision highp sampler2D;\n";
 
-    /** One pyramid level: a symmetric block match (the Desktop opticalflow_search.frag). */
+    /** The coarsest level's block match, and the start (the median of the coarser level) of the finer ones (opticalflow_search.frag). */
     private static final String SEARCH_FRAGMENT = FRAGMENT_HEADER +
             "uniform sampler2D uA;\n" +
             "uniform sampler2D uB;\n" +
-            "uniform sampler2D uPrev;\n" +      // the coarser level's result (only read when uHasPrev == 1)
+            "uniform sampler2D uPrev;\n" +
             "uniform int uLod;\n" +
             "uniform int uHasPrev;\n" +
             "uniform float uAlpha;\n" +
@@ -76,17 +83,41 @@ final class OpticalFlowGl {
             "uniform int uWin;\n" +
             "uniform int uStride;\n" +
             "uniform float uBias;\n" +
+            "uniform int uMedian;\n" +
             "out vec4 outFlow;\n" +
             "const int MAX_SAMPLES = 64;\n" +
-            "float diffs[MAX_SAMPLES];\n" +
-            "float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }\n" +
+            "float diff[MAX_SAMPLES];\n" +
+            "float luma(vec3 c) {\n" +
+            "    return dot(c, vec3(0.299, 0.587, 0.114));\n" +
+            "}\n" +
             "void main() {\n" +
             "    vec2 size = vec2(textureSize(uA, uLod));\n" +
             "    vec2 p = gl_FragCoord.xy;\n" +
             "    vec2 start = vec2(0.0);\n" +
             "    if (uHasPrev == 1) {\n" +
             "        vec2 prevSize = vec2(textureSize(uPrev, 0));\n" +
-            "        start = texture(uPrev, p / size).xy * (size / prevSize);\n" +
+            "        vec2 scale = size / prevSize;\n" +
+            "        if (uMedian == 1) {\n" +
+            "            vec2 px = 1.0 / prevSize;\n" +
+            "            vec2 q = p / size;\n" +
+            "            vec2 vx[9];\n" +
+            "            int n9 = 0;\n" +
+            "            for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {\n" +
+            "                vec2 v = texture(uPrev, q + vec2(float(i), float(j)) * px).xy;\n" +
+            "                vx[n9] = v; n9++;\n" +
+            "            }\n" +
+            "            float xs[9], ys[9];\n" +
+            "            for (int k = 0; k < 9; k++) { xs[k] = vx[k].x; ys[k] = vx[k].y; }\n" +
+            "            for (int a = 0; a < 5; a++) {\n" +
+            "                for (int b = a + 1; b < 9; b++) {\n" +
+            "                    if (xs[b] < xs[a]) { float t = xs[a]; xs[a] = xs[b]; xs[b] = t; }\n" +
+            "                    if (ys[b] < ys[a]) { float t = ys[a]; ys[a] = ys[b]; ys[b] = t; }\n" +
+            "                }\n" +
+            "            }\n" +
+            "            start = vec2(xs[4], ys[4]) * scale;\n" +
+            "        } else {\n" +
+            "            start = texture(uPrev, p / size).xy * scale;\n" +
+            "        }\n" +
             "    }\n" +
             "    float lod = float(uLod);\n" +
             "    float best = 1e9;\n" +
@@ -103,16 +134,22 @@ final class OpticalFlowGl {
             "                    vec2 o = vec2(float(x), float(y));\n" +
             "                    float a = luma(textureLod(uA, (pa + o) / size, lod).rgb);\n" +
             "                    float b = luma(textureLod(uB, (pb + o) / size, lod).rgb);\n" +
-            "                    if (n < MAX_SAMPLES) { diffs[n] = a - b; n++; }\n" +
+            "                    if (n < MAX_SAMPLES) {\n" +
+            "                        diff[n] = a - b;\n" +
+            "                        n++;\n" +
+            "                    }\n" +
             "                }\n" +
             "            }\n" +
             "            float mean = 0.0;\n" +
-            "            for (int k = 0; k < n; k++) mean += diffs[k];\n" +
+            "            for (int k = 0; k < n; k++) mean += diff[k];\n" +
             "            mean /= float(n);\n" +
             "            float sad = 0.0;\n" +
-            "            for (int k = 0; k < n; k++) sad += abs(diffs[k] - mean);\n" +
+            "            for (int k = 0; k < n; k++) sad += abs(diff[k] - mean);\n" +
             "            float cost = sad / float(n) + uBias * length(off);\n" +
-            "            if (cost < best) { best = cost; bestD = d; }\n" +
+            "            if (cost < best) {\n" +
+            "                best = cost;\n" +
+            "                bestD = d;\n" +
+            "            }\n" +
             "        }\n" +
             "    }\n" +
             "    vec2 pa0 = p - uAlpha * bestD;\n" +
@@ -121,16 +158,121 @@ final class OpticalFlowGl {
             "    for (int y = -uWin; y <= uWin; y += uStride) {\n" +
             "        for (int x = -uWin; x <= uWin; x += uStride) {\n" +
             "            if (m < MAX_SAMPLES) {\n" +
-            "                diffs[m] = luma(textureLod(uA, (pa0 + vec2(float(x), float(y))) / size, lod).rgb);\n" +
-            "                sumA += diffs[m];\n" +
+            "                diff[m] = luma(textureLod(uA, (pa0 + vec2(float(x), float(y))) / size, lod).rgb);\n" +
+            "                sumA += diff[m];\n" +
             "                m++;\n" +
             "            }\n" +
             "        }\n" +
             "    }\n" +
             "    float meanA = sumA / float(m);\n" +
             "    float contrast = 0.0;\n" +
-            "    for (int k = 0; k < m; k++) contrast += abs(diffs[k] - meanA);\n" +
+            "    for (int k = 0; k < m; k++) contrast += abs(diff[k] - meanA);\n" +
             "    outFlow = vec4(bestD, best, contrast / float(m));\n" +
+            "}\n";
+
+    /** One half-size step of the Gaussian pyramid, X or Y (opticalflow_down.frag). */
+    private static final String DOWN_FRAGMENT = FRAGMENT_HEADER +
+            "uniform sampler2D uSrc;\n" +
+            "uniform int uHorizontal;\n" +
+            "out vec4 outColor;\n" +
+            "void main() {\n" +
+            "    ivec2 c = ivec2(gl_FragCoord.xy);\n" +
+            "    ivec2 sz = textureSize(uSrc, 0);\n" +
+            "    const float w[6] = float[6](1.0, 5.0, 10.0, 10.0, 5.0, 1.0);\n" +
+            "    vec4 sum = vec4(0.0);\n" +
+            "    for (int i = 0; i < 6; i++) {\n" +
+            "        ivec2 q = uHorizontal == 1 ? ivec2(2 * c.x - 2 + i, c.y) : ivec2(c.x, 2 * c.y - 2 + i);\n" +
+            "        sum += w[i] * texelFetch(uSrc, clamp(q, ivec2(0), sz - 1), 0);\n" +
+            "    }\n" +
+            "    outColor = sum / 32.0;\n" +
+            "}\n";
+
+    /** One Lucas-Kanade step (opticalflow_lk.frag). */
+    private static final String LK_FRAGMENT = FRAGMENT_HEADER +
+            "uniform sampler2D uA;\n" +
+            "uniform sampler2D uB;\n" +
+            "uniform sampler2D uFlow;\n" +
+            "uniform float uAlpha;\n" +
+            "uniform int uWin;\n" +
+            "uniform float uLambda;\n" +
+            "uniform float uMaxStep;\n" +
+            "out vec4 outFlow;\n" +
+            "vec2 gSize;\n" +
+            "float L(sampler2D t, vec2 pos) {\n" +
+            "    return dot(textureLod(t, pos / gSize, 0.0).rgb, vec3(0.299, 0.587, 0.114));\n" +
+            "}\n" +
+            "void main() {\n" +
+            "    gSize = vec2(textureSize(uA, 0));\n" +
+            "    vec2 p = gl_FragCoord.xy;\n" +
+            "    vec2 d = texelFetch(uFlow, ivec2(gl_FragCoord.xy), 0).xy;\n" +
+            "    float h00 = 0.0, h01 = 0.0, h11 = 0.0, b0 = 0.0, b1 = 0.0, sad = 0.0, sumA = 0.0, energy = 0.0;\n" +
+            "    int n = 0;\n" +
+            "    for (int y = -uWin; y <= uWin; y++) {\n" +
+            "        for (int x = -uWin; x <= uWin; x++) {\n" +
+            "            vec2 o = vec2(float(x), float(y));\n" +
+            "            vec2 pa = p - uAlpha * d + o;\n" +
+            "            vec2 pb = p + (1.0 - uAlpha) * d + o;\n" +
+            "            float a = L(uA, pa);\n" +
+            "            float b = L(uB, pb);\n" +
+            "            vec2 ga = 0.5 * vec2(L(uA, pa + vec2(1.0, 0.0)) - L(uA, pa - vec2(1.0, 0.0)), L(uA, pa + vec2(0.0, 1.0)) - L(uA, pa - vec2(0.0, 1.0)));\n" +
+            "            vec2 gb = 0.5 * vec2(L(uB, pb + vec2(1.0, 0.0)) - L(uB, pb - vec2(1.0, 0.0)), L(uB, pb + vec2(0.0, 1.0)) - L(uB, pb - vec2(0.0, 1.0)));\n" +
+            "            vec2 g = (1.0 - uAlpha) * gb + uAlpha * ga;\n" +
+            "            float r = b - a;\n" +
+            "            float w = 1.0 / sqrt(r * r + 0.0004);\n" +
+            "            h00 += w * g.x * g.x;\n" +
+            "            h01 += w * g.x * g.y;\n" +
+            "            h11 += w * g.y * g.y;\n" +
+            "            b0 += w * g.x * r;\n" +
+            "            b1 += w * g.y * r;\n" +
+            "            sad += abs(r);\n" +
+            "            sumA += a;\n" +
+            "            energy += w * dot(g, g);\n" +
+            "            n++;\n" +
+            "        }\n" +
+            "    }\n" +
+            "    float lam = uLambda * (energy / float(n)) + 1e-5 * float(n);\n" +
+            "    h00 += lam;\n" +
+            "    h11 += lam;\n" +
+            "    float det = h00 * h11 - h01 * h01;\n" +
+            "    vec2 delta = vec2(0.0);\n" +
+            "    if (abs(det) > 1e-12) delta = -vec2(h11 * b0 - h01 * b1, -h01 * b0 + h00 * b1) / det;\n" +
+            "    float len = length(delta);\n" +
+            "    if (len > uMaxStep) delta *= uMaxStep / len;\n" +
+            "    float meanA = sumA / float(n);\n" +
+            "    float contrast = 0.0;\n" +
+            "    for (int y = -uWin; y <= uWin; y++) {\n" +
+            "        for (int x = -uWin; x <= uWin; x++) {\n" +
+            "            contrast += abs(L(uA, p - uAlpha * d + vec2(float(x), float(y))) - meanA);\n" +
+            "        }\n" +
+            "    }\n" +
+            "    outFlow = vec4(d + delta, sad / float(n), contrast / float(n));\n" +
+            "}\n";
+
+    /** The median of the motion of 3 x 3 pixels (opticalflow_median.frag). */
+    private static final String MEDIAN_FRAGMENT = FRAGMENT_HEADER +
+            "uniform sampler2D uFlow;\n" +
+            "out vec4 outFlow;\n" +
+            "void main() {\n" +
+            "    ivec2 c = ivec2(gl_FragCoord.xy);\n" +
+            "    ivec2 sz = textureSize(uFlow, 0);\n" +
+            "    float xs[9], ys[9];\n" +
+            "    int n = 0;\n" +
+            "    vec2 zw = texelFetch(uFlow, c, 0).zw;\n" +
+            "    for (int j = -1; j <= 1; j++) {\n" +
+            "        for (int i = -1; i <= 1; i++) {\n" +
+            "            vec2 v = texelFetch(uFlow, clamp(c + ivec2(i, j), ivec2(0), sz - 1), 0).xy;\n" +
+            "            xs[n] = v.x;\n" +
+            "            ys[n] = v.y;\n" +
+            "            n++;\n" +
+            "        }\n" +
+            "    }\n" +
+            "    for (int a = 0; a < 5; a++) {\n" +
+            "        for (int b = a + 1; b < 9; b++) {\n" +
+            "            if (xs[b] < xs[a]) { float t = xs[a]; xs[a] = xs[b]; xs[b] = t; }\n" +
+            "            if (ys[b] < ys[a]) { float t = ys[a]; ys[a] = ys[b]; ys[b] = t; }\n" +
+            "        }\n" +
+            "    }\n" +
+            "    outFlow = vec4(xs[4], ys[4], zw);\n" +
             "}\n";
 
     /** The new frame: A pulled forward, B pulled back, mixed; a cross-fade where the match is bad (opticalflow_compose.frag). */
@@ -143,8 +285,14 @@ final class OpticalFlowGl {
             "uniform float uCostHi;\n" +
             "uniform float uIncLo;\n" +
             "uniform float uIncHi;\n" +
+            "uniform float uRatioLo;\n" +
+            "uniform float uRatioHi;\n" +
+            "uniform float uTapGap;\n" +
             "in vec2 vUV;\n" +
             "out vec4 outColor;\n" +
+            "float luma(vec3 c) {\n" +
+            "    return dot(c, vec3(0.299, 0.587, 0.114));\n" +
+            "}\n" +
             "void main() {\n" +
             "    vec4 f = texture(uFlow, vUV);\n" +
             "    vec2 duv = f.xy / vec2(textureSize(uFlow, 0));\n" +
@@ -156,6 +304,16 @@ final class OpticalFlowGl {
             "    float jump = max(max(length(texture(uFlow, vUV + vec2(px.x, 0.0)).xy - f.xy), length(texture(uFlow, vUV - vec2(px.x, 0.0)).xy - f.xy)),\n" +
             "                     max(length(texture(uFlow, vUV + vec2(0.0, px.y)).xy - f.xy), length(texture(uFlow, vUV - vec2(0.0, px.y)).xy - f.xy)));\n" +
             "    float bad = max(smoothstep(uCostLo, uCostHi, f.z / (f.w + 0.015)), smoothstep(uIncLo, uIncHi, jump));\n" +
+            "    vec2 tx = uTapGap / vec2(textureSize(uA, 0));\n" +
+            "    float resWarped = 0.0, resPlain = 0.0;\n" +
+            "    for (int j = -1; j <= 1; j++) {\n" +
+            "        for (int i = -1; i <= 1; i++) {\n" +
+            "            vec2 o = vec2(float(i), float(j)) * tx;\n" +
+            "            resWarped += abs(luma(textureLod(uA, vUV + o - uAlpha * duv, 0.0).rgb) - luma(textureLod(uB, vUV + o + (1.0 - uAlpha) * duv, 0.0).rgb));\n" +
+            "            resPlain += abs(luma(textureLod(uA, vUV + o, 0.0).rgb) - luma(textureLod(uB, vUV + o, 0.0).rgb));\n" +
+            "        }\n" +
+            "    }\n" +
+            "    bad = max(bad, smoothstep(uRatioLo, uRatioHi, resWarped / (resPlain + 0.04)));\n" +
             "    outColor = mix(warped, plain, bad);\n" +
             "}\n";
 
@@ -247,8 +405,13 @@ final class OpticalFlowGl {
     static final class State {
         final int width, height, finest, levels;
         final int outTex, outFbo;
-        final int[] flowTex, flowFbo;     // per level, index 0 = the finest
-        final int subTex, subFbo;         // the finest level's half pixel pass writes here
+        final int[][] flowTex, flowFbo;   // per level (index 0 = the finest) two textures the passes swap between
+        /** The Gaussian pyramids of frames A and B by mip level (index 0 is set per render: the frame itself), and the X-only half step of each. */
+        final int[] pyrA, pyrB, pyrTmp, pyrFboA, pyrFboB, pyrFboTmp;
+        /** Which pair the pyramids are of. */
+        long pyrPair = Long.MIN_VALUE;
+        /** The texture that holds the finished motion of the finest level. */
+        int finalTex;
         /** The pair seen last for the scene cut check, and whether it is a cut. */
         long cutPair = Long.MIN_VALUE;
         boolean cut;
@@ -259,8 +422,8 @@ final class OpticalFlowGl {
         /** The sharp made frame (a mix), and the two textures the blur passes swap between: made when a blur first needs them. */
         int baseTex, baseFbo, pingTex, pingFbo, pongTex, pongFbo;
 
-        private State(int width, int height, int finest, int levels, int outTex, int outFbo, int[] flowTex, int[] flowFbo,
-                      int subTex, int subFbo) {
+        private State(int width, int height, int finest, int levels, int outTex, int outFbo, int[][] flowTex, int[][] flowFbo,
+                      int[] pyrA, int[] pyrB, int[] pyrTmp, int[] pyrFboA, int[] pyrFboB, int[] pyrFboTmp) {
             this.width = width;
             this.height = height;
             this.finest = finest;
@@ -269,17 +432,25 @@ final class OpticalFlowGl {
             this.outFbo = outFbo;
             this.flowTex = flowTex;
             this.flowFbo = flowFbo;
-            this.subTex = subTex;
-            this.subFbo = subFbo;
+            this.pyrA = pyrA;
+            this.pyrB = pyrB;
+            this.pyrTmp = pyrTmp;
+            this.pyrFboA = pyrFboA;
+            this.pyrFboB = pyrFboB;
+            this.pyrFboTmp = pyrFboTmp;
+            this.finalTex = flowTex[0][0];
         }
     }
 
     private final int flowSide;
     private boolean built = false, failed = false;
     private String failure = "";
-    private int searchProgram, composeProgram, streakProgram, mosaicProgram, blitProgram, vao, blitVao, blitVbo;
-    private int uSA, uSB, uSPrev, uSLod, uSHasPrev, uSAlpha, uSRadius, uSStep, uSWin, uSStride, uSBias;
-    private int uCA, uCB, uCFlow, uCAlpha, uCCostLo, uCCostHi, uCIncLo, uCIncHi;
+    private int searchProgram, composeProgram, streakProgram, mosaicProgram, blitProgram, downProgram, lkProgram, medianProgram, vao, blitVao, blitVbo;
+    private int uSA, uSB, uSPrev, uSLod, uSHasPrev, uSAlpha, uSRadius, uSStep, uSWin, uSStride, uSBias, uSMedian;
+    private int uDSrc, uDHorizontal;
+    private int uLA, uLB, uLFlow, uLAlpha, uLWin, uLLambda, uLMaxStep;
+    private int uNFlow;
+    private int uCA, uCB, uCFlow, uCAlpha, uCCostLo, uCCostHi, uCIncLo, uCIncHi, uCRatioLo, uCRatioHi, uCTapGap;
     private int uMSrc, uMSharp, uMFlow, uMLength, uMDirection, uMBlend, uMCostLo, uMCostHi, uMMaxTaps;
     private int uQA, uQLod;
     private int uBTexture, uBTexMatrix;
@@ -313,6 +484,9 @@ final class OpticalFlowGl {
             streakProgram = buildProgram(FULLSCREEN_VERTEX, STREAK_FRAGMENT);
             mosaicProgram = buildProgram(FULLSCREEN_VERTEX, MOSAIC_FRAGMENT);
             blitProgram = buildProgram(BLIT_VERTEX, BLIT_FRAGMENT);
+            downProgram = buildProgram(FULLSCREEN_VERTEX, DOWN_FRAGMENT);
+            lkProgram = buildProgram(FULLSCREEN_VERTEX, LK_FRAGMENT);
+            medianProgram = buildProgram(FULLSCREEN_VERTEX, MEDIAN_FRAGMENT);
             uSA = loc(searchProgram, "uA");
             uSB = loc(searchProgram, "uB");
             uSPrev = loc(searchProgram, "uPrev");
@@ -324,6 +498,17 @@ final class OpticalFlowGl {
             uSWin = loc(searchProgram, "uWin");
             uSStride = loc(searchProgram, "uStride");
             uSBias = loc(searchProgram, "uBias");
+            uSMedian = loc(searchProgram, "uMedian");
+            uDSrc = loc(downProgram, "uSrc");
+            uDHorizontal = loc(downProgram, "uHorizontal");
+            uLA = loc(lkProgram, "uA");
+            uLB = loc(lkProgram, "uB");
+            uLFlow = loc(lkProgram, "uFlow");
+            uLAlpha = loc(lkProgram, "uAlpha");
+            uLWin = loc(lkProgram, "uWin");
+            uLLambda = loc(lkProgram, "uLambda");
+            uLMaxStep = loc(lkProgram, "uMaxStep");
+            uNFlow = loc(medianProgram, "uFlow");
             uCA = loc(composeProgram, "uA");
             uCB = loc(composeProgram, "uB");
             uCFlow = loc(composeProgram, "uFlow");
@@ -332,6 +517,9 @@ final class OpticalFlowGl {
             uCCostHi = loc(composeProgram, "uCostHi");
             uCIncLo = loc(composeProgram, "uIncLo");
             uCIncHi = loc(composeProgram, "uIncHi");
+            uCRatioLo = loc(composeProgram, "uRatioLo");
+            uCRatioHi = loc(composeProgram, "uRatioHi");
+            uCTapGap = loc(composeProgram, "uTapGap");
             uMSrc = loc(streakProgram, "uSrc");
             uMSharp = loc(streakProgram, "uSharp");
             uMFlow = loc(streakProgram, "uFlow");
@@ -444,33 +632,55 @@ final class OpticalFlowGl {
     State createState(int width, int height) {
         int[] plan = OpticalFlowMath.plan(width, height, flowSide);
         int finest = plan[0], levels = plan[1];
-        int[] flowTex = new int[levels], flowFbo = new int[levels];
-        for (int k = 0; k < levels; k++) {
-            flowTex[k] = flowTexture(OpticalFlowMath.mipSize(width, finest + k), OpticalFlowMath.mipSize(height, finest + k));
-            flowFbo[k] = fboFor(flowTex[k]);
+        int top = finest + levels - 1;                    // the coarsest mip level the flow works at
+        int[] pyrA = new int[top + 1], pyrB = new int[top + 1], pyrTmp = new int[top + 1];
+        int[] pyrFboA = new int[top + 1], pyrFboB = new int[top + 1], pyrFboTmp = new int[top + 1];
+        for (int lod = 1; lod <= top; lod++) {
+            int lw = OpticalFlowMath.mipSize(width, lod), lh = OpticalFlowMath.mipSize(height, lod);
+            pyrA[lod] = plainTexture(lw, lh);
+            pyrB[lod] = plainTexture(lw, lh);
+            pyrFboA[lod] = fboFor(pyrA[lod]);
+            pyrFboB[lod] = fboFor(pyrB[lod]);
+            pyrTmp[lod] = plainTexture(lw, OpticalFlowMath.mipSize(height, lod - 1));   // halved in X only
+            pyrFboTmp[lod] = fboFor(pyrTmp[lod]);
         }
-        int subTex = flowTexture(OpticalFlowMath.mipSize(width, finest), OpticalFlowMath.mipSize(height, finest));
-        int subFbo = fboFor(subTex);
+        int[][] flowTex = new int[levels][2], flowFbo = new int[levels][2];
+        for (int k = 0; k < levels; k++) {
+            int lw = OpticalFlowMath.mipSize(width, finest + k), lh = OpticalFlowMath.mipSize(height, finest + k);
+            for (int i = 0; i < 2; i++) {
+                flowTex[k][i] = flowTexture(lw, lh);
+                flowFbo[k][i] = fboFor(flowTex[k][i]);
+            }
+        }
         int outTex = plainTexture(width, height);
         int outFbo = fboFor(outTex);
-        return new State(width, height, finest, levels, outTex, outFbo, flowTex, flowFbo, subTex, subFbo);
+        return new State(width, height, finest, levels, outTex, outFbo, flowTex, flowFbo,
+                pyrA, pyrB, pyrTmp, pyrFboA, pyrFboB, pyrFboTmp);
     }
 
     void destroyState(State s) {
         if (s == null) return;
         deleteTex(s.outTex);
         deleteFbo(s.outFbo);
-        deleteTex(s.subTex);
-        deleteFbo(s.subFbo);
         deleteTex(s.baseTex);
         deleteFbo(s.baseFbo);
         deleteTex(s.pingTex);
         deleteFbo(s.pingFbo);
         deleteTex(s.pongTex);
         deleteFbo(s.pongFbo);
+        for (int lod = 1; lod < s.pyrA.length; lod++) {
+            deleteTex(s.pyrA[lod]);
+            deleteTex(s.pyrB[lod]);
+            deleteTex(s.pyrTmp[lod]);
+            deleteFbo(s.pyrFboA[lod]);
+            deleteFbo(s.pyrFboB[lod]);
+            deleteFbo(s.pyrFboTmp[lod]);
+        }
         for (int k = 0; k < s.levels; k++) {
-            deleteTex(s.flowTex[k]);
-            deleteFbo(s.flowFbo[k]);
+            for (int i = 0; i < 2; i++) {
+                deleteTex(s.flowTex[k][i]);
+                deleteFbo(s.flowFbo[k][i]);
+            }
         }
     }
 
@@ -482,6 +692,9 @@ final class OpticalFlowGl {
         GLES20.glDeleteProgram(streakProgram);
         GLES20.glDeleteProgram(mosaicProgram);
         GLES20.glDeleteProgram(blitProgram);
+        GLES20.glDeleteProgram(downProgram);
+        GLES20.glDeleteProgram(lkProgram);
+        GLES20.glDeleteProgram(medianProgram);
         GLES30.glDeleteVertexArrays(1, new int[]{vao}, 0);
         GLES30.glDeleteVertexArrays(1, new int[]{blitVao}, 0);
         GLES20.glDeleteBuffers(1, new int[]{blitVbo}, 0);
@@ -526,7 +739,14 @@ final class OpticalFlowGl {
             GLES20.glDisable(GLES20.GL_SCISSOR_TEST);
             GLES30.glBindVertexArray(vao);
             // the motion is looked for at the moment of the picture: A for the first frame, B for the second, between for a mix
-            runPyramid(s, texA, texB, mode == OpticalFlowMath.Mode.FIRST ? 0f : mode == OpticalFlowMath.Mode.SECOND ? 1f : (float) alpha);
+            // level 0 of the pyramid is the frame itself (the finest flow level can be the full picture on small clips)
+            s.pyrA[0] = texA;
+            s.pyrB[0] = texB;
+            if (s.pyrPair != pairId) {
+                buildPyramid(s, texA, texB);
+                s.pyrPair = pairId;
+            }
+            runPyramid(s, mode == OpticalFlowMath.Mode.FIRST ? 0f : mode == OpticalFlowMath.Mode.SECOND ? 1f : (float) alpha);
             if (blur == null) {
                 compose(s, texA, texB, (float) alpha, s.outFbo);
             } else {
@@ -551,43 +771,113 @@ final class OpticalFlowGl {
 
     // ---- the passes ------------------------------------------------------------------------------
 
-    private void runPyramid(State s, int texA, int texB, float alpha) {
+    /** The Gaussian pyramid of both frames (once per pair): each level is the one before blurred and halved, X then Y. */
+    private void buildPyramid(State s, int texA, int texB) {
+        GLES20.glUseProgram(downProgram);
+        GLES20.glUniform1i(uDSrc, 0);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+        for (int lod = 1; lod < s.pyrA.length; lod++) {
+            int lw = OpticalFlowMath.mipSize(s.width, lod), lh = OpticalFlowMath.mipSize(s.height, lod);
+            int sh = OpticalFlowMath.mipSize(s.height, lod - 1);
+            for (int frame = 0; frame < 2; frame++) {
+                int[] tex = frame == 0 ? s.pyrA : s.pyrB;
+                int[] fbo = frame == 0 ? s.pyrFboA : s.pyrFboB;
+                int level0 = frame == 0 ? texA : texB;
+                GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, s.pyrFboTmp[lod]);
+                GLES20.glViewport(0, 0, lw, sh);
+                GLES20.glUniform1i(uDHorizontal, 1);
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lod == 1 ? level0 : tex[lod - 1]);
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 3);
+                GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fbo[lod]);
+                GLES20.glViewport(0, 0, lw, lh);
+                GLES20.glUniform1i(uDHorizontal, 0);
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, s.pyrTmp[lod]);
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 3);
+            }
+        }
+    }
+
+    /**
+     * The motion between the two frames at the moment {@code alpha}, coarse to fine, left in {@code s.finalTex}. The coarsest
+     * level is a block match; every finer level starts from the (median of the) coarser one and is improved by Lucas-Kanade
+     * steps, each followed by a median of the motion.
+     */
+    private void runPyramid(State s, float alpha) {
+        int previous = 0; // the texture of the coarser level; 0 = none
+        for (int k = s.levels - 1; k >= 0; k--) {
+            int lod = s.finest + k;
+            int lw = OpticalFlowMath.mipSize(s.width, lod), lh = OpticalFlowMath.mipSize(s.height, lod);
+            // the start: the coarsest level searches, the others take over the coarser motion (radius 0 = just that one candidate)
+            if (k == s.levels - 1) startPass(s, lod, 0, alpha, COARSE[0], COARSE[1], COARSE[2], COARSE[3], COARSE_BIAS, s.flowFbo[k][0], lw, lh);
+            else startPass(s, lod, previous, alpha, 0, 1f, 1, 1, 0f, s.flowFbo[k][0], lw, lh);
+            int steps = k == s.levels - 1 ? LK_COARSE : (k == 0 ? LK_FINE : LK_MID);
+            int cur = 0;   // which of the level's two textures holds the motion now
+            for (int i = 0; i < steps; i++) {
+                lkPass(s, lod, alpha, s.flowTex[k][cur], s.flowFbo[k][1 - cur], lw, lh);
+                cur = 1 - cur;
+                medianPass(s.flowTex[k][cur], s.flowFbo[k][1 - cur], lw, lh);
+                cur = 1 - cur;
+            }
+            previous = s.flowTex[k][cur];
+        }
+        s.finalTex = previous;
+    }
+
+    private void startPass(State s, int lod, int previousTexture, float alpha, int radius, float step, int win, int stride,
+                           float bias, int targetFbo, int lw, int lh) {
         GLES20.glUseProgram(searchProgram);
         GLES20.glUniform1i(uSA, 0);
         GLES20.glUniform1i(uSB, 1);
         GLES20.glUniform1i(uSPrev, 2);
         GLES20.glUniform1f(uSAlpha, alpha);
-        GLES20.glUniform1f(uSBias, BIAS);
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texA);
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE1);
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texB);
-
-        int previous = 0; // the texture of the coarser level; 0 = none
-        for (int k = s.levels - 1; k >= 0; k--) {
-            int[] p = k == s.levels - 1 ? COARSE : (k == 0 ? FINE : MID);
-            searchPass(s, k, previous, p[0], p[1], p[2], p[3], s.flowFbo[k]);
-            previous = s.flowTex[k];
-        }
-        // half pixel refinement of the finest level (written to its own texture, never read and written at once)
-        searchPass(s, 0, previous, SUB_RADIUS, SUB_STEP, SUB_WIN, SUB_STRIDE, s.subFbo);
-    }
-
-    private void searchPass(State s, int k, int previousTexture, int radius, float step, int win, int stride, int targetFbo) {
-        int lod = s.finest + k;
-        int lw = OpticalFlowMath.mipSize(s.width, lod), lh = OpticalFlowMath.mipSize(s.height, lod);
-        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, targetFbo);
-        GLES20.glViewport(0, 0, lw, lh);
-        GLES20.glUniform1i(uSLod, lod);
+        GLES20.glUniform1f(uSBias, bias);
+        GLES20.glUniform1i(uSMedian, 1);
+        GLES20.glUniform1i(uSLod, 0);                      // the levels are textures of their own size, not mip levels
         GLES20.glUniform1i(uSRadius, radius);
         GLES20.glUniform1f(uSStep, step);
         GLES20.glUniform1i(uSWin, win);
         GLES20.glUniform1i(uSStride, stride);
         GLES20.glUniform1i(uSHasPrev, previousTexture != 0 ? 1 : 0);
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, targetFbo);
+        GLES20.glViewport(0, 0, lw, lh);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, s.pyrA[lod]);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, s.pyrB[lod]);
         // Unit 2 holds the coarser level, or nothing: never a texture that is also the target of this very pass (a texture
         // read and written at once is undefined, even when the shader's branch doesn't sample it).
         GLES20.glActiveTexture(GLES20.GL_TEXTURE2);
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, previousTexture);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 3);
+    }
+
+    private void lkPass(State s, int lod, float alpha, int sourceTex, int targetFbo, int lw, int lh) {
+        GLES20.glUseProgram(lkProgram);
+        GLES20.glUniform1i(uLA, 0);
+        GLES20.glUniform1i(uLB, 1);
+        GLES20.glUniform1i(uLFlow, 2);
+        GLES20.glUniform1f(uLAlpha, alpha);
+        GLES20.glUniform1i(uLWin, LK_WIN);
+        GLES20.glUniform1f(uLLambda, LK_LAMBDA);
+        GLES20.glUniform1f(uLMaxStep, LK_MAX_STEP);
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, targetFbo);
+        GLES20.glViewport(0, 0, lw, lh);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, s.pyrA[lod]);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, s.pyrB[lod]);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE2);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, sourceTex);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 3);
+    }
+
+    private void medianPass(int sourceTex, int targetFbo, int lw, int lh) {
+        GLES20.glUseProgram(medianProgram);
+        GLES20.glUniform1i(uNFlow, 0);
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, targetFbo);
+        GLES20.glViewport(0, 0, lw, lh);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, sourceTex);
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 3);
     }
 
@@ -603,12 +893,15 @@ final class OpticalFlowGl {
         GLES20.glUniform1f(uCCostHi, COST_HI);
         GLES20.glUniform1f(uCIncLo, JUMP_LO);
         GLES20.glUniform1f(uCIncHi, JUMP_HI);
+        GLES20.glUniform1f(uCRatioLo, RATIO_LO);
+        GLES20.glUniform1f(uCRatioHi, RATIO_HI);
+        GLES20.glUniform1f(uCTapGap, TAP_GAP);
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texA);
         GLES20.glActiveTexture(GLES20.GL_TEXTURE1);
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texB);
         GLES20.glActiveTexture(GLES20.GL_TEXTURE2);
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, s.subTex);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, s.finalTex);
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 3);
     }
 
@@ -631,7 +924,7 @@ final class OpticalFlowGl {
         GLES20.glActiveTexture(GLES20.GL_TEXTURE1);
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, base);
         GLES20.glActiveTexture(GLES20.GL_TEXTURE2);
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, s.subTex);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, s.finalTex);
 
         int source = base;
         for (int i = 0; i < blur.passes; i++) {
