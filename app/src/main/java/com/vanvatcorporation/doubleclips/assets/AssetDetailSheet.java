@@ -92,6 +92,8 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
     private final java.util.Set<String> openFolders = new java.util.HashSet<>();
     private String playingEntryId;
     private int previewGeneration;
+    /** Folder assets: the preview stays at the top while the list scrolls (so it may take only 40% of the screen, not 60%). */
+    private boolean pinPreview;
     private MaterialButton getButton, saveButton;
     private View progressRow;
     private LinearProgressIndicator progressBar;
@@ -146,6 +148,20 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
         previewLoading = root.findViewById(R.id.detailPreviewLoading);
         nowPlaying = root.findViewById(R.id.detailNowPlaying);
         treeBox = root.findViewById(R.id.detailTree);
+        // A folder asset keeps its preview pinned above the scrolling list (pick a file, watch it, pick the next one, no scrolling back);
+        // any other asset has the preview scroll with the rest, as before.
+        pinPreview = asset.kind.isFolder();
+        if (!pinPreview) {
+            LinearLayout header = root.findViewById(R.id.detailHeader);
+            LinearLayout content = root.findViewById(R.id.detailContent);
+            header.removeView(previewBox);
+            header.removeView(nowPlaying);
+            content.addView(previewBox, 0);
+            content.addView(nowPlaying, 1);
+            content.setPadding(content.getPaddingLeft(), Math.round(20 * getResources().getDisplayMetrics().density),
+                    content.getPaddingRight(), content.getPaddingBottom());
+            header.setVisibility(View.GONE);
+        }
         closeButton.setOnClickListener(v -> stopPreview());
         if (asset.kind == AssetKind.VIDEO || asset.kind == AssetKind.AUDIO) {
             playButton.setVisibility(View.VISIBLE);
@@ -281,7 +297,7 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
         });
     }
 
-    /** Gives the preview box the shape of what it shows: as wide as the sheet, as tall as the picture needs, at most 60% of the screen. */
+    /** Gives the preview box the shape of what it shows: as wide as the sheet, as tall as the picture needs, at most 60% of the screen (40% when it stays pinned above a folder's list). */
     private void fitPreview(int width, int height) {
         if (previewBox == null || width <= 0 || height <= 0) return;
         final float ratio = (float) width / height;
@@ -289,7 +305,7 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
             int w = previewBox.getWidth();
             if (w <= 0 || !isAdded()) return;
             float density = getResources().getDisplayMetrics().density;
-            int maxHeight = (int) (getResources().getDisplayMetrics().heightPixels * 0.6f);
+            int maxHeight = (int) (getResources().getDisplayMetrics().heightPixels * (pinPreview ? 0.4f : 0.6f));
             int h = Math.max((int) (120 * density), Math.min(maxHeight, Math.round(w / ratio)));
             ViewGroup.LayoutParams params = previewBox.getLayoutParams();
             if (params.height != h) {
