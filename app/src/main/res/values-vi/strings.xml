@@ -149,6 +149,11 @@
     <string name="known_issues_in_this_version">Các lỗi đã biết trong phiên bản này:</string>
     <string name="fetching_issues">Đang tải danh sách lỗi…</string>
     <string name="this_popup_can_be_disabled_in_sett">Bạn có thể tắt cửa sổ này trong Cài đặt; nó thường chỉ tốn vài kilobyte dữ liệu tùy số lượng lỗi.</string>
+    <string name="profile_feedback">Phản hồi</string>
+    <string name="feedback_report_github">Báo lỗi trên GitHub</string>
+    <string name="feedback_send_email">Gửi email</string>
+    <string name="feedback_email_subject">Phản hồi về DoubleClips</string>
+    <string name="feedback_no_app">Không tìm thấy ứng dụng để mở liên kết này.</string>
     <string name="don_t_show_again">Không hiện lại</string>
     <string name="action_icon">Biểu tượng hành động</string>
     <string name="undo_delete_clip">Hoàn tác: Xóa clip</string>

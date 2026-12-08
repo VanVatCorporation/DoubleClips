@@ -173,6 +173,11 @@
     <string name="known_issues_in_this_version">Known issues in this version:</string>
     <string name="fetching_issues">Fetching issues…</string>
     <string name="this_popup_can_be_disabled_in_sett">This popup can be disabled in Settings, and usually takes about a few kilobytes of internet depending on how many issues there are.</string>
+    <string name="profile_feedback">Feedback</string>
+    <string name="feedback_report_github">Report on GitHub</string>
+    <string name="feedback_send_email">Send an email</string>
+    <string name="feedback_email_subject">DoubleClips feedback</string>
+    <string name="feedback_no_app">No app was found to open this.</string>
     <string name="don_t_show_again">Don\'t show again</string>
     <string name="action_icon">Action icon</string>
     <string name="undo_delete_clip">Undo: Delete Clip</string>

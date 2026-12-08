@@ -342,7 +342,13 @@ public class MainActivity extends AppCompatActivityImpl {
     }
 
 
-    void loadCurrentIssuesAndShow() {
+    void loadCurrentIssuesAndShow() { loadCurrentIssuesAndShow(false); }
+
+    /**
+     * The early access popup. At start-up it carries "Don't show again"; opened from the Profile tab's Feedback row
+     * ({@code fromFeedback}) that button is left out. Both ways have the GitHub issues and email buttons.
+     */
+    public void loadCurrentIssuesAndShow(boolean fromFeedback) {
         // Show the custom dialog immediately (like iOS .onAppear), with a spinner.
         // Then fetch issues in the background and update the UI.
         runOnUiThread(() -> {
@@ -367,6 +373,11 @@ public class MainActivity extends AppCompatActivityImpl {
                         .putBoolean("early_access_issues_notification", false).apply();
                 dialog.dismiss();
             });
+            if (fromFeedback) dialogView.findViewById(R.id.earlyAccessDontShowButton).setVisibility(View.GONE);
+            dialogView.findViewById(R.id.earlyAccessGithubButton).setOnClickListener(v ->
+                    com.vanvatcorporation.doubleclips.utils.FeedbackLinks.openIssues(this));
+            dialogView.findViewById(R.id.earlyAccessEmailButton).setOnClickListener(v ->
+                    com.vanvatcorporation.doubleclips.utils.FeedbackLinks.sendEmail(this));
 
             dialog.show();
 
