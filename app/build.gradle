@@ -88,6 +88,5 @@ dependencies {
     // Gson
     implementation 'com.google.code.gson:gson:2.8.9'
 
-    // ML Kit Selfie Segmentation
-    implementation 'com.google.mlkit:segmentation-selfie:16.0.0-beta6'
+    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.32.0'
 }

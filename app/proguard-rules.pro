@@ -26,6 +26,8 @@
 -keep class * implements com.google.gson.TypeAdapterFactory
 -keep class * implements com.google.gson.JsonSerializer
 -keep class * implements com.google.gson.JsonDeserializer
+
+
 # Prevent R8 from leaving Data object members always null
 -keepclasseswithmembers class * {
     <init>(...);
@@ -82,3 +84,7 @@
 -keep class retrofit2.** { *; }
 -keep interface retrofit2.** { *; }
 -dontwarn retrofit2.**
+
+
+
+-keep class ai.onnxruntime.** { *; }
