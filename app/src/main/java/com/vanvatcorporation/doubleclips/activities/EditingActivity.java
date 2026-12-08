@@ -11613,7 +11613,16 @@ frameRate = 60;
             if (source == null) return;
 
             clipEditSpecificAreaScreen.removeBackgroundProgress.setVisibility(View.VISIBLE);
-            BackgroundRemover.removeBackground(source, new BackgroundRemover.Callback() {
+            clipEditSpecificAreaScreen.removeBackgroundProgress.setIndeterminate(true);
+            BackgroundRemover.removeBackground(this, source, new BackgroundRemover.Callback() {
+                @Override
+                public void onProgress(int percent) {
+                    runOnUiThread(() -> {
+                        clipEditSpecificAreaScreen.removeBackgroundProgress.setIndeterminate(false);
+                        clipEditSpecificAreaScreen.removeBackgroundProgress.setProgress(percent);
+                    });
+                }
+
                 @Override
                 public void onSuccess(Bitmap result) {
                     runOnUiThread(() -> {
@@ -11633,10 +11642,12 @@ frameRate = 60;
             });
         } else if (clip.type == ClipType.VIDEO) {
             clipEditSpecificAreaScreen.removeBackgroundProgress.setVisibility(View.VISIBLE);
+            clipEditSpecificAreaScreen.removeBackgroundProgress.setIndeterminate(true);
             VideoMaskGenerator.generateMask(this, clip, properties, new VideoMaskGenerator.Callback() {
                 @Override
                 public void onProgress(int current, int total) {
                     runOnUiThread(() -> {
+                        clipEditSpecificAreaScreen.removeBackgroundProgress.setIndeterminate(false);
                         clipEditSpecificAreaScreen.removeBackgroundProgress.setProgress((int) ((current / (float) total) * 100));
                     });
                 }

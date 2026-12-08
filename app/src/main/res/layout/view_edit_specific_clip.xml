@@ -1438,6 +1438,7 @@
                     android:layout_height="4dp"
                     android:layout_marginHorizontal="16dp"
                     android:visibility="gone"
+                    android:max="100"
                     android:indeterminate="true" />
 
             </com.vanvatcorporation.doubleclips.impl.SectionView>
