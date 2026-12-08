@@ -559,6 +559,8 @@
     <string name="remove_background_edge">Edge (shrink / grow)</string>
     <string name="remove_background_sharpness">Sharpness</string>
     <string name="remove_background_brush">Brush…</string>
+    <string name="remove_background_auto">Auto Remove Background</string>
+    <string name="remove_background_manual">Manual Remove Background</string>
     <string name="brush_erase">Erase (red)</string>
     <string name="brush_keep">Keep (green)</string>
     <string name="brush_size">Brush size</string>

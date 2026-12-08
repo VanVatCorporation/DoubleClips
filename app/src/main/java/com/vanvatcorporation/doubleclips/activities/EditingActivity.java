@@ -2698,18 +2698,6 @@ public class EditingActivity extends AppCompatActivityImpl {
                 refreshClipEffectStrengthKey();
             }
 
-            clipEditSpecificAreaScreen.removeBackgroundCheckbox.setOnCheckedChangeListener((buttonView, isChecked) -> {
-                if (selectedClip != null) {
-                    selectedClip.removeBackground = isChecked;
-                    clipEditSpecificAreaScreen.removeBackgroundEdgeBox.setVisibility(isChecked ? View.VISIBLE : View.GONE);
-                    if (isChecked) {
-                        processBackgroundRemoval(selectedClip);
-                    } else {
-                        timelineRenderer.updateTime(currentTime, true);
-                    }
-                }
-            });
-            clipEditSpecificAreaScreen.removeBackgroundCheckbox.setChecked(selectedClip.removeBackground);
             clipEditSpecificAreaScreen.removeBackgroundProgress.setVisibility(View.GONE);
             bindBackgroundEdgeControls(selectedClip);
 
@@ -11659,6 +11647,9 @@ frameRate = 60;
                 runOnUiThread(() -> {
                     clipEditSpecificAreaScreen.removeBackgroundProgress.setVisibility(View.GONE);
                     LoggingManager.LogToToast(EditingActivity.this, "Failed to remove background: " + e.getMessage());
+                    clip.removeBackground = false;
+                    if (selectedClip == clip) bindBackgroundEdgeControls(clip);
+                    timelineRenderer.updateTime(currentTime, true);
                 });
             }
         });
@@ -11668,6 +11659,25 @@ frameRate = 60;
     private void bindBackgroundEdgeControls(Clip clip) {
         final ClipEditSpecificAreaScreen sheet = clipEditSpecificAreaScreen;
         sheet.removeBackgroundEdgeBox.setVisibility(clip.removeBackground ? View.VISIBLE : View.GONE);
+        // Auto Remove Background (the model) and Manual (the brush) replace each other: the switch is on for the automatic one only.
+        sheet.removeBackgroundCheckbox.setOnCheckedChangeListener(null);
+        sheet.removeBackgroundCheckbox.setChecked(clip.removeBackground && !BackgroundRemover.isManual(clip, properties));
+        sheet.removeBackgroundCheckbox.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            final Clip target = selectedClip;
+            if (target == null) return;
+            final boolean beforeRemove = target.removeBackground;
+            final java.io.File strokesFile = BackgroundRemover.strokesFile(target, properties);
+            final byte[] strokesBefore = readFileBytes(strokesFile);
+            final boolean wasAuto = beforeRemove && strokesBefore == null;
+            if (isChecked == wasAuto) return;
+            executeCommand(new CutoutEditCommand(target, "Auto Remove Background", () -> {
+                target.removeBackground = isChecked;
+                writeFileBytes(strokesFile, null); // the brush work is dropped
+            }, () -> {
+                target.removeBackground = beforeRemove;
+                writeFileBytes(strokesFile, strokesBefore);
+            }));
+        });
         sheet.removeBackgroundFeatherSeek.setOnSeekBarChangeListener(null);
         sheet.removeBackgroundShiftSeek.setOnSeekBarChangeListener(null);
         sheet.removeBackgroundSharpnessSeek.setOnSeekBarChangeListener(null);
@@ -11717,9 +11727,14 @@ frameRate = 60;
                 if (!changed) return;
                 // The dialog has written (or deleted) the strokes file: one undo step holding the file's old and new bytes.
                 final byte[] strokesAfter = readFileBytes(strokesFile);
-                executeCommand(new CutoutEditCommand(target, "Remove Background brush",
-                        () -> writeFileBytes(strokesFile, strokesAfter),
-                        () -> writeFileBytes(strokesFile, strokesBefore)));
+                final boolean beforeRemove = target.removeBackground;
+                executeCommand(new CutoutEditCommand(target, "Manual Remove Background", () -> {
+                    writeFileBytes(strokesFile, strokesAfter);
+                    target.removeBackground = strokesAfter != null; // strokes in: the manual cut-out replaces the automatic one; all cleared: nothing is cut out
+                }, () -> {
+                    writeFileBytes(strokesFile, strokesBefore);
+                    target.removeBackground = beforeRemove;
+                }));
             });
         });
     }
@@ -11774,6 +11789,10 @@ frameRate = 60;
 
         private void finishAgain() {
             if (clip.removeBackground) runBackgroundCutout(clip, true);
+            else {
+                timelineRenderer.refreshCutouts();
+                timelineRenderer.updateTime(currentTime, true);
+            }
             if (selectedClip == clip) bindBackgroundEdgeControls(clip);
         }
 

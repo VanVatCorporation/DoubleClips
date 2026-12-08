@@ -41,7 +41,10 @@ public final class BackgroundSegmenter implements AutoCloseable {
      */
     public float[] mask(int[] argb, int width, int height) throws OrtException {
         float[] input = prepare(argb, width, height);
-        OnnxTensor tensor = OnnxTensor.createTensor(environment, FloatBuffer.wrap(input), new long[]{1, 3, SIZE, SIZE});
+        // A direct buffer in the machine's byte order: what the native side reads without a copy (and the one form every ORT version takes)
+        FloatBuffer direct = java.nio.ByteBuffer.allocateDirect(input.length * 4).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer();
+        direct.put(input).rewind();
+        OnnxTensor tensor = OnnxTensor.createTensor(environment, direct, new long[]{1, 3, SIZE, SIZE});
         try (OrtSession.Result result = session.run(Collections.singletonMap(inputName, tensor))) {
             FloatBuffer out = ((OnnxTensor) result.get(0)).getFloatBuffer();
             float[] small = new float[SIZE * SIZE];

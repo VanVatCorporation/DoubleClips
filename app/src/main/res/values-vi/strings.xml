@@ -533,6 +533,8 @@
     <string name="remove_background_edge">Viền (thu / nới)</string>
     <string name="remove_background_sharpness">Độ sắc nét</string>
     <string name="remove_background_brush">Cọ vẽ…</string>
+    <string name="remove_background_auto">Tự động tách nền</string>
+    <string name="remove_background_manual">Tách nền thủ công</string>
     <string name="brush_erase">Xóa (đỏ)</string>
     <string name="brush_keep">Giữ (xanh)</string>
     <string name="brush_size">Cỡ cọ</string>
