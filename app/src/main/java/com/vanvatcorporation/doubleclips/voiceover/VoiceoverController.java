@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.voiceover;
 
+import com.vanvatcorporation.doubleclips.VoiceCleanup;
+
 import android.app.Activity;
 import android.os.Handler;
 import android.os.Looper;
@@ -43,7 +45,8 @@ public final class VoiceoverController {
         float[] audioReference(double t0, double seconds, int rate);
         String projectPath();
         /** Adds an audio clip on {@code track} as ONE undo step, selects it, refreshes the timeline and saves the project (UI thread). */
-        void addClip(String fileName, float start, float duration, int track);
+        /** {@code cleanup}: the clip's voice clean-up ("echo" / "enhance" / null), its copy already written. */
+        void addClip(String fileName, float start, float duration, int track, String cleanup);
         void showError(String message);
         /** Runs {@code granted} when RECORD_AUDIO is (or becomes) granted; shows the refusal itself when it is denied. */
         void ensureMicPermission(Runnable granted);
@@ -226,6 +229,7 @@ public final class VoiceoverController {
     private void process(float[] take, int rate, float start, int onTrack, boolean doEcho, boolean doEnhance,
                          boolean projectMuted, boolean systemHandled) {
         float[] x = take;
+        float[] withoutProject = null;     // the take with the project's sound taken out (only when the canceller ran)
         String note = null;
         try {
             if (doEcho || doEnhance) {
@@ -238,6 +242,7 @@ public final class VoiceoverController {
                     EchoCanceller.Result res = EchoCanceller.cancel(x, ref, rate,
                             p -> status(host.activity().getString(label, (int) Math.round(p * 50))));
                     x = res.output;
+                    if (res.applied) withoutProject = res.output;
                     echoEstimate = res.echoEstimate;
                     if (!res.applied && doEcho && !doEnhance) note = host.activity().getString(R.string.voiceover_no_echo_found);
                 }
@@ -249,13 +254,23 @@ public final class VoiceoverController {
             File clipsDir = new File(host.projectPath(), Constants.DEFAULT_CLIP_DIRECTORY);
             String base = nextName(clipsDir);
             String fileName = base + ".wav";
-            WavFiles.writeMono16(new File(clipsDir, fileName), x, rate);
+            // Non-destructive (VoiceCleanup): the clip's file is the untouched take; the cleaned version is its voice clean-up copy,
+            // so the Audio tab can switch it off or change it later. The take without the project's sound is kept too: it can
+            // only be made now, while the project's mix as it played is known.
+            WavFiles.writeMono16(new File(clipsDir, fileName), take, rate);
             // the preview copy the audio engine reads for every audio clip: PreviewClips/<name>.wav, 22.05 kHz mono
-            WavFiles.writeMono16(PreviewMedia.audioFile(host.projectPath(), fileName), WavFiles.resample(x, rate, 22050), 22050);
+            File preview = PreviewMedia.audioFile(host.projectPath(), fileName);
+            WavFiles.writeMono16(preview, WavFiles.resample(take, rate, 22050), 22050);
+            final String mode = doEnhance ? VoiceCleanup.ENHANCE : doEcho ? VoiceCleanup.ECHO : null;
+            if (mode != null) {
+                String stem = preview.getPath().substring(0, preview.getPath().length() - 4);
+                if (withoutProject != null) WavFiles.writeMono16(new File(stem + ".vc-src.wav"), withoutProject, rate);
+                WavFiles.writeMono16(new File(stem + ".vc-" + mode + ".wav"), x, rate);
+            }
 
-            final float duration = x.length / (float) rate;
+            final float duration = take.length / (float) rate;
             final String finalNote = note;
-            ui.post(() -> finish(fileName, start, duration, onTrack, finalNote));
+            ui.post(() -> finish(fileName, start, duration, onTrack, finalNote, mode));
         } catch (Exception | Error e) {
             ui.post(() -> {
                 host.liveHide();
@@ -269,11 +284,11 @@ public final class VoiceoverController {
         ui.post(() -> panel.setStatus(text));
     }
 
-    private void finish(String fileName, float start, float duration, int onTrack, String note) {
+    private void finish(String fileName, float start, float duration, int onTrack, String note, String cleanup) {
         String error = null;
         try {
             host.liveHide();
-            host.addClip(fileName, start, duration, onTrack);
+            host.addClip(fileName, start, duration, onTrack, cleanup);
         } catch (Throwable t) {
             error = String.valueOf(t);
         } finally {

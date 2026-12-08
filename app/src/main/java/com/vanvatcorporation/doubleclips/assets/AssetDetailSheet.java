@@ -88,7 +88,8 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
     private TextView nowPlaying;
     private LinearLayout treeBox;
     private AssetsClient.FolderTree folderTree;
-    private final java.util.Set<String> closedFolders = new java.util.HashSet<>();
+    /** Folders of the outline that are open (they all start closed). */
+    private final java.util.Set<String> openFolders = new java.util.HashSet<>();
     private String playingEntryId;
     private int previewGeneration;
     private MaterialButton getButton, saveButton;
@@ -479,7 +480,7 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
             if (list == null) { list = new ArrayList<>(); byParent.put(parent, list); }
             list.add(e);
         }
-        addTreeRow(folderTree.root, true, 0, false, null);
+        addTreeHeader();
         addTreeLevel(byParent, "", 1, d);
     }
 
@@ -491,13 +492,52 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
         for (AssetsClient.FolderEntry e : list) {
             String leaf = e.path.substring(e.path.lastIndexOf('/') + 1);
             if (e.isFolder) {
-                boolean closed = closedFolders.contains(e.path);
-                addTreeRow(leaf, true, depth, !closed, e);
-                if (!closed) addTreeLevel(byParent, e.path, depth + 1, d);
+                boolean open = openFolders.contains(e.path);
+                addTreeRow(leaf, true, depth, open, e);
+                if (open) addTreeLevel(byParent, e.path, depth + 1, d);
             } else {
                 addTreeRow(leaf, false, depth, false, e);
             }
         }
+    }
+
+    /** The first row: the folder's own name, and two small buttons that open every folder / close every folder. */
+    private void addTreeHeader() {
+        float d = getResources().getDisplayMetrics().density;
+        LinearLayout header = new LinearLayout(requireContext());
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        header.setPadding(Math.round(12 * d), Math.round(2 * d), Math.round(4 * d), Math.round(2 * d));
+        TextView name = new TextView(requireContext());
+        name.setText("\u25BE  " + folderTree.root);
+        name.setSingleLine(true);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        name.setTextSize(14f);
+        name.setTypeface(null, android.graphics.Typeface.BOLD);
+        header.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        header.addView(treeIconButton(R.drawable.ic_unfold_more_24, R.string.assets_expand_all, () -> {
+            for (AssetsClient.FolderEntry e : folderTree.items) if (e.isFolder) openFolders.add(e.path);
+            renderTree();
+        }));
+        header.addView(treeIconButton(R.drawable.ic_unfold_less_24, R.string.assets_collapse_all, () -> {
+            openFolders.clear();
+            renderTree();
+        }));
+        treeBox.addView(header);
+    }
+
+    private ImageView treeIconButton(int icon, int description, Runnable action) {
+        float d = getResources().getDisplayMetrics().density;
+        ImageView button = new ImageView(requireContext());
+        button.setImageResource(icon);
+        button.setContentDescription(getString(description));
+        button.setPadding(Math.round(8 * d), Math.round(8 * d), Math.round(8 * d), Math.round(8 * d));
+        android.util.TypedValue outValue = new android.util.TypedValue();
+        requireContext().getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, outValue, true);
+        button.setBackgroundResource(outValue.resourceId);
+        button.setOnClickListener(v -> action.run());
+        button.setLayoutParams(new LinearLayout.LayoutParams(Math.round(40 * d), Math.round(40 * d)));
+        return button;
     }
 
     private void addTreeRow(String label, boolean isFolder, int depth, boolean open, @Nullable AssetsClient.FolderEntry entry) {
@@ -521,7 +561,7 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
         if (entry != null && entry.id.equals(playingEntryId)) row.setBackgroundColor(0x33007AFF);
         if (entry != null && isFolder) {
             row.setOnClickListener(v -> {
-                if (!closedFolders.remove(entry.path)) closedFolders.add(entry.path);
+                if (!openFolders.remove(entry.path)) openFolders.add(entry.path);
                 renderTree();
             });
         } else if (entry != null && media != null) {

@@ -1,7 +1,6 @@
 package com.vanvatcorporation.doubleclips.activities;
 
 import com.vanvatcorporation.doubleclips.AudioDenoise;
-import com.vanvatcorporation.doubleclips.AudioDuck;
 import com.vanvatcorporation.doubleclips.AudioFx;
 import com.vanvatcorporation.doubleclips.AudioPitch;
 import com.vanvatcorporation.doubleclips.ClipEndSnap;
@@ -2364,6 +2363,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             @Override public EasingType easing() { return KEYFRAME_DEFAULT_EASING; }
             @Override public void keysChanged(Clip clip) { syncKeyframeKnots(clip); }
             @Override public String previewWavPath(Clip clip) { return clip.getAbsolutePreviewPath(properties, Constants.DEFAULT_PREVIEW_CLIP_AUDIO_EXTENSION); }
+            @Override public String projectPath() { return properties.getProjectPath(); }
         });
         // ===========================       AUDIO ZONE       ====================================
 
@@ -3128,6 +3128,21 @@ public class EditingActivity extends AppCompatActivityImpl {
      */
     private void denoiseMayHaveChanged(Clip clip) {
         if (clip == null || properties == null) return;
+        // Voice clean-up first (it replaces noise reduction): same rule, its cleaned copy.
+        final String projectPath = properties.getProjectPath();
+        if (com.vanvatcorporation.doubleclips.VoiceCleanup.active(clip)) {
+            File cleaned = com.vanvatcorporation.doubleclips.VoiceCleanup.readyCopy(projectPath, clip);
+            String sig = cleaned != null ? cleaned.getPath() : "vc-pending";
+            if (sig.equals(denoiseSignature.get(clip))) return;
+            denoiseSignature.put(clip, sig);
+            if (cleaned == null) {
+                com.vanvatcorporation.doubleclips.VoiceCleanup.ensure(projectPath, clip,
+                        () -> runOnUiThread(() -> { denoiseSignature.remove(clip); denoiseMayHaveChanged(clip); }));
+                return;
+            }
+            regeneratingTimelineRenderer();
+            return;
+        }
         File plain = new File(clip.getAbsolutePreviewPath(properties, Constants.DEFAULT_PREVIEW_CLIP_AUDIO_EXTENSION));
         File ready = AudioDenoise.readyCopy(plain, clip);
         String sig = ready != null ? ready.getPath() : "";
@@ -3352,9 +3367,10 @@ public class EditingActivity extends AppCompatActivityImpl {
 
             @Override public String projectPath() { return properties.getProjectPath(); }
 
-            @Override public void addClip(String fileName, float start, float duration, int trackIndex) {
+            @Override public void addClip(String fileName, float start, float duration, int trackIndex, String cleanup) {
                 Track track = timeline.tracks.get(trackIndex);
                 Clip clip = new Clip(fileName, start, duration, track.timelineIndex, ClipType.AUDIO, true, 0, 0);
+                clip.voiceCleanup = cleanup;
                 executeCommand(new AddClipCommand(EditingActivity.this, track, clip));   // "Add Clip: Voiceover1.wav"
                 selectingClip(clip, false);
                 Timeline.saveTimeline(EditingActivity.this, timeline, properties, settings);
@@ -7344,6 +7360,8 @@ public class EditingActivity extends AppCompatActivityImpl {
         /** Noise reduction by {@code audioDenoiseDb} dB (AudioDenoise); 0 = the default. Same keys as Desktop / iOS. */
         @Expose public boolean audioDenoise;
         @Expose public float audioDenoiseDb;
+        /** Voice clean-up of an audio clip: "echo", "enhance" or null = off (VoiceCleanup). Same key on Desktop / iOS. */
+        @Expose public String voiceCleanup;
         /** Pitch shift in semitones (-12 ... 12), the duration kept. */
         @Expose public float audioPitchSemitones;
         /**
@@ -7496,6 +7514,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             this.audioDuck = clip.audioDuck;
             this.audioDuckDb = clip.audioDuckDb;
             this.audioDenoise = clip.audioDenoise;
+            this.voiceCleanup = clip.voiceCleanup;
             this.audioDenoiseDb = clip.audioDenoiseDb;
             this.audioPitchSemitones = clip.audioPitchSemitones;
             this.audioAdjustPitch = clip.audioAdjustPitch;
@@ -10263,6 +10282,17 @@ frameRate = 60;
             // No preview sound (yet): silence. Falling back to the original would push its compressed bytes through the speaker.
             if (!PreviewMedia.hasAudioFile(data.getProjectPath(), clip)) return null;
             String path = clip.getAbsolutePreviewPath(data, Constants.DEFAULT_PREVIEW_CLIP_AUDIO_EXTENSION);
+            // Voice clean-up on: its cleaned copy plays (full rate, the export reads the same file); until it is made the original
+            // plays and the preview is rebuilt once it exists.
+            if (com.vanvatcorporation.doubleclips.VoiceCleanup.active(clip)) {
+                File cleaned = com.vanvatcorporation.doubleclips.VoiceCleanup.readyCopy(data.getProjectPath(), clip);
+                if (cleaned != null) path = cleaned.getPath();
+                else if (hostActivity != null) {
+                    final EditingActivity host = hostActivity;
+                    com.vanvatcorporation.doubleclips.VoiceCleanup.ensure(data.getProjectPath(), clip,
+                            () -> new android.os.Handler(android.os.Looper.getMainLooper()).post(host::regeneratingTimelineRenderer));
+                }
+            }
             // Noise reduction on: the denoised copy plays; when it is not made yet the plain sound plays, and the preview is rebuilt
             // once the copy exists.
             if (AudioDenoise.active(clip)) {

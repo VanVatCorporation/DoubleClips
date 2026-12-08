@@ -29,4 +29,9 @@
     <string name="voiceover_add_failed">Bản ghi đã được lưu thành %1$s nhưng không thể thêm vào dòng thời gian: %2$s</string>
     <string name="voiceover_done_note">Xong (%1$s)</string>
     <string name="voiceover_no_echo_found">không nghe thấy âm thanh dự án</string>
+    <string name="voice_cleanup">Làm sạch giọng nói</string>
+    <string name="voice_cleanup_off">Tắt</string>
+    <string name="voice_cleanup_hint">Loại bỏ âm thanh dự án lọt vào khi ghi âm lồng tiếng hoặc tiếng ồn nền; Cải thiện giọng nói làm mạnh hơn và cân bằng âm lượng.</string>
+    <string name="voice_cleanup_ready">Bản đã làm sạch được phát trong bản xem trước và khi xuất. Chọn Tắt để phát lại bản gốc.</string>
+    <string name="voice_cleanup_pending">Đang làm sạch ở chế độ nền - bản gốc được phát cho đến khi xong.</string>
 </resources>

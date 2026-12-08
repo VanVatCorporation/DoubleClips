@@ -53,6 +53,8 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         void keysChanged(Clip clip);
         /** The clip's preview sound file (a WAV), for measuring. */
         String previewWavPath(Clip clip);
+        /** The project's folder (voice clean-up copies live in its PreviewClips). */
+        String projectPath();
     }
 
     private static final int GAIN = 0, PAN = 1, LEFT = 2, RIGHT = 3, FADE_IN = 4, FADE_OUT = 5, PITCH = 6, DUCK = 7, DENOISE = 8;
@@ -61,6 +63,10 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     private LinearLayout content;
     private final Row[] rows = new Row[9];
     private com.google.android.material.switchmaterial.SwitchMaterial normalizeSwitch, duckSwitch, denoiseSwitch;
+    /** Voice clean-up (audio clips): Off / Echo reduction / Enhance voice (VoiceCleanup). */
+    private TextView cleanupTitle, cleanupNote;
+    private android.widget.RadioGroup cleanupGroup;
+    private final int[] cleanupIds = {View.generateViewId(), View.generateViewId(), View.generateViewId()};
     private TextView normalizeInfo;
     private com.google.android.material.switchmaterial.SwitchMaterial adjustSwitch;
     private TextView pitchNoteView;
@@ -132,6 +138,16 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             duckSwitch.setChecked(clip.audioDuck);
             rows[DUCK].view.setVisibility(clip.audioDuck ? View.VISIBLE : View.GONE);
             denoiseSwitch.setChecked(clip.audioDenoise);
+            boolean audioClip = clip.type == com.vanvatcorporation.doubleclips.activities.EditingActivity.ClipType.AUDIO;
+            cleanupTitle.setVisibility(audioClip ? View.VISIBLE : View.GONE);
+            cleanupGroup.setVisibility(audioClip ? View.VISIBLE : View.GONE);
+            cleanupNote.setVisibility(audioClip ? View.VISIBLE : View.GONE);
+            String mode = com.vanvatcorporation.doubleclips.VoiceCleanup.mode(clip);
+            cleanupGroup.check(mode == null ? cleanupIds[0] : com.vanvatcorporation.doubleclips.VoiceCleanup.ENHANCE.equals(mode) ? cleanupIds[2] : cleanupIds[1]);
+            cleanupNote.setText(mode == null ? R.string.voice_cleanup_hint
+                    : com.vanvatcorporation.doubleclips.VoiceCleanup.readyCopy(host.projectPath(), clip) != null ? R.string.voice_cleanup_ready
+                    : R.string.voice_cleanup_pending);
+            denoiseSwitch.setEnabled(mode == null || clip.audioDenoise);   // the clean-up already removes the noise
             rows[DENOISE].view.setVisibility(clip.audioDenoise ? View.VISIBLE : View.GONE);
         } finally {
             suppress = false;
@@ -173,6 +189,7 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         final Float duckDb;
         final boolean denoise;
         final float denoiseDb;
+        final String voiceCleanup;
 
         State(Clip c) {
             AudioFx.migrate(c);
@@ -186,6 +203,7 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             duckDb = c.audioDuckDb;
             denoise = c.audioDenoise;
             denoiseDb = c.audioDenoiseDb;
+            voiceCleanup = c.voiceCleanup;
         }
 
         void restore(Clip c) {
@@ -200,12 +218,14 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             c.audioDuckDb = duckDb;
             c.audioDenoise = denoise;
             c.audioDenoiseDb = denoiseDb;
+            c.voiceCleanup = voiceCleanup;
         }
 
         boolean sameAs(State o) {
             if (fadeIn != o.fadeIn || fadeOut != o.fadeOut || keys.size() != o.keys.size()) return false;
             if (normalize != o.normalize || normalizeDb != o.normalizeDb || duck != o.duck || !java.util.Objects.equals(duckDb, o.duckDb)) return false;
             if (denoise != o.denoise || denoiseDb != o.denoiseDb) return false;
+            if (!java.util.Objects.equals(voiceCleanup, o.voiceCleanup)) return false;
             for (ValueType t : ValueType.AUDIO_TYPES) if (statics.getValue(t) != o.statics.getValue(t)) return false;
             for (int i = 0; i < keys.size(); i++) {
                 Keyframe a = keys.get(i), b = o.keys.get(i);
@@ -298,6 +318,15 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         State start = new State(clip);
         clip.audioDenoise = on;
         if (on && clip.audioDenoiseDb <= 0f) clip.audioDenoiseDb = com.vanvatcorporation.doubleclips.AudioDenoise.DEFAULT_DB;
+        finish(clip, start);
+    }
+
+    /** Voice clean-up: one undo step; the cleaned copy is made in the background (host.audioChanged rebuilds the preview). */
+    private void setVoiceCleanup(String mode) {
+        Clip clip = host.selectedClip();
+        if (clip == null || java.util.Objects.equals(clip.voiceCleanup, mode)) return;
+        State start = new State(clip);
+        clip.voiceCleanup = mode;
         finish(clip, start);
     }
 
@@ -460,6 +489,32 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         duckSwitch.setOnCheckedChangeListener((v, checked) -> { if (!suppress && host != null) setDuck(checked); });
         LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         np.topMargin = dp(8);
+        cleanupTitle = new TextView(getContext());
+        cleanupTitle.setText(R.string.voice_cleanup);
+        cleanupTitle.setTextColor(primaryColor());
+        cleanupTitle.setPadding(dp(4), dp(8), dp(4), dp(2));
+        content.addView(cleanupTitle);
+        cleanupGroup = new android.widget.RadioGroup(getContext());
+        cleanupGroup.setOrientation(android.widget.RadioGroup.HORIZONTAL);
+        int[] labels = {R.string.voice_cleanup_off, R.string.voiceover_echo_reduction, R.string.voiceover_enhance};
+        for (int i = 0; i < 3; i++) {
+            android.widget.RadioButton b = new android.widget.RadioButton(getContext());
+            b.setId(cleanupIds[i]);
+            b.setText(labels[i]);
+            b.setTextColor(primaryColor());
+            cleanupGroup.addView(b, new android.widget.RadioGroup.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        cleanupGroup.setOnCheckedChangeListener((g, id) -> {
+            if (suppress || host == null) return;
+            setVoiceCleanup(id == cleanupIds[2] ? com.vanvatcorporation.doubleclips.VoiceCleanup.ENHANCE
+                    : id == cleanupIds[1] ? com.vanvatcorporation.doubleclips.VoiceCleanup.ECHO : null);
+        });
+        content.addView(cleanupGroup);
+        cleanupNote = new TextView(getContext());
+        cleanupNote.setTextSize(11f);
+        cleanupNote.setTextColor(secondaryColor());
+        cleanupNote.setPadding(dp(4), dp(2), dp(4), dp(4));
+        content.addView(cleanupNote);
         content.addView(normalizeSwitch, np);
         content.addView(normalizeInfo);
         content.addView(denoiseSwitch, np);

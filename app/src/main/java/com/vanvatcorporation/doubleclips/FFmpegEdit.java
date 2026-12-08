@@ -170,7 +170,9 @@ public class FFmpegEdit {
             } else if (clip.removeBackground && clip.type == EditingActivity.ClipType.IMAGE && IOHelper.isFileExist(clip.getCutoutPath(templateSettings.data.getProjectPath()))) {
                 inputPath = clip.getCutoutPath(templateSettings.data.getProjectPath());
             } else {
-                inputPath = clip.getAbsolutePath(templateSettings.data);
+                // A voice clean-up exports its cleaned copy (made now when it is missing); same length as the original.
+                String cleaned = VoiceCleanup.exportPath(templateSettings.data.getProjectPath(), clip);
+                inputPath = cleaned != null ? cleaned : clip.getAbsolutePath(templateSettings.data);
             }
 
             switch (clip.type) {
