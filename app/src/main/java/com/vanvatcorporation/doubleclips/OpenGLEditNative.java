@@ -1040,18 +1040,26 @@ public class OpenGLEditNative {
                 "uniform mat4 uMvpMatrix;\n" +
                 "uniform mat4 uTexMatrix;\n" +
                 "varying vec2 vTexCoord;\n" +
+                "varying vec2 vBaseUv;\n" +
                 UNFOLD_WARP_VERTEX_DECLS +
                 "void main() {\n" +
                 UNFOLD_WARP_VERTEX_BODY +
                 "    gl_Position = uMvpMatrix * aPosition;\n" +
                 "    vTexCoord = (uTexMatrix * vec4(aTexCoord, 0.0, 1.0)).xy;\n" +
+                "    vBaseUv = aTexCoord;\n" +
                 "}\n";
 
         private static final String FRAGMENT_SHADER =
                 "#extension GL_OES_EGL_image_external : require\n" +
                 "precision mediump float;\n" +
                 "varying vec2 vTexCoord;\n" +
+                "varying vec2 vBaseUv;\n" +
                 "uniform samplerExternalOES uTexture;\n" +
+                // Remove Background of a video: the cut-out mask video (grey, full range) decoded into its own external texture;
+                // its red channel multiplies the picture's alpha. uCutoutTexMatrix is that decoder's own SurfaceTexture matrix.
+                "uniform samplerExternalOES uCutoutTex;\n" +
+                "uniform mat4 uCutoutTexMatrix;\n" +
+                "uniform float uCutoutOn;\n" +
                 "uniform float uOpacity;\n" +
                 // Same YUV-based model FFmpeg's hue filter uses: hue rotates the
                 // chroma (U,V) plane by uHueDegrees, uSaturation scales chroma
@@ -1094,6 +1102,14 @@ public class OpenGLEditNative {
                 "    }\n" +
                 "    vec4 color = texture2D(uTexture, sampleUv);\n" +
                 "    if (uKeyCount > 0) color = applyChromaKeys(color, sampleUv);\n" + // chroma keys first: the grade and masks act on what stays
+                "    if (uCutoutOn > 0.5) {\n" +
+                "        vec2 baseUv = vBaseUv;\n" +
+                "        if (uUnfoldActive > 0.5) {\n" +
+                "            vec2 s2 = unfoldSourceQuadPos(vQuadPos);\n" +
+                "            baseUv = vec2(s2.x * 0.5 + 0.5, 0.5 - s2.y * 0.5);\n" +
+                "        }\n" +
+                "        color.a *= texture2D(uCutoutTex, (uCutoutTexMatrix * vec4(baseUv, 0.0, 1.0)).xy).r;\n" +
+                "    }\n" +
                 "    vec3 rgb = color.rgb;\n" +
                 "    float y = dot(rgb, vec3(0.299, 0.587, 0.114));\n" +
                 "    float u = dot(rgb, vec3(-0.14713, -0.28886, 0.43600));\n" +
@@ -1152,11 +1168,23 @@ public class OpenGLEditNative {
         private int uKeyCountLoc, uKeyColorLoc, uKeyParamLoc, uKeyStepLoc;
         private int maskTexture;
         private int maskMode; // 0 none, 1 mask, 2 inverted: used by the NEXT drawClip only
+        private int uCutoutTexLoc, uCutoutTexMatrixLoc, uCutoutOnLoc;
+        private int cutoutTexture;          // the NEXT drawClip's cut-out mask video texture (external), 0 = none
+        private float[] cutoutTexMatrix;
         private ChromaKey.Packed chromaKeys; // the NEXT drawClip's chroma keys, null = none
 
         /** Removes the key colours from the next drawClip's picture (see CHROMA_KEY_FRAGMENT_DECLS); null = none. Consumed by that draw. */
         public void setChromaKeys(ChromaKey.Packed keys) {
             chromaKeys = keys;
+        }
+
+        /**
+         * The cut-out of a video clip (Remove Background): the decoded mask video's external texture and its SurfaceTexture matrix. Its
+         * grey level is the picture's alpha for the NEXT drawClip only; 0 = no cut-out.
+         */
+        public void setCutout(int externalTextureId, float[] texMatrix) {
+            cutoutTexture = externalTextureId;
+            cutoutTexMatrix = texMatrix;
         }
 
         /** Masks the next drawClip with this mask picture ({@link ClipMaskTextures}); 0 = no mask. Consumed by that draw. */
@@ -1191,6 +1219,9 @@ public class OpenGLEditNative {
             uKeyColorLoc = GLES20.glGetUniformLocation(program, "uKeyColor");
             uKeyParamLoc = GLES20.glGetUniformLocation(program, "uKeyParam");
             uKeyStepLoc = GLES20.glGetUniformLocation(program, "uKeyStep");
+            uCutoutTexLoc = GLES20.glGetUniformLocation(program, "uCutoutTex");
+            uCutoutTexMatrixLoc = GLES20.glGetUniformLocation(program, "uCutoutTexMatrix");
+            uCutoutOnLoc = GLES20.glGetUniformLocation(program, "uCutoutOn");
 
             java.nio.ByteBuffer bb = java.nio.ByteBuffer.allocateDirect(QUAD_VERTICES.length * 4);
             bb.order(java.nio.ByteOrder.nativeOrder());
@@ -1255,6 +1286,22 @@ public class OpenGLEditNative {
             }
             maskMode = 0;
             maskTexture = 0;
+            boolean cutout = cutoutTexture != 0 && cutoutTexMatrix != null;
+            GLES20.glUniform1f(uCutoutOnLoc, cutout ? 1f : 0f);
+            GLES20.glUniform1i(uCutoutTexLoc, 2);
+            if (cutout) {
+                GLES20.glUniformMatrix4fv(uCutoutTexMatrixLoc, 1, false, cutoutTexMatrix, 0);
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE2);
+                GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, cutoutTexture);
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+            } else {
+                // an unbound external sampler would read black on some drivers even when never sampled: keep it bound to the picture
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE2);
+                GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTextureId);
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+            }
+            cutoutTexture = 0;
+            cutoutTexMatrix = null;
             uploadChromaKeys(chromaKeys, uKeyCountLoc, uKeyColorLoc, uKeyParamLoc, uKeyStepLoc);
             chromaKeys = null;
 

@@ -11566,6 +11566,11 @@ frameRate = 60;
             if (gizmo != null) gizmo.setSnapEnabled(on);
         }
 
+        /** Remove Background wrote its files again: the GPU preview lets go of the old ones and shows the new. */
+        public void refreshCutouts() {
+            if (engine != null) engine.refreshCutouts();
+        }
+
         /** Proxy vs original clips for the GPU preview; no effect on the legacy preview. */
         public void setUseProxyPreview(boolean useProxy) {
             if (engine != null) engine.setUseProxy(useProxy);
@@ -11644,6 +11649,7 @@ frameRate = 60;
                     if (clip.type == ClipType.VIDEO) {
                         LoggingManager.LogToToast(EditingActivity.this, EditingActivity.this.getString(R.string.video_background_mask_generated));
                     }
+                    timelineRenderer.refreshCutouts();
                     timelineRenderer.updateTime(currentTime, true);
                 });
             }
@@ -11668,15 +11674,34 @@ frameRate = 60;
         sheet.removeBackgroundFeatherSeek.setProgress(Math.round(clip.removeBackgroundFeather));
         sheet.removeBackgroundShiftSeek.setProgress(Math.round(clip.removeBackgroundShift) + 100);
         sheet.removeBackgroundSharpnessSeek.setProgress(Math.round(clip.removeBackgroundSharpness));
+        final float[] startValues = new float[3];
         android.widget.SeekBar.OnSeekBarChangeListener released = new android.widget.SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(android.widget.SeekBar bar, int progress, boolean fromUser) {}
-            @Override public void onStartTrackingTouch(android.widget.SeekBar bar) {}
+            @Override public void onStartTrackingTouch(android.widget.SeekBar bar) {
+                if (selectedClip == null) return;
+                startValues[0] = selectedClip.removeBackgroundFeather;
+                startValues[1] = selectedClip.removeBackgroundShift;
+                startValues[2] = selectedClip.removeBackgroundSharpness;
+            }
             @Override public void onStopTrackingTouch(android.widget.SeekBar bar) {
                 if (selectedClip == null || !selectedClip.removeBackground) return;
-                selectedClip.removeBackgroundFeather = sheet.removeBackgroundFeatherSeek.getProgress();
-                selectedClip.removeBackgroundShift = sheet.removeBackgroundShiftSeek.getProgress() - 100;
-                selectedClip.removeBackgroundSharpness = sheet.removeBackgroundSharpnessSeek.getProgress();
-                runBackgroundCutout(selectedClip, true);
+                final Clip target = selectedClip;
+                final float[] before = startValues.clone();
+                final float[] after = {
+                        sheet.removeBackgroundFeatherSeek.getProgress(),
+                        sheet.removeBackgroundShiftSeek.getProgress() - 100,
+                        sheet.removeBackgroundSharpnessSeek.getProgress()};
+                if (before[0] == after[0] && before[1] == after[1] && before[2] == after[2]) return;
+                // One undo step for the let-go of a slider: the three values before and after, and the cut-out finished again.
+                executeCommand(new CutoutEditCommand(target, "Remove Background edge", () -> {
+                    target.removeBackgroundFeather = after[0];
+                    target.removeBackgroundShift = after[1];
+                    target.removeBackgroundSharpness = after[2];
+                }, () -> {
+                    target.removeBackgroundFeather = before[0];
+                    target.removeBackgroundShift = before[1];
+                    target.removeBackgroundSharpness = before[2];
+                }));
             }
         };
         sheet.removeBackgroundFeatherSeek.setOnSeekBarChangeListener(released);
@@ -11686,10 +11711,75 @@ frameRate = 60;
             final Clip target = selectedClip;
             if (target == null) return;
             double inSource = Math.max(0.0, target.startClipTrim + (currentTime - target.startTime));
+            final java.io.File strokesFile = BackgroundRemover.strokesFile(target, properties);
+            final byte[] strokesBefore = readFileBytes(strokesFile);
             BackgroundBrushDialog.show(this, target, properties, inSource, changed -> {
-                if (changed && target.removeBackground) runBackgroundCutout(target, true);
+                if (!changed) return;
+                // The dialog has written (or deleted) the strokes file: one undo step holding the file's old and new bytes.
+                final byte[] strokesAfter = readFileBytes(strokesFile);
+                executeCommand(new CutoutEditCommand(target, "Remove Background brush",
+                        () -> writeFileBytes(strokesFile, strokesAfter),
+                        () -> writeFileBytes(strokesFile, strokesBefore)));
             });
         });
+    }
+
+    /** The file's bytes, null when it doesn't exist. */
+    private static byte[] readFileBytes(java.io.File file) {
+        if (file == null || !file.isFile()) return null;
+        try (java.io.FileInputStream in = new java.io.FileInputStream(file);
+             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int n;
+            while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
+            return out.toByteArray();
+        } catch (java.io.IOException e) {
+            return null;
+        }
+    }
+
+    /** Puts the bytes back; null deletes the file. */
+    private static void writeFileBytes(java.io.File file, byte[] data) {
+        if (file == null) return;
+        if (data == null) {
+            //noinspection ResultOfMethodCallIgnored
+            file.delete();
+            return;
+        }
+        if (file.getParentFile() != null) //noinspection ResultOfMethodCallIgnored
+            file.getParentFile().mkdirs();
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {
+            out.write(data);
+        } catch (java.io.IOException ignored) {
+            // the next finish then simply sees the file as it is
+        }
+    }
+
+    /**
+     * An undo step of Remove Background's Edge sliders or brush: running it applies the change ({@code apply}) and finishes the
+     * cut-out again; undoing puts the old state back ({@code revert}) and finishes it again. The cut-out is only finished while
+     * the clip's Remove Background is on.
+     */
+    private final class CutoutEditCommand implements CommandUtils.Command {
+        private final Clip clip;
+        private final String name;
+        private final Runnable apply, revert;
+
+        CutoutEditCommand(Clip clip, String name, Runnable apply, Runnable revert) {
+            this.clip = clip;
+            this.name = name;
+            this.apply = apply;
+            this.revert = revert;
+        }
+
+        private void finishAgain() {
+            if (clip.removeBackground) runBackgroundCutout(clip, true);
+            if (selectedClip == clip) bindBackgroundEdgeControls(clip);
+        }
+
+        @Override public void execute() { apply.run(); finishAgain(); }
+        @Override public void undo() { revert.run(); finishAgain(); }
+        @Override public String toString() { return "Change " + name + ": " + clip.getClipName(); }
     }
 }
 
