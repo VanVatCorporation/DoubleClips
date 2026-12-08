@@ -554,4 +554,17 @@
     <string name="ai_text_clips_translated">%1$d text clips translated</string>
     <string name="ai_rest_not_translated">The rest was not translated.</string>
     <string name="ai_too_long_left_as_is">%1$d texts were too long to translate and were left as they are.</string>
+
+    <string name="remove_background_feather">Feather</string>
+    <string name="remove_background_edge">Edge (shrink / grow)</string>
+    <string name="remove_background_sharpness">Sharpness</string>
+    <string name="remove_background_brush">Brush…</string>
+    <string name="brush_erase">Erase (red)</string>
+    <string name="brush_keep">Keep (green)</string>
+    <string name="brush_size">Brush size</string>
+    <string name="brush_show_cutout">Show cut-out</string>
+    <string name="brush_hint">Paint red where the picture must go and green where it must stay. For a video the strokes hold for every frame.</string>
+    <string name="brush_undo">Undo</string>
+    <string name="brush_clear">Clear all</string>
+    <string name="brush_apply">Apply</string>
 </resources>
