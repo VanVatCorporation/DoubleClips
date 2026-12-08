@@ -136,6 +136,24 @@
                             app:icon="@drawable/baseline_settings_24"
                             app:iconTint="?android:attr/textColorPrimary"/>
 
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:background="?attr/colorOutlineVariant"
+                            android:layout_marginStart="16dp"
+                            android:layout_marginEnd="16dp"/>
+
+                        <Button
+                            android:id="@+id/feedbackButton"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/profile_feedback"
+                            android:textAlignment="viewStart"
+                            android:textColor="?android:attr/textColorPrimary"
+                            app:icon="@drawable/ic_feedback_24"
+                            app:iconTint="?android:attr/textColorPrimary"/>
+
                     </LinearLayout>
 
                 </com.google.android.material.card.MaterialCardView>

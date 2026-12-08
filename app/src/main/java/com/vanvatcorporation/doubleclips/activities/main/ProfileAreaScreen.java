@@ -80,6 +80,16 @@ public class ProfileAreaScreen extends BaseAreaScreen {
         });
         // Statistics: the phone's own numbers, plus (signed in) how the account's templates perform. Works signed out.
         findViewById(R.id.statisticsButton).setOnClickListener(v -> getContext().startActivity(new Intent(getContext(), StatisticsActivity.class)));
+        // Feedback: the early access popup, which has the GitHub issues and email buttons.
+        findViewById(R.id.feedbackButton).setOnClickListener(v -> {
+            Context c = getContext();
+            while (c instanceof android.content.ContextWrapper && !(c instanceof com.vanvatcorporation.doubleclips.activities.MainActivity))
+                c = ((android.content.ContextWrapper) c).getBaseContext();
+            if (c instanceof com.vanvatcorporation.doubleclips.activities.MainActivity)
+                ((com.vanvatcorporation.doubleclips.activities.MainActivity) c).loadCurrentIssuesAndShow(true);
+            else
+                com.vanvatcorporation.doubleclips.utils.FeedbackLinks.openIssues(getContext());
+        });
         findViewById(R.id.signInButton).setOnClickListener(v -> {
             Intent intent = new Intent(getContext(), LoginActivity.class);
             getContext().startActivity(intent);

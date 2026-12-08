@@ -144,6 +144,27 @@
                 app:cornerRadius="12dp"
                 android:layout_marginBottom="12dp"/>
 
+            <!-- Feedback: the project's GitHub issues, or an email -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/earlyAccessGithubButton"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:text="@string/feedback_report_github"
+                android:textSize="16sp"
+                app:cornerRadius="12dp"
+                android:layout_marginBottom="12dp"/>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/earlyAccessEmailButton"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:text="@string/feedback_send_email"
+                android:textSize="16sp"
+                app:cornerRadius="12dp"
+                android:layout_marginBottom="12dp"/>
+
             <!-- Don't show again (Reddish) -->
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/earlyAccessDontShowButton"
