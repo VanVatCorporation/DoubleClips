@@ -469,6 +469,13 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
 
     /** The file and its preview copy. */
     private void deleteFileFromProject(String fileName) {
+        // Media that is only a pointer: forget the pointer, the user's original file is never touched.
+        com.vanvatcorporation.doubleclips.MediaLinks links = com.vanvatcorporation.doubleclips.MediaLinks.of(properties.getProjectPath());
+        if (links.isLink(fileName) && !new File(IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY, fileName)).exists()) {
+            links.remove(fileName);
+            IOHelper.deleteFile(IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_PREVIEW_CLIP_DIRECTORY, fileName));
+            return;
+        }
         IOHelper.deleteFile(IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY, fileName));
         IOHelper.deleteFile(IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_PREVIEW_CLIP_DIRECTORY, fileName));
     }
@@ -481,13 +488,21 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
         }
 
         File file = new File(IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY));
-        if (file.isDirectory()) {
+        com.vanvatcorporation.doubleclips.MediaLinks mediaLinks = com.vanvatcorporation.doubleclips.MediaLinks.of(properties.getProjectPath());
+        if (file.isDirectory() || !mediaLinks.links().isEmpty()) {
             List<String> names = new ArrayList<>();
-            collect(file, "", names);
+            if (file.isDirectory()) collect(file, "", names);
+            // Media imported as a pointer is listed next to the copies (a real file of the same name wins).
+            for (com.vanvatcorporation.doubleclips.MediaLinks.Link link : mediaLinks.links()) {
+                if (names.contains(link.name)) continue;
+                names.add(link.name);
+                for (int slash = link.name.indexOf('/'); slash > 0; slash = link.name.indexOf('/', slash + 1)) allFolders.add(link.name.substring(0, slash));
+            }
             if (!currentFolder.isEmpty() && !allFolders.contains(currentFolder)) currentFolder = ""; // it was deleted
             for (String child : names) {
 
-                String childPath = IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY, child);
+                String childPath = com.vanvatcorporation.doubleclips.MediaLinks.resolveFile(properties.getProjectPath(), child).getPath();
+                boolean mediaLost = com.vanvatcorporation.doubleclips.MediaLinks.isLost(properties.getProjectPath(), child);
 
                 Bitmap previewBitmap;
 
@@ -497,7 +512,11 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
                         : mimeType.isAudio() ? ProjectFilesData.Kind.AUDIO : ProjectFilesData.Kind.OTHER;
 
 
-                if (mimeType.isAudio()) {
+                if (mediaLost) {
+                    // The pointer's file is gone or changed: question mark, "Media not found" on the tile.
+                    previewBitmap = ImageHelper.createBitmapFromDrawable( ResourcesCompat.getDrawable(getResources(), R.drawable.baseline_question_mark_24, null));
+                }
+                else if (mimeType.isAudio()) {
                     previewBitmap = ImageHelper.createBitmapFromDrawable( ResourcesCompat.getDrawable(getResources(), R.drawable.baseline_audio_file_24, null));
                 }
                 else if (mimeType.isImage()) {
@@ -541,6 +560,7 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
                 ProjectFilesData entry = new ProjectFilesData(childPath, child, previewBitmap);
                 entry.bytes = new File(childPath).length();
                 entry.kind = kind;
+                entry.lost = mediaLost;
                 allFiles.add(entry);
             }
         }
@@ -581,6 +601,8 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
         public long bytes;
         public Kind kind = Kind.OTHER;
         public int usedBy;
+        /** Media that is a pointer to a file that is gone or changed. */
+        public boolean lost;
 
         public ProjectFilesData(String filePath, String fileTitle, Bitmap filePreview) {
             this.filePath = filePath;
@@ -634,7 +656,8 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
             if (projectItem.isFolder)
                 holder.projectFilesDetail.setText(context.getResources().getQuantityString(R.plurals.folder_files, projectItem.usedBy, projectItem.usedBy));
             else
-                holder.projectFilesDetail.setText((projectItem.usedBy > 0 ? "×" + projectItem.usedBy : "Unused") + " · "
+                holder.projectFilesDetail.setText(projectItem.lost ? context.getString(R.string.media_not_found)
+                        : (projectItem.usedBy > 0 ? "×" + projectItem.usedBy : "Unused") + " · "
                         + Formatter.formatShortFileSize(context, projectItem.bytes));
 
             Executors.newSingleThreadExecutor().execute(() -> {

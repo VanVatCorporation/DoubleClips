@@ -1,7 +1,7 @@
 package com.vanvatcorporation.doubleclips.activities;
 
+import com.vanvatcorporation.doubleclips.MediaLinks;
 import com.vanvatcorporation.doubleclips.AudioDenoise;
-import com.vanvatcorporation.doubleclips.AudioDuck;
 import com.vanvatcorporation.doubleclips.AudioFx;
 import com.vanvatcorporation.doubleclips.AudioPitch;
 import com.vanvatcorporation.doubleclips.ClipEndSnap;
@@ -387,6 +387,63 @@ public class EditingActivity extends AppCompatActivityImpl {
         return (int) (centerOffset + time * pixelsPerSecond);
     }
 
+    // ---- Link media (media a project only points at, which is gone or changed) -------------------------------------------
+    private LinkMediaDialog linkMediaDialog;
+    private final ActivityResultLauncher<Intent> linkMediaFileLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(),
+            result -> {
+                if (linkMediaDialog != null && result.getResultCode() == Activity.RESULT_OK && result.getData() != null)
+                    linkMediaDialog.filePicked(result.getData().getData());
+            });
+    private final ActivityResultLauncher<Intent> linkMediaFolderLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(),
+            result -> {
+                if (linkMediaDialog != null && result.getResultCode() == Activity.RESULT_OK && result.getData() != null)
+                    linkMediaDialog.folderPicked(result.getData().getData());
+            });
+
+    /** Opens the Link media dialog when the project has lost media; cancelling it keeps the project open and it shows again next load. */
+    private void showLinkMediaIfNeeded() {
+        if (properties == null || isFinishing()) return;
+        linkMediaDialog = LinkMediaDialog.showIfNeeded(this, properties.getProjectPath(), new LinkMediaDialog.Host() {
+            @Override public void pickMediaFile() {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+                linkMediaFileLauncher.launch(i);
+            }
+            @Override public void pickMediaFolder() {
+                linkMediaFolderLauncher.launch(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE));
+            }
+        }, this::afterMediaRelinked);
+    }
+
+    /**
+     * The project's "copy imported media" switch. Off: what is copied stays in Clips, new imports are pointers. On: every valid pointer is
+     * copied into Clips now (a lost one stays a pointer). The copying runs in the background.
+     */
+    private void applyCopyImportsSetting(boolean copy) {
+        MediaLinks links = MediaLinks.of(properties.getProjectPath());
+        if (links.copyImports() == copy) return;
+        if (!copy) { links.setCopyImports(false); return; }
+        LoggingManager.LogToToast(this, getString(R.string.copying_linked_media));
+        new Thread(() -> {
+            int[] result = links.setCopyImports(true);
+            runOnUiThread(() -> {
+                if (result[0] > 0) afterMediaRelinked();
+                LoggingManager.LogToToast(this, result[1] > 0 ? getString(R.string.copied_linked_media_left, result[0], result[1])
+                        : getString(R.string.copied_linked_media, result[0]));
+            });
+        }, "media-links-copy").start();
+    }
+
+    /** Some lost media got linked: the clips read their file again. */
+    private void afterMediaRelinked() {
+        refreshProcessingLabels();
+        if (previewMedia != null && timeline != null) previewMedia.sync(timeline.getAllClips(), settings.isUseProxyPreview());
+        if (reverseManager != null) reverseManager.syncAll();
+        regeneratingTimelineRenderer();
+        if (projectFilesEditSpecificAreaScreen != null) projectFilesEditSpecificAreaScreen.reloadingProject();
+    }
+
     private ActivityResultLauncher<Intent> filePickerLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
             result -> {
@@ -418,8 +475,21 @@ public class EditingActivity extends AppCompatActivityImpl {
         if(selectedTrack == null) return offsetTime;
         String filename = getFileName(uri);
         String clipPath = IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY, filename);
-        String previewClipPath = IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_PREVIEW_CLIP_DIRECTORY, filename);
-        IOHelper.writeToFileAsRaw(this, clipPath, IOHelper.readFromFileAsRaw(this, getContentResolver(), uri));
+        // "Keep the original where it is": a project that doesn't copy imports only gets a pointer to the file (see MediaLinks), when
+        // the picked document has a path to point at; otherwise (a cloud file, the photo picker) it is copied as always.
+        com.vanvatcorporation.doubleclips.MediaLinks mediaLinks = com.vanvatcorporation.doubleclips.MediaLinks.of(properties.getProjectPath());
+        boolean pointer = false;
+        if (!mediaLinks.copyImports()) {
+            String original = com.vanvatcorporation.doubleclips.MediaLinks.pathFromUri(this, uri);
+            if (original != null) {
+                filename = mediaLinks.linkIn(new File(original), "", 0);
+                clipPath = original;
+                pointer = true;
+            } else {
+                LoggingManager.LogToToast(this, getString(R.string.import_link_unavailable));
+            }
+        }
+        if (!pointer) IOHelper.writeToFileAsRaw(this, clipPath, IOHelper.readFromFileAsRaw(this, getContentResolver(), uri));
 
         float duration = 3f; // fallback default if needed
         MimeHelper.MimeType mimeType = MimeHelper.getMimeTypeFromUri(this, uri);
@@ -498,6 +568,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         }
 
 
+        if (pointer) mediaLinks.setDuration(filename, duration);
         Clip newClip = new Clip(filename, currentTime + offsetTime, duration, selectedTrack.timelineIndex, type, isClipHasAudio, width, height);
 
 
@@ -998,6 +1069,17 @@ public class EditingActivity extends AppCompatActivityImpl {
     {
         File from = new File(IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY, oldName));
         File to = new File(IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY, newName));
+        com.vanvatcorporation.doubleclips.MediaLinks links = com.vanvatcorporation.doubleclips.MediaLinks.of(properties.getProjectPath());
+        if (!from.exists() && links.isLink(oldName)) {          // a pointer: only its name moves
+            if (links.nameTaken(newName)) return false;
+            links.rename(oldName, newName);
+            for (Track track : timeline.tracks)
+                for (Clip clip : track.clips)
+                    if (oldName.equals(clip.clipName)) clip.clipName = newName;
+            IOHelper.deleteFile(IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_PREVIEW_CLIP_DIRECTORY, oldName));
+            actionManager.clearHistory();
+            return true;
+        }
         if (!from.isFile() || to.exists()) return false;
         File parent = to.getParentFile();
         if (parent != null && !parent.isDirectory() && !parent.mkdirs()) return false;
@@ -1703,6 +1785,12 @@ public class EditingActivity extends AppCompatActivityImpl {
 
         exportButton = findViewById(R.id.exportButton);
         exportButton.setOnClickListener(v -> {
+            // Media a project points at that is gone can't be exported: offer to link it instead.
+            if (!MediaLinks.of(properties.getProjectPath()).lostLinks().isEmpty()) {
+                LoggingManager.LogToToast(this, getString(R.string.export_media_lost));
+                showLinkMediaIfNeeded();
+                return;
+            }
             Timeline.saveTimeline(this, timeline, properties, settings);
             Intent intent = new Intent(this, ExportActivity.class);
             intent.putExtra("ProjectProperties", properties);
@@ -1772,6 +1860,8 @@ public class EditingActivity extends AppCompatActivityImpl {
 
             // Regenerate timeline renderer when timeline finishes loading.
             regeneratingTimelineRenderer();
+            refreshProcessingLabels();
+            showLinkMediaIfNeeded();
         });
         timelineScroll.getViewTreeObserver().addOnScrollChangedListener(() -> {
             rulerScroll.scrollTo(timelineScroll.getScrollX(), 0);
@@ -2763,6 +2853,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             boolean proxyPreviewChanged = settings.isUseProxyPreview() != videoPropertiesEditSpecificAreaScreen.useProxyPreviewCheckbox.isChecked();
             settings.setUseProxyPreview(videoPropertiesEditSpecificAreaScreen.useProxyPreviewCheckbox.isChecked());
             settings.noSnapGuides = !videoPropertiesEditSpecificAreaScreen.snapGuidesCheckbox.isChecked();
+            applyCopyImportsSetting(videoPropertiesEditSpecificAreaScreen.copyImportsCheckbox.isChecked());
 
             settings.saveSettings(this, properties);
 
@@ -2800,6 +2891,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             videoPropertiesEditSpecificAreaScreen.updateHardwareAccelState(settings.isUseHardwareAccel());
             videoPropertiesEditSpecificAreaScreen.gpuPreviewCheckbox.setChecked(!settings.isLegacyPreview());
             videoPropertiesEditSpecificAreaScreen.useProxyPreviewCheckbox.setChecked(settings.isUseProxyPreview());
+            videoPropertiesEditSpecificAreaScreen.copyImportsCheckbox.setChecked(MediaLinks.of(properties.getProjectPath()).copyImports());
             videoPropertiesEditSpecificAreaScreen.snapGuidesCheckbox.setChecked(settings.isSnapGuides());
 
             float activeFps = previewFpsRuntime > 0 ? previewFpsRuntime : settings.frameRate;
@@ -4154,6 +4246,7 @@ public class EditingActivity extends AppCompatActivityImpl {
 
     @Override
     protected void onDestroy() {
+        if (properties != null) MediaLinks.close(properties.getProjectPath());
         if (reverseStatusListener != null) ClipProcessingTracker.get().removeListener(reverseStatusListener);
         if (reverseManager != null) reverseManager.shutdown();
         if (previewMedia != null) previewMedia.destroy();
@@ -4230,7 +4323,12 @@ public class EditingActivity extends AppCompatActivityImpl {
         if (timeline == null) return;
         ClipProcessingTracker tracker = ClipProcessingTracker.get();
         for (Clip clip : timeline.getAllClips()) {
-            if (clip.viewRef != null) clip.viewRef.setProcessingLabel(ProcessingBadgeView.clipLabel(this, clip)); // in the user's language
+            if (clip.viewRef == null) continue;
+            String label = ProcessingBadgeView.clipLabel(this, clip); // in the user's language
+            // A pointer whose file is gone or changed says so on the clip (the processing text wins while a job runs).
+            if (label == null && properties != null && clip.clipName != null && MediaLinks.isLost(properties.getProjectPath(), clip.clipName))
+                label = getString(R.string.media_lost);
+            clip.viewRef.setProcessingLabel(label);
         }
     }
 
@@ -4307,6 +4405,8 @@ public class EditingActivity extends AppCompatActivityImpl {
 
         data.initClip(clipView, this, timelineScroll);
 
+        if (properties != null && data.clipName != null && MediaLinks.isLost(properties.getProjectPath(), data.clipName))
+            clipView.setProcessingLabel(getString(R.string.media_lost));
 
 
 
@@ -8201,7 +8301,8 @@ public class EditingActivity extends AppCompatActivityImpl {
         // TODO: Mark the clip to NO_MEDIA if it return the non-existence pathname, maybe the file was deleted, corrupted.
         //  If possible, consent to user to re-import the lost file and merge it with the new one.
         public String getAbsolutePath(String projectPath) {
-            return IOHelper.CombinePath(projectPath, Constants.DEFAULT_CLIP_DIRECTORY, getClipName());
+            // A copy in Clips is read from there; media imported as a pointer is read from where it was left (MediaLinks).
+            return com.vanvatcorporation.doubleclips.MediaLinks.resolveFile(projectPath, getClipName()).getPath();
         }
         /**
          * Used for EditingActivity in which didn't need high quality video. Fit for real-time preview.
@@ -8433,6 +8534,17 @@ public class EditingActivity extends AppCompatActivityImpl {
         public void setClipName(String clipName, MainAreaScreen.ProjectData data, Timeline timeline)
         {
             String oldName = this.clipName;
+            // Media that is only a pointer: the name changes, the user's original file is never renamed.
+            com.vanvatcorporation.doubleclips.MediaLinks links = com.vanvatcorporation.doubleclips.MediaLinks.of(data.getProjectPath());
+            if (links.isLink(oldName) && !new File(IOHelper.CombinePath(data.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY, oldName)).exists()) {
+                links.rename(oldName, clipName);
+                File oldPreview = new File(getAbsolutePreviewPath(data, Constants.DEFAULT_PREVIEW_CLIP_VIDEO_EXTENSION));
+                oldPreview.renameTo(new File(getAbsolutePreviewPath(data, Constants.DEFAULT_PREVIEW_CLIP_VIDEO_EXTENSION).replace(oldName, clipName)));
+                for (Track track : timeline.tracks)
+                    for (Clip clip : track.clips)
+                        if (oldName.equals(clip.clipName)) clip.clipName = clipName;
+                return;
+            }
             // Apply the filename change for both preview path and
             File file = new File(getAbsolutePath(data));
             File filePreview = new File(getAbsolutePreviewPath(data, Constants.DEFAULT_PREVIEW_CLIP_VIDEO_EXTENSION));
@@ -9774,6 +9886,17 @@ frameRate = 60;
         /** The clip's track is muted (set when the renderer is built and when the track's switch changes). */
         volatile boolean trackMuted;
 
+        /** Tells the level meter what this clip just played (nothing while its sound is muted). */
+        private void meterPcm(byte[] pcm, int byteLength, int channels) {
+            if (TimelineRenderer.projectMuted || trackMuted) return;
+            com.vanvatcorporation.doubleclips.impl.AudioLevelMeterView.feed(this, pcm, byteLength, channels);
+        }
+
+        private void meterPcm(short[] pcm, int count, int channels) {
+            if (TimelineRenderer.projectMuted || trackMuted) return;
+            com.vanvatcorporation.doubleclips.impl.AudioLevelMeterView.feed(this, pcm, count, channels);
+        }
+
         void applyProjectMute() {
             AudioTrack t = audioTrack;
             if (t == null) return;
@@ -10220,6 +10343,7 @@ frameRate = 60;
                 AudioFx.applyPcm16(audioChunk, sampleSize, Math.max(1, audioTrack.getChannelCount()), audioTrack.getSampleRate(), clip, playheadTime - clip.startTime);
             }
             audioTrack.write(audioChunk, 0, sampleSize, AudioTrack.WRITE_NON_BLOCKING);
+            meterPcm(audioChunk, sampleSize, Math.max(1, audioTrack.getChannelCount()));
         }
         /** Scales interleaved 16-bit little-endian PCM by a gain that ramps from {@code g0} to {@code g1} across the block (no clicks). */
         private static void applyGainPcm16(byte[] data, int length, int channels, float g0, float g1) {
@@ -10410,6 +10534,7 @@ frameRate = 60;
                         // 4. Write to AudioTrack in BLOCKING mode.
                         // Using the API 21+ ByteBuffer signature to avoid creating new byte[] arrays on every loop.
                         int written = audioTrack.write(buffer, sampleSize, AudioTrack.WRITE_BLOCKING);
+                        meterPcm(buffer.array(), sampleSize, channels);
 
                         if (written < 0) {
                             System.err.println("AudioTrack write error: " + written);
@@ -10504,6 +10629,7 @@ frameRate = 60;
                                 AudioFx.applyPcm16(out, produced * channels, channels, rate, clip, t);
                             }
                             int written = audioTrack.write(out, 0, produced * channels, AudioTrack.WRITE_BLOCKING);
+                            meterPcm(out, produced * channels, channels);
                             if (written < 0) break;
                         }
                         if (produced < block) break; // the source ended inside this block
@@ -10582,6 +10708,7 @@ frameRate = 60;
                             AudioFx.applyPcm16(out, frames * channels, channels, rate, clip, t0);
                         }
                         int written = audioTrack.write(out, 0, frames * channels, AudioTrack.WRITE_BLOCKING);
+                        meterPcm(out, frames * channels, channels);
                         if (written < 0) break;
                         n += frames;
                     }
