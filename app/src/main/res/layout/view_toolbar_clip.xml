@@ -159,6 +159,13 @@
             app:navText="@string/export_3" />
 
         <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
+            android:id="@+id/captionsButton"
+            android:layout_width="64dp"
+            android:layout_height="match_parent"
+            app:navIcon="@drawable/baseline_closed_caption_24"
+            app:navText="@string/ai_nav_captions" />
+
+        <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
             android:id="@+id/translateButton"
             android:layout_width="64dp"
             android:layout_height="match_parent"

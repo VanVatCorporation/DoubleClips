@@ -1,6 +1,7 @@
 package com.vanvatcorporation.doubleclips.activities;
 
 import com.vanvatcorporation.doubleclips.AudioDenoise;
+import com.vanvatcorporation.doubleclips.AudioDuck;
 import com.vanvatcorporation.doubleclips.AudioFx;
 import com.vanvatcorporation.doubleclips.AudioPitch;
 import com.vanvatcorporation.doubleclips.ClipEndSnap;
@@ -1946,6 +1947,8 @@ public class EditingActivity extends AppCompatActivityImpl {
         });
         toolbarDefault.findViewById(R.id.captionsButton).setOnClickListener(v -> openCaptions());
         toolbarDefault.findViewById(R.id.translateButton).setOnClickListener(v -> openTranslate());
+        toolbarClip.findViewById(R.id.captionsButton).setOnClickListener(v -> openCaptions());
+        toolbarClips.findViewById(R.id.captionsButton).setOnClickListener(v -> openCaptions());
         toolbarClip.findViewById(R.id.translateButton).setOnClickListener(v -> openTranslate());
         toolbarClips.findViewById(R.id.translateButton).setOnClickListener(v -> openTranslate());
         toolbarDefault.findViewById(R.id.voiceoverButton).setOnClickListener(v -> {
