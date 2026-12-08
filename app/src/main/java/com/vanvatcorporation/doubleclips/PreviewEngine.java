@@ -384,6 +384,14 @@ public final class PreviewEngine {
         });
     }
 
+    /** The cut-out files of Remove Background were written again: lets go of what the preview made from the old ones and draws again. */
+    public void refreshCutouts() {
+        post(() -> {
+            if (pool != null) pool.dropCutouts();
+            if (lastRequest != null) renderRequest(lastRequest);
+        });
+    }
+
     public void close() {
         if (closed) return;
         closed = true;
@@ -778,6 +786,9 @@ public final class PreviewEngine {
         }
         shader.setMask(maskTextureOf(cmd), cmd.mask != null && cmd.mask.shaderInvert());
         shader.setChromaKeys(chromaKeysOf(cmd));
+        // Remove Background on a video: the cut-out's mask video, decoded alongside, becomes the picture's alpha.
+        PreviewDecoder cutout = pool.cutoutMask(cmd.clip, cmd);
+        if (cutout != null) shader.setCutout(cutout.textureId, cutout.texMatrix());
         shader.drawClip(decoder.textureId, decoder.texMatrix(), cmd.mvpMatrix, cmd.opacity,
                 cmd.hueDegrees, cmd.saturation, cmd.brightness, cmd.temperatureKelvin,
                 cmd.unfoldTopWidth, cmd.unfoldBottomWidth, cmd.unfoldHeight, cmd.contrast);
@@ -982,6 +993,60 @@ public final class PreviewEngine {
                 return null;
             }
             return stream.decoder;
+        }
+
+        /**
+         * The decoder of the clip's cut-out mask video (Remove Background; the grey video next to its cut-out, see VideoMaskGenerator),
+         * moved to the same moment of the file as the picture, or null: no cut-out, the mask isn't made yet, the clip plays a reversed
+         * copy (the mask isn't reversed), or the mask video can't be opened or hasn't a frame yet (then the clip shows uncut for that frame).
+         */
+        PreviewDecoder cutoutMask(EditingActivity.Clip clip, OpenGLEdit.DrawCommand cmd) {
+            if (!clip.removeBackground || clip.type != EditingActivity.ClipType.VIDEO) return null;
+            if (reverseSource(clip) != null || clip.isReverse()) return null;
+            String maskPath = clip.getCutoutPath(project) + ".mp4";
+            if (!new File(maskPath).isFile()) return null;
+            long wantedUs = Math.max(0L, Math.round(sourceTimeSeconds(clip, cmd) * 1_000_000.0));
+            Stream stream;
+            try {
+                stream = acquire(maskPath, wantedUs);
+            } catch (IOException | RuntimeException e) {
+                if (reported.add("mask:" + clip.hashCode())) Log.w(TAG, "Could not open a cut-out mask for preview: " + e.getMessage());
+                return null;
+            }
+            stream.lastUsedFrame = frameCounter;
+            stream.lastUsedNanos = System.nanoTime();
+            try {
+                long floorUs = Math.round(clip.startClipTrim * 1_000_000.0) - stream.decoder.frameDurationUs();
+                if (!stream.decoder.advanceToTime(wantedUs, PreviewEngine.this::hasNewerRequest, floorUs)) return null;
+            } catch (RuntimeException e) {
+                if (reported.add("maskdec:" + clip.hashCode())) Log.w(TAG, "Cut-out mask decoder failed in preview: " + e);
+                return null;
+            }
+            return stream.decoder;
+        }
+
+        /**
+         * Lets go of everything made from the cut-out files (their mask videos and pictures): the files were written again (the Edge
+         * sliders, the brush, a new cut-out), and a decoder / texture made from the old file would go on showing it.
+         */
+        void dropCutouts() {
+            String folder = File.separator + com.vanvatcorporation.doubleclips.constants.Constants.DEFAULT_CUTOUT_DIRECTORY + File.separator;
+            Iterator<Stream> it = streams.iterator();
+            while (it.hasNext()) {
+                Stream st = it.next();
+                if (st.path.contains(folder)) {
+                    st.decoder.release();
+                    it.remove();
+                }
+            }
+            Iterator<Map.Entry<String, ImageEntry>> im = images.entrySet().iterator();
+            while (im.hasNext()) {
+                Map.Entry<String, ImageEntry> e = im.next();
+                if (e.getKey().contains(folder)) {
+                    GLES20.glDeleteTextures(1, new int[]{e.getValue().texture}, 0);
+                    im.remove();
+                }
+            }
         }
 
         /**
