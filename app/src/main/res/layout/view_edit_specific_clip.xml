@@ -1441,6 +1441,67 @@
                     android:max="100"
                     android:indeterminate="true" />
 
+                <!-- Remove Background: Edge controls and the brush (shown while the cut-out is on) -->
+                <LinearLayout
+                    android:id="@+id/removeBackgroundEdgeBox"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="16dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/remove_background_feather"
+                        android:textColor="?android:attr/textColorSecondary"
+                        android:textSize="12sp" />
+
+                    <SeekBar
+                        android:id="@+id/removeBackgroundFeatherSeek"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:max="100" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/remove_background_edge"
+                        android:textColor="?android:attr/textColorSecondary"
+                        android:textSize="12sp" />
+
+                    <!-- -100 ... 100, stored as 0 ... 200 -->
+                    <SeekBar
+                        android:id="@+id/removeBackgroundShiftSeek"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:max="200"
+                        android:progress="100" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/remove_background_sharpness"
+                        android:textColor="?android:attr/textColorSecondary"
+                        android:textSize="12sp" />
+
+                    <SeekBar
+                        android:id="@+id/removeBackgroundSharpnessSeek"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:max="100" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/removeBackgroundBrushButton"
+                        style="?attr/materialButtonOutlinedStyle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginVertical="8dp"
+                        android:text="@string/remove_background_brush" />
+
+                </LinearLayout>
+
             </com.vanvatcorporation.doubleclips.impl.SectionView>
 
             <!-- ── Clip Options ────────────────────────────────────── -->

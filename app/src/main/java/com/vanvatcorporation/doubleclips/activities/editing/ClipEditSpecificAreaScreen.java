@@ -42,6 +42,9 @@ public class ClipEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     public IndicatorSeekBar opacitySeekbar, speedSeekbar, saturationSeekbar, brightnessSeekbar, temperatureSeekbar;
     public SwitchMaterial muteAudioCheckbox, lockMediaForTemplateCheckbox, reverseCheckbox, removeBackgroundCheckbox;
     public android.widget.ProgressBar removeBackgroundProgress;
+    public android.view.View removeBackgroundEdgeBox;
+    public android.widget.SeekBar removeBackgroundFeatherSeek, removeBackgroundShiftSeek, removeBackgroundSharpnessSeek;
+    public android.view.View removeBackgroundBrushButton;
     /** "Processing 52.6%" under the Reverse switch while its copy is being made. */
     public android.widget.TextView reverseProcessingText;
     public LinearLayout keyframeScrollFrame;
@@ -125,6 +128,11 @@ public class ClipEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         reverseProcessingText = findViewById(R.id.reverseProcessingText);
         removeBackgroundCheckbox = findViewById(R.id.removeBackgroundCheckbox);
         removeBackgroundProgress = findViewById(R.id.removeBackgroundProgress);
+        removeBackgroundEdgeBox = findViewById(R.id.removeBackgroundEdgeBox);
+        removeBackgroundFeatherSeek = findViewById(R.id.removeBackgroundFeatherSeek);
+        removeBackgroundShiftSeek = findViewById(R.id.removeBackgroundShiftSeek);
+        removeBackgroundSharpnessSeek = findViewById(R.id.removeBackgroundSharpnessSeek);
+        removeBackgroundBrushButton = findViewById(R.id.removeBackgroundBrushButton);
 
         inAnimationTypeSpinner = findViewById(R.id.inAnimationTypeContent);
         inAnimationDurationField = findViewById(R.id.inAnimationDurationContent);

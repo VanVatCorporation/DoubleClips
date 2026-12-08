@@ -183,6 +183,7 @@ import com.vanvatcorporation.doubleclips.impl.TrackFrameLayout;
 import com.vanvatcorporation.doubleclips.impl.java.RunnableImpl;
 import com.vanvatcorporation.doubleclips.manager.LoggingManager;
 import com.vanvatcorporation.doubleclips.utils.AudioUtils;
+import com.vanvatcorporation.doubleclips.utils.BackgroundBrushDialog;
 import com.vanvatcorporation.doubleclips.utils.BackgroundRemover;
 import com.vanvatcorporation.doubleclips.utils.VideoMaskGenerator;
 import com.vanvatcorporation.doubleclips.utils.TimelineUtils;
@@ -2700,6 +2701,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             clipEditSpecificAreaScreen.removeBackgroundCheckbox.setOnCheckedChangeListener((buttonView, isChecked) -> {
                 if (selectedClip != null) {
                     selectedClip.removeBackground = isChecked;
+                    clipEditSpecificAreaScreen.removeBackgroundEdgeBox.setVisibility(isChecked ? View.VISIBLE : View.GONE);
                     if (isChecked) {
                         processBackgroundRemoval(selectedClip);
                     } else {
@@ -2709,6 +2711,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             });
             clipEditSpecificAreaScreen.removeBackgroundCheckbox.setChecked(selectedClip.removeBackground);
             clipEditSpecificAreaScreen.removeBackgroundProgress.setVisibility(View.GONE);
+            bindBackgroundEdgeControls(selectedClip);
 
 
             rebuildSheetKeyframeList();
@@ -7398,6 +7401,9 @@ public class EditingActivity extends AppCompatActivityImpl {
         public String reversedCopy;
         @Expose
         public boolean removeBackground;
+        /** Remove Background's Edge controls (see MaskEdge): feather 0...100, shift -100...100 (shrink / grow), sharpness 0...100. */
+        @Expose
+        public float removeBackgroundFeather, removeBackgroundShift, removeBackgroundSharpness;
 
         @Expose
         public AnimationClip inAnimation = null;
@@ -7482,6 +7488,9 @@ public class EditingActivity extends AppCompatActivityImpl {
             this.audioAdjustPitch = Boolean.FALSE;      // a new clip keeps its pitch at any speed
             this.isReverse = false;
             this.removeBackground = false;
+            this.removeBackgroundFeather = 0;
+            this.removeBackgroundShift = 0;
+            this.removeBackgroundSharpness = 0;
 
             this.inAnimation = new AnimationClip("none", 0.5f);
             this.outAnimation = new AnimationClip("none", 0.5f);
@@ -7526,6 +7535,9 @@ public class EditingActivity extends AppCompatActivityImpl {
             this.isReverse = clip.isReverse;
             this.reversedCopy = clip.reversedCopy;
             this.removeBackground = clip.removeBackground;
+            this.removeBackgroundFeather = clip.removeBackgroundFeather;
+            this.removeBackgroundShift = clip.removeBackgroundShift;
+            this.removeBackgroundSharpness = clip.removeBackgroundSharpness;
             this.isLockedForTemplate = clip.isLockedForTemplate;
 
             this.additionalFFmpegCommand = clip.additionalFFmpegCommand;
@@ -11600,76 +11612,84 @@ frameRate = 60;
 
 
     private void processBackgroundRemoval(Clip clip) {
-        String cutoutPath = clip.getCutoutPath(properties);
-        if (IOHelper.isFileExist(cutoutPath)) {
+        runBackgroundCutout(clip, false);
+    }
+
+    /**
+     * Makes the cut-out of a picture or video clip (Remove Background). {@code force}: finish it again even though it exists (the Edge
+     * sliders or the brush strokes changed; only the quick finish step runs, not the model).
+     */
+    private void runBackgroundCutout(Clip clip, boolean force) {
+        if (clip == null || (clip.type != ClipType.IMAGE && clip.type != ClipType.VIDEO)) return;
+        if (!force && BackgroundRemover.exists(clip, properties)) {
             // Already processed
             timelineRenderer.updateTime(currentTime, true);
             return;
         }
+        clipEditSpecificAreaScreen.removeBackgroundProgress.setVisibility(View.VISIBLE);
+        clipEditSpecificAreaScreen.removeBackgroundProgress.setIndeterminate(true);
+        BackgroundRemover.run(this, clip, properties, new BackgroundRemover.Callback() {
+            @Override
+            public void onProgress(int percent) {
+                runOnUiThread(() -> {
+                    clipEditSpecificAreaScreen.removeBackgroundProgress.setIndeterminate(false);
+                    clipEditSpecificAreaScreen.removeBackgroundProgress.setProgress(percent);
+                });
+            }
 
-        if (clip.type == ClipType.IMAGE) {
-            String sourcePath = clip.getAbsolutePath(properties);
-            Bitmap source = IOHelper.loadBitmap(sourcePath);
-            if (source == null) return;
-
-            clipEditSpecificAreaScreen.removeBackgroundProgress.setVisibility(View.VISIBLE);
-            clipEditSpecificAreaScreen.removeBackgroundProgress.setIndeterminate(true);
-            BackgroundRemover.removeBackground(this, source, new BackgroundRemover.Callback() {
-                @Override
-                public void onProgress(int percent) {
-                    runOnUiThread(() -> {
-                        clipEditSpecificAreaScreen.removeBackgroundProgress.setIndeterminate(false);
-                        clipEditSpecificAreaScreen.removeBackgroundProgress.setProgress(percent);
-                    });
-                }
-
-                @Override
-                public void onSuccess(Bitmap result) {
-                    runOnUiThread(() -> {
-                        IOHelper.saveBitmap(EditingActivity.this, result, cutoutPath);
-                        clipEditSpecificAreaScreen.removeBackgroundProgress.setVisibility(View.GONE);
-                        timelineRenderer.updateTime(currentTime, true);
-                    });
-                }
-
-                @Override
-                public void onFailure(Exception e) {
-                    runOnUiThread(() -> {
-                        clipEditSpecificAreaScreen.removeBackgroundProgress.setVisibility(View.GONE);
-                        LoggingManager.LogToToast(EditingActivity.this, "Failed to remove background: " + e.getMessage());
-                    });
-                }
-            });
-        } else if (clip.type == ClipType.VIDEO) {
-            clipEditSpecificAreaScreen.removeBackgroundProgress.setVisibility(View.VISIBLE);
-            clipEditSpecificAreaScreen.removeBackgroundProgress.setIndeterminate(true);
-            VideoMaskGenerator.generateMask(this, clip, properties, new VideoMaskGenerator.Callback() {
-                @Override
-                public void onProgress(int current, int total) {
-                    runOnUiThread(() -> {
-                        clipEditSpecificAreaScreen.removeBackgroundProgress.setIndeterminate(false);
-                        clipEditSpecificAreaScreen.removeBackgroundProgress.setProgress((int) ((current / (float) total) * 100));
-                    });
-                }
-
-                @Override
-                public void onSuccess(String maskPath) {
-                    runOnUiThread(() -> {
-                        clipEditSpecificAreaScreen.removeBackgroundProgress.setVisibility(View.GONE);
+            @Override
+            public void onSuccess() {
+                runOnUiThread(() -> {
+                    clipEditSpecificAreaScreen.removeBackgroundProgress.setVisibility(View.GONE);
+                    if (clip.type == ClipType.VIDEO) {
                         LoggingManager.LogToToast(EditingActivity.this, EditingActivity.this.getString(R.string.video_background_mask_generated));
-                        timelineRenderer.updateTime(currentTime, true);
-                    });
-                }
+                    }
+                    timelineRenderer.updateTime(currentTime, true);
+                });
+            }
 
-                @Override
-                public void onFailure(Exception e) {
-                    runOnUiThread(() -> {
-                        clipEditSpecificAreaScreen.removeBackgroundProgress.setVisibility(View.GONE);
-                        LoggingManager.LogToToast(EditingActivity.this, "Failed to generate video mask: " + e.getMessage());
-                    });
-                }
+            @Override
+            public void onFailure(Exception e) {
+                runOnUiThread(() -> {
+                    clipEditSpecificAreaScreen.removeBackgroundProgress.setVisibility(View.GONE);
+                    LoggingManager.LogToToast(EditingActivity.this, "Failed to remove background: " + e.getMessage());
+                });
+            }
+        });
+    }
+
+    /** The Edge sliders and the brush of Remove Background, shown while the cut-out is on. */
+    private void bindBackgroundEdgeControls(Clip clip) {
+        final ClipEditSpecificAreaScreen sheet = clipEditSpecificAreaScreen;
+        sheet.removeBackgroundEdgeBox.setVisibility(clip.removeBackground ? View.VISIBLE : View.GONE);
+        sheet.removeBackgroundFeatherSeek.setOnSeekBarChangeListener(null);
+        sheet.removeBackgroundShiftSeek.setOnSeekBarChangeListener(null);
+        sheet.removeBackgroundSharpnessSeek.setOnSeekBarChangeListener(null);
+        sheet.removeBackgroundFeatherSeek.setProgress(Math.round(clip.removeBackgroundFeather));
+        sheet.removeBackgroundShiftSeek.setProgress(Math.round(clip.removeBackgroundShift) + 100);
+        sheet.removeBackgroundSharpnessSeek.setProgress(Math.round(clip.removeBackgroundSharpness));
+        android.widget.SeekBar.OnSeekBarChangeListener released = new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar bar, int progress, boolean fromUser) {}
+            @Override public void onStartTrackingTouch(android.widget.SeekBar bar) {}
+            @Override public void onStopTrackingTouch(android.widget.SeekBar bar) {
+                if (selectedClip == null || !selectedClip.removeBackground) return;
+                selectedClip.removeBackgroundFeather = sheet.removeBackgroundFeatherSeek.getProgress();
+                selectedClip.removeBackgroundShift = sheet.removeBackgroundShiftSeek.getProgress() - 100;
+                selectedClip.removeBackgroundSharpness = sheet.removeBackgroundSharpnessSeek.getProgress();
+                runBackgroundCutout(selectedClip, true);
+            }
+        };
+        sheet.removeBackgroundFeatherSeek.setOnSeekBarChangeListener(released);
+        sheet.removeBackgroundShiftSeek.setOnSeekBarChangeListener(released);
+        sheet.removeBackgroundSharpnessSeek.setOnSeekBarChangeListener(released);
+        sheet.removeBackgroundBrushButton.setOnClickListener(v -> {
+            final Clip target = selectedClip;
+            if (target == null) return;
+            double inSource = Math.max(0.0, target.startClipTrim + (currentTime - target.startTime));
+            BackgroundBrushDialog.show(this, target, properties, inSource, changed -> {
+                if (changed && target.removeBackground) runBackgroundCutout(target, true);
             });
-        }
+        });
     }
 }
 

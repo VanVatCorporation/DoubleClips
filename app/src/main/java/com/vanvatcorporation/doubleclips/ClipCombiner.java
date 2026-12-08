@@ -190,7 +190,9 @@ public final class ClipCombiner {
         if (left.isMute != right.isMute) out.add(new Difference("mute", null));
         if (!Objects.equals(blend(left), blend(right))) out.add(new Difference("blend", null));
         if (!sameMasks(left.masks, right.masks)) out.add(new Difference("masks", null));
-        if (left.removeBackground != right.removeBackground || !Objects.equals(json(left.chromaKeys), json(right.chromaKeys))) {
+        if (left.removeBackground != right.removeBackground || left.removeBackgroundFeather != right.removeBackgroundFeather
+                || left.removeBackgroundShift != right.removeBackgroundShift || left.removeBackgroundSharpness != right.removeBackgroundSharpness
+                || !Objects.equals(json(left.chromaKeys), json(right.chromaKeys))) {
             out.add(new Difference("background", null));
         }
         if (!Objects.equals(json(left.clipEffect), json(right.clipEffect))) out.add(new Difference("clipEffect", null));
@@ -278,6 +280,9 @@ public final class ClipCombiner {
             m.audioVolumeR = right.audioVolumeR;
             m.chromaKeys = ChromaKey.copyAll(right.chromaKeys);
             m.removeBackground = right.removeBackground;
+            m.removeBackgroundFeather = right.removeBackgroundFeather;
+            m.removeBackgroundShift = right.removeBackgroundShift;
+            m.removeBackgroundSharpness = right.removeBackgroundSharpness;
             m.clipEffect = copyEffect(right.clipEffect);
             m.opticalFlow = right.opticalFlow == null ? null : new ClipOpticalFlow(right.opticalFlow);
             m.motionBlur = right.motionBlur == null ? null : new ClipMotionBlur(right.motionBlur);

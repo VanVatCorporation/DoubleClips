@@ -528,4 +528,17 @@
     <string name="ai_text_clips_translated">Đã dịch %1$d clip văn bản</string>
     <string name="ai_rest_not_translated">Phần còn lại chưa được dịch.</string>
     <string name="ai_too_long_left_as_is">%1$d đoạn quá dài nên không dịch và được giữ nguyên.</string>
+
+    <string name="remove_background_feather">Làm mềm viền</string>
+    <string name="remove_background_edge">Viền (thu / nới)</string>
+    <string name="remove_background_sharpness">Độ sắc nét</string>
+    <string name="remove_background_brush">Cọ vẽ…</string>
+    <string name="brush_erase">Xóa (đỏ)</string>
+    <string name="brush_keep">Giữ (xanh)</string>
+    <string name="brush_size">Cỡ cọ</string>
+    <string name="brush_show_cutout">Xem phần đã tách</string>
+    <string name="brush_hint">Tô đỏ vào phần cần xóa và tô xanh vào phần cần giữ. Với video, nét cọ áp dụng cho mọi khung hình.</string>
+    <string name="brush_undo">Hoàn tác</string>
+    <string name="brush_clear">Xóa hết</string>
+    <string name="brush_apply">Áp dụng</string>
 </resources>
