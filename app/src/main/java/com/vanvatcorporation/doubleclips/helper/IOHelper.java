@@ -94,7 +94,7 @@ public class IOHelper {
     }
 
 
-    public static int getFileSize(Context context, String filePath)
+    public static long getFileSize(Context context, String filePath)
     {
         File workingFile = new File(filePath);
         if (!workingFile.exists())
@@ -102,7 +102,7 @@ public class IOHelper {
             workingFile.getParentFile().mkdirs();
             return 0;
         }
-        int size = 0;
+        long size = 0;   // a long: an int wrapped negative past 2 GB (projects showed "-1853.60 MB")
         try {
             if(workingFile.isDirectory())
             {
@@ -111,7 +111,7 @@ public class IOHelper {
                 }
             }
             else {
-                size = (int) workingFile.length();
+                size = workingFile.length();
             }
             return size;
         }

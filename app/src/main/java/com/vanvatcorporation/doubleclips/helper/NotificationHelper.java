@@ -37,9 +37,9 @@ public class NotificationHelper  {
 
 
     public static void createNotificationChannel(Activity activity) {
-        if (ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(activity, new String[]{Manifest.permission.POST_NOTIFICATIONS}, 0);
-        }
+        // The notification permission is no longer asked at launch: AppNotifications asks after the first finished export,
+        // when a notification is obviously useful. The channels are made here either way.
+        AppNotifications.ensureChannels(activity);
 
 
         // Create the NotificationChannel, but only on API 26+ because

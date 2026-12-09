@@ -564,4 +564,23 @@
     <string name="copied_linked_media">Đã sao chép %1$d tệp vào dự án.</string>
     <string name="copied_linked_media_left">Đã sao chép %1$d tệp; %2$d tệp không thể sao chép (bị mất hoặc đã đổi) và vẫn giữ liên kết.</string>
     <string name="export_media_lost">Một số phương tiện bị mất. Hãy liên kết trước khi xuất.</string>
+    <!-- Local notifications (AppNotifications) -->
+    <string name="notify_channel_exports">Xuất video</string>
+    <string name="notify_channel_exports_description">Khi video hoặc mẫu xuất xong lúc bạn đang ở ứng dụng khác</string>
+    <string name="notify_channel_reminders">Nhắc nhở dự án</string>
+    <string name="notify_channel_reminders_description">Lời nhắc hoàn thành dự án bạn đang chỉnh sửa</string>
+    <string name="notify_export_ready_title">Video của bạn đã sẵn sàng</string>
+    <string name="notify_export_ready_body">\"%1$s\" đã xuất xong. Chạm để lưu.</string>
+    <string name="notify_template_ready_title">Mẫu của bạn đã sẵn sàng</string>
+    <string name="notify_template_ready_body">\"%1$s\" đã xuất xong. Chạm để đăng.</string>
+    <string name="notify_reminder_title_1">Bản dựng đang chờ bạn</string>
+    <string name="notify_reminder_body_1">Tiếp tục \"%1$s\" từ chỗ bạn dừng lại.</string>
+    <string name="notify_reminder_title_2">Sắp xong rồi?</string>
+    <string name="notify_reminder_body_2">Chỉ còn một lần xuất nữa là \"%1$s\" hoàn thành.</string>
+    <string name="notify_reminder_title_3">Hoàn thành nhé?</string>
+    <string name="notify_reminder_body_3">Quay lại với \"%1$s\".</string>
+    <string name="settings_notify_export_done">Xuất xong</string>
+    <string name="settings_notify_export_done_summary">Thông báo khi video xuất xong lúc tôi đang ở ứng dụng khác</string>
+    <string name="settings_notify_project_reminders">Nhắc nhở dự án</string>
+    <string name="settings_notify_project_reminders_summary">Nhắc tôi vào hôm sau để hoàn thành dự án chưa xuất</string>
 </resources>

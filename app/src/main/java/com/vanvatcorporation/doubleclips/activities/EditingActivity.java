@@ -4245,6 +4245,31 @@ public class EditingActivity extends AppCompatActivityImpl {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        // Back in the editor: a "finish your project" reminder waiting from last time is not needed any more.
+        com.vanvatcorporation.doubleclips.helper.AppNotifications.cancelProjectReminder(this);
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        // Leaving the editor (home screen, another app, the export screen): one reminder about a day later if this project
+        // has something in it and isn't exported by then (an export cancels it).
+        if (properties != null && timelineHasClips()) {
+            com.vanvatcorporation.doubleclips.helper.AppNotifications.scheduleProjectReminder(this, properties.getProjectPath());
+        }
+    }
+
+    private boolean timelineHasClips() {
+        if (timeline == null || timeline.tracks == null) return false;
+        for (Track track : timeline.tracks) {
+            if (track != null && track.clips != null && !track.clips.isEmpty()) return true;
+        }
+        return false;
+    }
+
+    @Override
     protected void onDestroy() {
         if (properties != null) MediaLinks.close(properties.getProjectPath());
         if (reverseStatusListener != null) ClipProcessingTracker.get().removeListener(reverseStatusListener);

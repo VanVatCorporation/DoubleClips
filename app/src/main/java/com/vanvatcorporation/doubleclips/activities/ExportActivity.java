@@ -40,6 +40,7 @@ import com.vanvatcorporation.doubleclips.ReverseMap;
 import com.vanvatcorporation.doubleclips.ReverseProcessor;
 import com.vanvatcorporation.doubleclips.dynamiclibs.auth.AuthRepository;
 import com.vanvatcorporation.doubleclips.TemplatePackager;
+import com.vanvatcorporation.doubleclips.helper.AppNotifications;
 import com.vanvatcorporation.doubleclips.helper.IOHelper;
 import com.vanvatcorporation.doubleclips.helper.ParserHelper;
 import com.vanvatcorporation.doubleclips.impl.AppCompatActivityImpl;
@@ -376,7 +377,10 @@ public class ExportActivity extends AppCompatActivityImpl {
         String[] cmdAfterSplit = cmd.split(Constants.DEFAULT_MULTI_FFMPEG_COMMAND_REGEX);
         for (int i = 0; i < cmdAfterSplit.length; i++) {
             String cmdEach = cmdAfterSplit[i];
-            FFmpegEdit.runAnyCommand(this, cmdEach, "Exporting Video (FFmpeg)", (i == cmdAfterSplit.length - 1 ? () -> exportClipTo(exportAsTemplate, cmd, timeline.getAllReplacementClipCount(), videoFiles, previewFiles) : () -> {
+            FFmpegEdit.runAnyCommand(this, cmdEach, "Exporting Video (FFmpeg)", (i == cmdAfterSplit.length - 1 ? () -> {
+                exportRendered(exportAsTemplate);
+                exportClipTo(exportAsTemplate, cmd, timeline.getAllReplacementClipCount(), videoFiles, previewFiles);
+            } : () -> {
                     }), this::finishExportRendering
                     , new RunnableImpl() {
                         @Override
@@ -636,8 +640,10 @@ public class ExportActivity extends AppCompatActivityImpl {
         }
         List<File> previewFiles = Arrays.asList(new File(IOHelper.CombinePath(projectPath, "preview.png")),
                 new File(IOHelper.CombinePath(projectPath, "preview.mp4")));
-        Runnable onExportDone = () -> runOnUiThread(() ->
-                exportClipTo(exportAsTemplate, "", timeline.getAllReplacementClipCount(), videoFiles, previewFiles));
+        Runnable onExportDone = () -> runOnUiThread(() -> {
+            exportRendered(exportAsTemplate);
+            exportClipTo(exportAsTemplate, "", timeline.getAllReplacementClipCount(), videoFiles, previewFiles);
+        });
 
         boolean hasAudio = timelineHasAudio();
 
@@ -986,6 +992,15 @@ public class ExportActivity extends AppCompatActivityImpl {
                     });
                 }
         });
+    }
+
+    /**
+     * A fresh export finished rendering (not the "you have an unexported video" resume): a notification if the app is in the
+     * background, no reminder for this project until it changes again, and - the first time - the notification permission.
+     */
+    private void exportRendered(boolean exportAsTemplate) {
+        AppNotifications.exportFinished(this, properties.getProjectPath(), properties.getProjectTitle(), exportAsTemplate);
+        runOnUiThread(() -> AppNotifications.askPermissionOnce(this));
     }
 
     //TODO: Delete the exported clip inside project path. Detect in the beginning the export.mp4 if its exist then do the same with this method to extract it out.
