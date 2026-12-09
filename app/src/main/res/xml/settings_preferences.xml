@@ -30,6 +30,19 @@
             android:key="early_access_issues_notification"
             android:title="@string/settings_general_early_access_issues_notification" />
 
+        <!-- The app's own notifications (AppNotifications): export finished while away, and the "finish your project" reminder -->
+        <SwitchPreference
+            android:defaultValue="true"
+            android:key="notify_export_done"
+            android:summary="@string/settings_notify_export_done_summary"
+            android:title="@string/settings_notify_export_done" />
+
+        <SwitchPreference
+            android:defaultValue="true"
+            android:key="notify_project_reminders"
+            android:summary="@string/settings_notify_project_reminders_summary"
+            android:title="@string/settings_notify_project_reminders" />
+
         <!-- Default for NEW projects; each project has its own switch in its video properties -->
         <SwitchPreference
             android:defaultValue="true"

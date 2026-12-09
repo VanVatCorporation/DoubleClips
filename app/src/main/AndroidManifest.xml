@@ -132,6 +132,11 @@
             android:exported="true">
         </activity>
 
+        <!-- The "finish your project" reminder's alarm (AppNotifications): only the app's own AlarmManager sends to it. -->
+        <receiver
+            android:name=".helper.ProjectReminderReceiver"
+            android:exported="false" />
+
         <service
             android:name=".services.RunnableTaskService"
             android:foregroundServiceType="mediaProcessing"

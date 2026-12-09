@@ -247,6 +247,23 @@ public class MainActivity extends AppCompatActivityImpl {
 
         // Opened in the app from Files, Mail, a chat... ("Open in DoubleClips"): import the project ZIP it carries.
         if (savedInstanceState == null) handleIncomingArchive(getIntent());
+        if (savedInstanceState == null) openProjectFromNotification(getIntent());
+    }
+
+    /** A tapped "finish your project" reminder: straight into that project's editor (if it still exists). */
+    private void openProjectFromNotification(Intent intent) {
+        if (intent == null) return;
+        String path = intent.getStringExtra(com.vanvatcorporation.doubleclips.helper.AppNotifications.EXTRA_OPEN_PROJECT);
+        if (path == null) return;
+        intent.removeExtra(com.vanvatcorporation.doubleclips.helper.AppNotifications.EXTRA_OPEN_PROJECT);   // not again on rotation
+        if (!new java.io.File(path).isDirectory()) return;
+        try {
+            com.vanvatcorporation.doubleclips.activities.main.MainAreaScreen.ProjectData data =
+                    com.vanvatcorporation.doubleclips.activities.main.MainAreaScreen.ProjectData.loadProperties(this, path);
+            if (data != null) com.vanvatcorporation.doubleclips.activities.main.MainAreaScreen.enterEditing(this, data);
+        } catch (RuntimeException e) {
+            LoggingManager.LogExceptionToNoteOverlay(this, e);
+        }
     }
 
     /** Imports a project ZIP (from the file picker, or opened / shared from another app) through the normal import. */
@@ -285,6 +302,7 @@ public class MainActivity extends AppCompatActivityImpl {
         super.onNewIntent(intent);
         setIntent(intent);
         if (homeAreaScreen != null) handleIncomingArchive(intent);
+        openProjectFromNotification(intent);
     }
 
     /** What an export or import does; runs on a worker thread. */
