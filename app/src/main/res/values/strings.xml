@@ -297,6 +297,15 @@
     <string name="add_a_comment">Add a comment...</string>
     <string name="let_viewers_comment">Let viewers comment</string>
     <string name="comments_turned_off">Comments are turned off</string>
+    <string name="let_viewers_edit">Let viewers edit this template</string>
+    <string name="template_use_edit">Edit</string>
+    <string name="template_short_title">Clip %1$d is shorter than the template\'s clip</string>
+    <string name="template_short_message">Your video is %1$.1fs and the template keeps this clip for %2$.1fs. What should happen for the rest?</string>
+    <string name="template_short_same">Do the same for the other short clips</string>
+    <string name="template_short_loop">Repeat it</string>
+    <string name="template_short_freeze">Hold the last picture</string>
+    <string name="template_short_stretch">Slow it down</string>
+    <string name="template_short_cancel">Don\'t use it</string>
     <string name="comment_attach">Attach files</string>
     <string name="comment_attach_max">You can attach up to %1$d files</string>
     <string name="comment_attached">%1$d file(s) attached - tap to remove</string>

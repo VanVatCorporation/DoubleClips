@@ -42,6 +42,7 @@ public class PostTemplateActivity extends AppCompatActivityImpl {
     private EditText titleEditText;
     private EditText descriptionEditText;
     private android.widget.CheckBox allowCommentsCheckBox;
+    private android.widget.CheckBox allowEditCheckBox;
 
     private ImageView uploadPreviewImage;
     private View uploadProgressFill;
@@ -99,6 +100,7 @@ public class PostTemplateActivity extends AppCompatActivityImpl {
         titleEditText = findViewById(R.id.titleEditText);
         descriptionEditText = findViewById(R.id.descriptionEditText);
         allowCommentsCheckBox = findViewById(R.id.allowCommentsCheckBox);
+        allowEditCheckBox = findViewById(R.id.allowEditCheckBox);
         Button btnUpload = findViewById(R.id.btnUpload);
         Button btnSaveDraft = findViewById(R.id.btnSaveDraft);
 
@@ -243,6 +245,7 @@ public class PostTemplateActivity extends AppCompatActivityImpl {
         }
         field.put("templateTotalClips", String.valueOf(totalClip));
         field.put("commentsEnabled", allowCommentsCheckBox == null || allowCommentsCheckBox.isChecked() ? "true" : "false");
+        field.put("editable", allowEditCheckBox == null || allowEditCheckBox.isChecked() ? "true" : "false");
 
         // Only advance if we are coming from the Details screen (Index 1)
         if (viewFlipper.getDisplayedChild() == 1) {

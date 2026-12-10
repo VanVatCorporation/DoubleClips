@@ -216,6 +216,8 @@ public class TemplateAreaScreen extends BaseAreaScreen {
         private int commentCount;
         /** false = the author turned comments off: the list can still be read, nothing new can be added. (Older servers send nothing = on.) */
         private boolean commentsEnabled = true;
+        /** The author lets viewers open the filled template in the editor. Older servers send nothing = yes. */
+        private boolean editable = true;
         private ArrayList<TemplateComment> comments = new ArrayList<>();
         public boolean isLiked;
         public boolean isBookmarked;
@@ -241,6 +243,8 @@ public class TemplateAreaScreen extends BaseAreaScreen {
 
 
         public boolean isCommentsEnabled() { return commentsEnabled; }
+        public boolean isEditable() { return editable; }
+        public void setEditable(boolean on) { editable = on; }
         public void setCommentsEnabled(boolean enabled) { commentsEnabled = enabled; }
 
         public String getTemplateAuthor() {

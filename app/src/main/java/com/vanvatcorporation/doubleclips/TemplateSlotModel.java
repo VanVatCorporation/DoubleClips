@@ -38,6 +38,9 @@ public final class TemplateSlotModel {
         }
     }
 
+    /** What a video that is shorter than the template's clip does for the rest of the clip's time. */
+    public enum ShortFix { LOOP, FREEZE, STRETCH }
+
     public static final class Slot {
         /** 1-based, the template's own numbering (time order). */
         public final int number;
@@ -58,6 +61,8 @@ public final class TemplateSlotModel {
         public double endTrim;
         /** Picked on its own in the clip stage: a group pick leaves it alone. */
         public boolean detached;
+        /** The person's answer to "this video is shorter than the clip"; null = not asked yet (the clip just ends early). */
+        public ShortFix shortFix;
 
         public Slot(int number, double targetDuration, boolean isImage, String group, double sourceTrim) {
             this.number = number;
@@ -68,6 +73,14 @@ public final class TemplateSlotModel {
         }
 
         public boolean isFilled() { return kind != Kind.EMPTY; }
+
+        /** A video that ends before the template's clip does. */
+        public boolean endsEarly() {
+            return kind == Kind.VIDEO && targetDuration > 0 && usedLength() < targetDuration - 0.05;
+        }
+
+        /** Too short and no answer yet. */
+        public boolean needsShortChoice() { return endsEarly() && shortFix == null; }
 
         /** Seconds of the media this clip will use (the trim for a video, the slot's length for a photo). */
         public double usedLength() {
@@ -174,6 +187,7 @@ public final class TemplateSlotModel {
         s.typeDescription = p.typeDescription;
         s.mediaDuration = p.duration;
         s.detached = detach && s.group != null;
+        s.shortFix = null;
         applyDefaultTrim(s);
     }
 
@@ -224,6 +238,14 @@ public final class TemplateSlotModel {
         s.startTrim = 0;
         s.endTrim = 0;
         s.detached = false;
+        s.shortFix = null;
+    }
+
+    /** Indices of the filled videos that are shorter than their clip and have no answer yet. */
+    public List<Integer> shortWithoutChoice() {
+        List<Integer> out = new ArrayList<>();
+        for (int i = 0; i < slots.size(); i++) if (slots.get(i).needsShortChoice()) out.add(i);
+        return out;
     }
 
     public void clearEntry(Entry e) {
