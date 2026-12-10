@@ -137,6 +137,18 @@
             android:name=".helper.ProjectReminderReceiver"
             android:exported="false" />
 
+        <!-- Server pushes (Firebase Cloud Messaging). The service only learns the device's token; the system shows the notification itself. -->
+        <service
+            android:name=".helper.AppFirebaseMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="recommendations" />
+
         <service
             android:name=".services.RunnableTaskService"
             android:foregroundServiceType="mediaProcessing"

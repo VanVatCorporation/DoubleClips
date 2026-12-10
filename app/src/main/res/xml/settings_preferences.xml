@@ -43,6 +43,13 @@
             android:summary="@string/settings_notify_project_reminders_summary"
             android:title="@string/settings_notify_project_reminders" />
 
+        <!-- Server pushes (PushRegistration): template suggestions picked for the signed-in account -->
+        <SwitchPreference
+            android:defaultValue="true"
+            android:key="notify_recommendations"
+            android:summary="@string/settings_notify_recommendations_summary"
+            android:title="@string/settings_notify_recommendations" />
+
         <!-- Default for NEW projects; each project has its own switch in its video properties -->
         <SwitchPreference
             android:defaultValue="true"

@@ -1,5 +1,6 @@
 package com.vanvatcorporation.doubleclips.activities;
 
+import com.vanvatcorporation.doubleclips.AudioDuck;
 import com.vanvatcorporation.doubleclips.MediaLinks;
 import com.vanvatcorporation.doubleclips.AudioDenoise;
 import com.vanvatcorporation.doubleclips.AudioFx;

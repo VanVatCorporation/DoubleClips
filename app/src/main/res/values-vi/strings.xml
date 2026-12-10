@@ -583,4 +583,8 @@
     <string name="settings_notify_export_done_summary">Thông báo khi video xuất xong lúc tôi đang ở ứng dụng khác</string>
     <string name="settings_notify_project_reminders">Nhắc nhở dự án</string>
     <string name="settings_notify_project_reminders_summary">Nhắc tôi vào hôm sau để hoàn thành dự án chưa xuất</string>
+    <string name="notify_channel_recommendations">Gợi ý</string>
+    <string name="notify_channel_recommendations_description">Các mẫu được chọn riêng cho bạn</string>
+    <string name="settings_notify_recommendations">Gợi ý dành cho bạn</string>
+    <string name="settings_notify_recommendations_summary">Thỉnh thoảng gợi ý các mẫu phù hợp với tôi</string>
 </resources>

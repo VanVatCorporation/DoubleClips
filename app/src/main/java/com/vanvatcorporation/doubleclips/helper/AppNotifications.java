@@ -41,6 +41,11 @@ public final class AppNotifications {
 
     public static final String CHANNEL_EXPORTS = "exports";
     public static final String CHANNEL_REMINDERS = "reminders";
+    /** Pushes from the server ("picked for you"). The id is also the default channel in the manifest and Push:Fcm:RecommendationsChannelId on the server. */
+    public static final String CHANNEL_RECOMMENDATIONS = "recommendations";
+    /** Intent extra a tapped push carries (the key the server puts in the message data): the template to open. */
+    public static final String EXTRA_OPEN_TEMPLATE = "templateId";
+    public static final String PREF_RECOMMENDATIONS = "notify_recommendations";
 
     public static final String PREF_EXPORT_DONE = "notify_export_done";
     public static final String PREF_PROJECT_REMINDERS = "notify_project_reminders";
@@ -77,11 +82,15 @@ public final class AppNotifications {
         NotificationChannel reminders = new NotificationChannel(CHANNEL_REMINDERS,
                 context.getString(R.string.notify_channel_reminders), NotificationManager.IMPORTANCE_DEFAULT);
         reminders.setDescription(context.getString(R.string.notify_channel_reminders_description));
+        NotificationChannel recommendations = new NotificationChannel(CHANNEL_RECOMMENDATIONS,
+                context.getString(R.string.notify_channel_recommendations), NotificationManager.IMPORTANCE_DEFAULT);
+        recommendations.setDescription(context.getString(R.string.notify_channel_recommendations_description));
         nm.createNotificationChannel(exports);
         nm.createNotificationChannel(reminders);
+        nm.createNotificationChannel(recommendations);
     }
 
-    /** Asks for the notification permission once, after the first finished export (Android 13+; earlier ones need none). */
+    /** Asks for the notification permission once, the first time the app opens (MainActivity) (Android 13+; earlier ones need none). */
     public static void askPermissionOnce(Activity activity) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
         SharedPreferences prefs = prefs(activity);
