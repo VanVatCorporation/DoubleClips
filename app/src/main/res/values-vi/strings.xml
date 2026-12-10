@@ -273,6 +273,11 @@
     <string name="add_a_comment">Thêm bình luận...</string>
     <string name="let_viewers_comment">Cho phép mọi người bình luận</string>
     <string name="comments_turned_off">Bình luận đã bị tắt</string>
+    <string name="comment_attach">Đính kèm tệp</string>
+    <string name="comment_attach_max">Bạn chỉ có thể đính kèm tối đa %1$d tệp</string>
+    <string name="comment_attached">Đã đính kèm %1$d tệp - chạm để xóa</string>
+    <string name="comment_attach_bad_type">Chỉ có thể đính kèm ảnh, video và âm thanh</string>
+    <string name="comment_attach_too_large">Tệp quá lớn (ảnh 5 MB, video 50 MB, âm thanh 10 MB)</string>
     <string name="comment_replying_to">Đang trả lời @%1$s (chạm để hủy)</string>
     <string name="comment_reply_hint">Trả lời @%1$s...</string>
     <string name="comment_reply">Trả lời</string>

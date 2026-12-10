@@ -84,6 +84,21 @@ import okhttp3.Response;
 @UnstableApi
 public class TemplatePreviewActivity extends AppCompatActivityImpl {
 
+    /** The system file picker for comment attachments: several images / videos / audio files at once. */
+    private final androidx.activity.result.ActivityResultLauncher<android.content.Intent> commentFilePicker = registerForActivityResult(
+            new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() != RESULT_OK || result.getData() == null || commentsAreaScreen == null) return;
+                java.util.List<android.net.Uri> picked = new java.util.ArrayList<>();
+                android.content.ClipData clip = result.getData().getClipData();
+                if (clip != null) {
+                    for (int i = 0; i < clip.getItemCount(); i++) picked.add(clip.getItemAt(i).getUri());
+                } else if (result.getData().getData() != null) {
+                    picked.add(result.getData().getData());
+                }
+                commentsAreaScreen.addAttachments(picked);
+            });
+
+
     ViewPager2 mediaViewPager;
     private VideoAdapter adapter;
     private List<TemplateAreaScreen.TemplateData> dataList;
@@ -259,6 +274,14 @@ public class TemplatePreviewActivity extends AppCompatActivityImpl {
         // ===========================       COMMENT ZONE       ====================================
         commentsAreaScreen = (CommentsAreaScreen) LayoutInflater.from(this).inflate(R.layout.view_template_comments, null);
         commentLayout.addView(commentsAreaScreen);
+        commentsAreaScreen.onPickAttachments = () -> {
+            android.content.Intent pick = new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
+            pick.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+            pick.setType("*/*");
+            pick.putExtra(android.content.Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/*", "audio/*"});
+            pick.putExtra(android.content.Intent.EXTRA_ALLOW_MULTIPLE, true);
+            commentFilePicker.launch(pick);
+        };
         // ===========================       COMMENT ZONE       ====================================
 
 
