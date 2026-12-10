@@ -10,6 +10,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.vanvatcorporation.doubleclips.activities.main.TemplateAreaScreen.TemplateData;
 import com.vanvatcorporation.doubleclips.dynamiclibs.auth.AuthRepository;
+import com.vanvatcorporation.doubleclips.dynamiclibs.auth.RetrofitClient;
 import com.vanvatcorporation.doubleclips.dynamiclibs.auth.User;
 
 import java.io.IOException;
@@ -280,6 +281,52 @@ public final class TemplateApi {
             @Override public void onSuccess(Boolean v) { }
             @Override public void onError(String message) { }
         });
+    }
+
+    // ---- one template (a tapped notification) --------------------------------------------------------------------
+
+    /** One template by id, for a notification that points at it. */
+    public static void fetchOne(Context context, String templateId, ApiCallback<TemplateData> callback) {
+        final Context app = context.getApplicationContext();
+        ownerCheck(app);
+        HttpUrl.Builder url = HttpUrl.get(BASE + "/templates/").newBuilder().addPathSegment(templateId);
+        String viewer = viewer(app);
+        if (viewer != null) url.addQueryParameter("viewer", viewer);
+        send(app, new Request.Builder().url(url.build()).get(), body -> {
+            JsonObject o = new JsonParser().parse(body).getAsJsonObject();
+            TemplateData d = GSON.fromJson(o.get("item"), TemplateData.class);
+            if (d == null) throw new IllegalStateException("no item");
+            remember(d);
+            return d;
+        }, callback);
+    }
+
+    // ---- push registration ------------------------------------------------------------------------------------------
+
+    /** Tells the server this install can receive pushes (FCM token), for the signed-in account, in the app's language. */
+    public static void registerPush(Context context, String token, String language, int tzOffsetMinutes, ApiCallback<Boolean> callback) {
+        final Context app = context.getApplicationContext();
+        String viewer = viewer(app);
+        // The server only accepts this with the account's login token (Bearer), so nobody can attach a phone to someone else's account.
+        String jwt = RetrofitClient.getInstance(app).getAuthToken();
+        if (viewer == null || jwt == null) { MAIN.post(() -> callback.onError("Login required")); return; }
+        JsonObject json = new JsonObject();
+        json.addProperty("username", viewer);
+        json.addProperty("token", token);
+        json.addProperty("platform", "fcm");
+        json.addProperty("language", language);
+        json.addProperty("tz", tzOffsetMinutes);
+        send(app, new Request.Builder().url(BASE + "/templates/push/register").header("Authorization", "Bearer " + jwt)
+                        .post(RequestBody.create(json.toString(), JSON)),
+                body -> Boolean.TRUE, callback);
+    }
+
+    public static void unregisterPush(Context context, String token, ApiCallback<Boolean> callback) {
+        final Context app = context.getApplicationContext();
+        JsonObject json = new JsonObject();
+        json.addProperty("token", token);
+        send(app, new Request.Builder().url(BASE + "/templates/push/unregister").post(RequestBody.create(json.toString(), JSON)),
+                body -> Boolean.TRUE, callback);
     }
 
     // ---- search: hot searches, suggestions, the search log -----------------------------------------------------------

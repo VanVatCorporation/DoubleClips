@@ -609,4 +609,8 @@
     <string name="settings_notify_export_done_summary">Notify me when an export finishes while I\'m in another app</string>
     <string name="settings_notify_project_reminders">Project reminders</string>
     <string name="settings_notify_project_reminders_summary">A reminder the next day to finish a project I left unexported</string>
+    <string name="notify_channel_recommendations">Recommendations</string>
+    <string name="notify_channel_recommendations_description">Templates picked for you</string>
+    <string name="settings_notify_recommendations">Recommendations</string>
+    <string name="settings_notify_recommendations_summary">Occasional template suggestions picked for me</string>
 </resources>

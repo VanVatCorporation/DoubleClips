@@ -248,6 +248,8 @@ public class MainActivity extends AppCompatActivityImpl {
         // Opened in the app from Files, Mail, a chat... ("Open in DoubleClips"): import the project ZIP it carries.
         if (savedInstanceState == null) handleIncomingArchive(getIntent());
         if (savedInstanceState == null) openProjectFromNotification(getIntent());
+        if (savedInstanceState == null) openTemplateFromNotification(getIntent());
+        com.vanvatcorporation.doubleclips.helper.AppNotifications.askPermissionOnce(this);   // the moment the app opens (Android 13+; asked once)
     }
 
     /** A tapped "finish your project" reminder: straight into that project's editor (if it still exists). */
@@ -264,6 +266,26 @@ public class MainActivity extends AppCompatActivityImpl {
         } catch (RuntimeException e) {
             LoggingManager.LogExceptionToNoteOverlay(this, e);
         }
+    }
+
+    /** A tapped "picked for you" push: fetch that template and open it in the preview pager. */
+    @android.annotation.SuppressLint("UnsafeOptInUsageError")
+    private void openTemplateFromNotification(Intent intent) {
+        if (intent == null) return;
+        String id = intent.getStringExtra(com.vanvatcorporation.doubleclips.helper.AppNotifications.EXTRA_OPEN_TEMPLATE);
+        if (id == null || id.isEmpty()) return;
+        intent.removeExtra(com.vanvatcorporation.doubleclips.helper.AppNotifications.EXTRA_OPEN_TEMPLATE);   // not again on rotation
+        com.vanvatcorporation.doubleclips.helper.TemplateApi.fetchOne(this, id,
+                new com.vanvatcorporation.doubleclips.helper.TemplateApi.ApiCallback<com.vanvatcorporation.doubleclips.activities.main.TemplateAreaScreen.TemplateData>() {
+                    @Override public void onSuccess(com.vanvatcorporation.doubleclips.activities.main.TemplateAreaScreen.TemplateData item) {
+                        Intent open = new Intent(MainActivity.this, com.vanvatcorporation.doubleclips.activities.TemplatePreviewActivity.class);
+                        open.putExtra("TemplateDataList", new com.vanvatcorporation.doubleclips.activities.main.TemplateAreaScreen.TemplateData[]{item});
+                        open.putExtra("TemplateFeedSource", com.vanvatcorporation.doubleclips.helper.TemplateFeedSource.feed());
+                        open.putExtra("TemplateNextCursor", (String) null);
+                        startActivity(open);
+                    }
+                    @Override public void onError(String message) { /* deleted or offline: the app simply opens as usual */ }
+                });
     }
 
     /** Imports a project ZIP (from the file picker, or opened / shared from another app) through the normal import. */
@@ -303,6 +325,7 @@ public class MainActivity extends AppCompatActivityImpl {
         setIntent(intent);
         if (homeAreaScreen != null) handleIncomingArchive(intent);
         openProjectFromNotification(intent);
+        openTemplateFromNotification(intent);
     }
 
     /** What an export or import does; runs on a worker thread. */
@@ -356,6 +379,7 @@ public class MainActivity extends AppCompatActivityImpl {
     protected void onResume() {
         super.onResume();
         AdsHandler.displayThanksForShowingAds(this);
+        com.vanvatcorporation.doubleclips.helper.PushRegistration.sync(this);   // push token <-> account / language / switch
 //        AdsHandler.loadBothAds(this, this);
     }
 

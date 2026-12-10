@@ -37,8 +37,8 @@ public class NotificationHelper  {
 
 
     public static void createNotificationChannel(Activity activity) {
-        // The notification permission is no longer asked at launch: AppNotifications asks after the first finished export,
-        // when a notification is obviously useful. The channels are made here either way.
+        // The notification permission is no longer asked at launch: MainActivity asks once, the first time the app opens (AppNotifications.askPermissionOnce),
+        // The channels are made here either way.
         AppNotifications.ensureChannels(activity);
 
 
