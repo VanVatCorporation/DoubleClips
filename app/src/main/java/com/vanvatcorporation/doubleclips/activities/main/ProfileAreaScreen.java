@@ -98,6 +98,9 @@ public class ProfileAreaScreen extends BaseAreaScreen {
         findViewById(R.id.myTemplatesButton).setOnClickListener(v -> openTemplateCollection(TemplateFeedSource.mine()));
         findViewById(R.id.likedTemplateButton).setOnClickListener(v -> openTemplateCollection(TemplateFeedSource.liked()));
         findViewById(R.id.savedTemplateButton).setOnClickListener(v -> openTemplateCollection(TemplateFeedSource.bookmarked()));
+        // ...and of assets (the same two lists, one tap away in the editor's Assets sheet too)
+        findViewById(R.id.likedAssetButton).setOnClickListener(v -> openAssetCollection(com.vanvatcorporation.doubleclips.assets.AssetsBrowserView.MODE_HEARTED));
+        findViewById(R.id.savedAssetButton).setOnClickListener(v -> openAssetCollection(com.vanvatcorporation.doubleclips.assets.AssetsBrowserView.MODE_BOOKMARKED));
         logOutButton = findViewById(R.id.logOutButton);
         logOutButton.setOnClickListener(v -> {
             new AlertDialog.Builder(getContext()).setTitle(R.string.settings_account_log_out).setMessage(R.string.are_you_sure_you_want_to_log_out).setPositiveButton(R.string.yes, (dialog, which) -> {
@@ -119,6 +122,19 @@ public class ProfileAreaScreen extends BaseAreaScreen {
         profileSwipeRefreshLayout.setOnRefreshListener(this::reloadingPage);
 
         reloadingPage();
+    }
+
+    private void openAssetCollection(int mode) {
+        if (AuthRepository.getInstance(getContext()).getCurrentUser() == null) {
+            new AlertDialog.Builder(getContext()).setTitle(R.string.login_required).setMessage(R.string.please_login_to_see_your_assets).setPositiveButton(R.string.ok, null).show();
+            return;
+        }
+        Context c = getContext();
+        while (c instanceof android.content.ContextWrapper && !(c instanceof com.vanvatcorporation.doubleclips.activities.MainActivity))
+            c = ((android.content.ContextWrapper) c).getBaseContext();
+        if (!(c instanceof com.vanvatcorporation.doubleclips.activities.MainActivity)) return;
+        com.vanvatcorporation.doubleclips.activities.MainActivity main = (com.vanvatcorporation.doubleclips.activities.MainActivity) c;
+        com.vanvatcorporation.doubleclips.assets.AssetCollectionSheet.show(main, mode, main::projectsForAssets);
     }
 
     private void openTemplateCollection(TemplateFeedSource source) {

@@ -170,10 +170,42 @@
             android:orientation="vertical"
             android:visibility="gone" />
 
+        <!-- Heart, bookmark and comments (the counts are on the buttons). Heart / bookmark need an account. -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/detailHeartButton"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textAllCaps="false"
+                app:icon="@drawable/baseline_favorite_border_24" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/detailBookmarkButton"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textAllCaps="false"
+                app:icon="@drawable/baseline_bookmark_border_24" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/detailCommentsButton"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textAllCaps="false"
+                app:icon="@drawable/baseline_comment_24" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
             android:orientation="horizontal">
 
             <com.google.android.material.button.MaterialButton

@@ -173,4 +173,16 @@
         <item>Color Dodge</item><item>Color Burn</item><item>Soft Light</item><item>Hard Light</item><item>Difference</item>
         <item>Exclusion</item><item>Add</item><item>Hue</item><item>Saturation</item><item>Color</item><item>Luminosity</item>
     </string-array>
+
+    <!-- Step 3: hearts, bookmarks, comments -->
+    <string name="assets_chip_liked">Liked</string>
+    <string name="assets_chip_saved">Saved</string>
+    <string name="assets_none_liked">You have not liked any asset yet.</string>
+    <string name="assets_none_saved">You have not saved any asset yet.</string>
+    <string name="assets_social_login">Sign in to see your liked and saved assets.</string>
+    <string name="assets_collection_liked">Liked assets</string>
+    <string name="assets_collection_saved">Saved assets</string>
+    <string name="settings_account_liked_assets">Liked Assets</string>
+    <string name="settings_account_saved_assets">Saved Assets</string>
+    <string name="please_login_to_see_your_assets">Please login to see your assets</string>
 </resources>
