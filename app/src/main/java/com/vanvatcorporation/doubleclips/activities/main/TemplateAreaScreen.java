@@ -214,6 +214,8 @@ public class TemplateAreaScreen extends BaseAreaScreen {
         private int heartCount;
         /** Comments on the template, as the server counts them (the list in `comments` is only filled once the panel is opened). */
         private int commentCount;
+        /** false = the author turned comments off: the list can still be read, nothing new can be added. (Older servers send nothing = on.) */
+        private boolean commentsEnabled = true;
         private ArrayList<TemplateComment> comments = new ArrayList<>();
         public boolean isLiked;
         public boolean isBookmarked;
@@ -237,6 +239,9 @@ public class TemplateAreaScreen extends BaseAreaScreen {
 //            this.additionalResourceName = additionalResourceName;
 //        }
 
+
+        public boolean isCommentsEnabled() { return commentsEnabled; }
+        public void setCommentsEnabled(boolean enabled) { commentsEnabled = enabled; }
 
         public String getTemplateAuthor() {
             return templateAuthor;

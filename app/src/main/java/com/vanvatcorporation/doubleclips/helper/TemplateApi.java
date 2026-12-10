@@ -6,6 +6,8 @@ import android.os.Handler;
 import android.os.Looper;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.vanvatcorporation.doubleclips.activities.main.TemplateAreaScreen.TemplateData;
@@ -22,6 +24,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import okhttp3.Call;
 import okhttp3.HttpUrl;
 import okhttp3.MediaType;
+import okhttp3.MultipartBody;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
@@ -327,6 +330,152 @@ public final class TemplateApi {
         json.addProperty("token", token);
         send(app, new Request.Builder().url(BASE + "/templates/push/unregister").post(RequestBody.create(json.toString(), JSON)),
                 body -> Boolean.TRUE, callback);
+    }
+
+    // ---- comments ----------------------------------------------------------------------------------------------------
+
+    public static final int COMMENT_MAX_CHARS = 5000;
+    private static final String HOST = "https://app.vanvatcorp.com";
+
+    public static final class CommentMedia {
+        /** "image", "video" or "audio". */
+        public String type;
+        public String name;
+        public String url;
+    }
+
+    public static final class Comment {
+        public String commentId, username, text, replyToCommentId;
+        public long createdMs;
+        public int likeCount;
+        public boolean isLiked;
+        public final java.util.List<CommentMedia> media = new java.util.ArrayList<>();
+    }
+
+    public static final class CommentPage {
+        public final java.util.List<Comment> comments = new java.util.ArrayList<>();
+        public boolean hasMore;
+        /** false = the author turned comments off. */
+        public boolean commentsEnabled = true;
+    }
+
+    public static final class DeleteResult {
+        public final java.util.List<String> deletedIds = new java.util.ArrayList<>();
+        public int commentCount;
+    }
+
+    private static String str(JsonObject o, String key) {
+        JsonElement e = o.get(key);
+        return e == null || e.isJsonNull() ? null : e.getAsString();
+    }
+
+    /** Adds the account's login token (when there is one): the server then trusts it over the self-asserted username. */
+    private static Request.Builder authed(Context app, Request.Builder builder) {
+        String jwt = RetrofitClient.getInstance(app).getAuthToken();
+        return jwt == null ? builder : builder.header("Authorization", "Bearer " + jwt);
+    }
+
+    private static void setCommentCount(String templateId, int count) {
+        State s = copyOf(STATES.get(key(templateId)));
+        s.commentCount = count;
+        STATES.put(key(templateId), s);
+        notifyChanged(templateId);
+    }
+
+    /** One page of a template's comments, newest first (replies are in the same list: group them with replyToCommentId). */
+    public static void fetchComments(Context context, String templateId, int page, ApiCallback<CommentPage> callback) {
+        final Context app = context.getApplicationContext();
+        ownerCheck(app);
+        HttpUrl.Builder url = HttpUrl.get(BASE + "/fetch-comments/").newBuilder().addPathSegment(templateId)
+                .addQueryParameter("page", String.valueOf(page)).addQueryParameter("limit", "30");
+        String viewer = viewer(app);
+        if (viewer != null) url.addQueryParameter("viewer", viewer);
+        send(app, authed(app, new Request.Builder().url(url.build()).get()), body -> {
+            JsonObject o = new JsonParser().parse(body).getAsJsonObject();
+            CommentPage result = new CommentPage();
+            result.hasMore = o.has("hasMore") && o.get("hasMore").getAsBoolean();
+            if (o.has("commentsEnabled") && !o.get("commentsEnabled").isJsonNull()) result.commentsEnabled = o.get("commentsEnabled").getAsBoolean();
+            JsonArray array = o.has("comments") && o.get("comments").isJsonArray() ? o.getAsJsonArray("comments") : new JsonArray();
+            for (JsonElement element : array) {
+                JsonObject c = element.getAsJsonObject();
+                Comment x = new Comment();
+                x.commentId = str(c, "commentId");
+                x.username = str(c, "username");
+                x.text = str(c, "commentText");
+                x.replyToCommentId = str(c, "replyToCommentId");
+                x.createdMs = c.has("created_at") && !c.get("created_at").isJsonNull() ? c.get("created_at").getAsLong() : 0;
+                x.likeCount = c.has("likeCount") && !c.get("likeCount").isJsonNull() ? c.get("likeCount").getAsInt() : 0;
+                x.isLiked = c.has("isLiked") && !c.get("isLiked").isJsonNull() && c.get("isLiked").getAsBoolean();
+                if (c.has("media") && c.get("media").isJsonArray()) {
+                    for (JsonElement m : c.getAsJsonArray("media")) {
+                        JsonObject mo = m.getAsJsonObject();
+                        CommentMedia media = new CommentMedia();
+                        media.type = str(mo, "mediaType");
+                        media.name = str(mo, "mediaFilename");
+                        String link = str(mo, "mediaUrl");
+                        media.url = link == null ? null : (link.startsWith("http") ? link : HOST + link);
+                        x.media.add(media);
+                    }
+                }
+                if (x.commentId != null) result.comments.add(x);
+            }
+            return result;
+        }, callback);
+    }
+
+    /** Posts a text comment (or a reply). Answers the template's new comment count. */
+    public static void postComment(Context context, String templateId, String text, String replyToCommentId, ApiCallback<Integer> callback) {
+        final Context app = context.getApplicationContext();
+        String viewer = viewer(app);
+        if (viewer == null) { MAIN.post(() -> callback.onError("Login required")); return; }
+        MultipartBody.Builder form = new MultipartBody.Builder().setType(MultipartBody.FORM)
+                .addFormDataPart("templateId", templateId)
+                .addFormDataPart("username", viewer)
+                .addFormDataPart("commentText", text);
+        if (replyToCommentId != null) form.addFormDataPart("replyToCommentId", replyToCommentId);
+        send(app, authed(app, new Request.Builder().url(BASE + "/post-comment").post(form.build())), body -> {
+            JsonObject o = new JsonParser().parse(body).getAsJsonObject();
+            int count = o.has("commentCount") ? o.get("commentCount").getAsInt() : -1;
+            if (count >= 0) setCommentCount(templateId, count);
+            return count;
+        }, callback);
+    }
+
+    /** Sets (not flips) the viewer's like on a comment. The answer carries the comment's new isLiked / likeCount. */
+    public static void setCommentLike(Context context, String commentId, boolean liked, ApiCallback<Comment> callback) {
+        final Context app = context.getApplicationContext();
+        String viewer = viewer(app);
+        if (viewer == null) { MAIN.post(() -> callback.onError("Login required")); return; }
+        JsonObject json = new JsonObject();
+        json.addProperty("username", viewer);
+        json.addProperty("commentId", commentId);
+        json.addProperty("liked", liked);
+        send(app, authed(app, new Request.Builder().url(BASE + "/toggle-comment-like").post(RequestBody.create(json.toString(), JSON))), body -> {
+            JsonObject o = new JsonParser().parse(body).getAsJsonObject();
+            Comment c = new Comment();
+            c.commentId = commentId;
+            c.isLiked = o.has("isLiked") && o.get("isLiked").getAsBoolean();
+            c.likeCount = o.has("likeCount") ? o.get("likeCount").getAsInt() : 0;
+            return c;
+        }, callback);
+    }
+
+    /** Deletes the viewer's own comment; its replies go with it. */
+    public static void deleteComment(Context context, String templateId, String commentId, ApiCallback<DeleteResult> callback) {
+        final Context app = context.getApplicationContext();
+        String viewer = viewer(app);
+        if (viewer == null) { MAIN.post(() -> callback.onError("Login required")); return; }
+        JsonObject json = new JsonObject();
+        json.addProperty("username", viewer);
+        json.addProperty("commentId", commentId);
+        send(app, authed(app, new Request.Builder().url(BASE + "/delete-comment").post(RequestBody.create(json.toString(), JSON))), body -> {
+            JsonObject o = new JsonParser().parse(body).getAsJsonObject();
+            DeleteResult r = new DeleteResult();
+            if (o.has("deletedIds") && o.get("deletedIds").isJsonArray()) for (JsonElement e : o.getAsJsonArray("deletedIds")) r.deletedIds.add(e.getAsString());
+            r.commentCount = o.has("commentCount") ? o.get("commentCount").getAsInt() : -1;
+            if (r.commentCount >= 0) setCommentCount(templateId, r.commentCount);
+            return r;
+        }, callback);
     }
 
     // ---- search: hot searches, suggestions, the search log -----------------------------------------------------------

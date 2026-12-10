@@ -2,51 +2,69 @@ package com.vanvatcorporation.doubleclips.activities.template;
 
 import android.app.AlertDialog;
 import android.content.Context;
-import android.graphics.Bitmap;
+import android.content.Intent;
+import android.net.Uri;
+import android.text.format.DateUtils;
 import android.util.AttributeSet;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.PopupMenu;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
-import androidx.appcompat.content.res.AppCompatResources;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
-import androidx.recyclerview.widget.StaggeredGridLayoutManager;
 
-import com.vanvatcorporation.doubleclips.FFmpegEdit;
 import com.vanvatcorporation.doubleclips.R;
-import com.vanvatcorporation.doubleclips.activities.EditingActivity;
-import com.vanvatcorporation.doubleclips.activities.MainActivity;
 import com.vanvatcorporation.doubleclips.activities.editing.BaseEditSpecificAreaScreen;
-import com.vanvatcorporation.doubleclips.activities.main.MainAreaScreen;
 import com.vanvatcorporation.doubleclips.activities.main.TemplateAreaScreen;
-import com.vanvatcorporation.doubleclips.helper.DateHelper;
-import com.vanvatcorporation.doubleclips.helper.IOHelper;
-import com.vanvatcorporation.doubleclips.helper.IOImageHelper;
-import com.vanvatcorporation.doubleclips.helper.ImageHelper;
 import com.vanvatcorporation.doubleclips.helper.NumberHelper;
-import com.vanvatcorporation.doubleclips.helper.StringFormatHelper;
+import com.vanvatcorporation.doubleclips.helper.TemplateApi;
 
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
+import java.util.Map;
 
+/**
+ * The comments of one template (opened from the comment button of the template preview), on the real server:
+ * newest first and paged, replies grouped under their top-level comment (a reply to a reply stays under the same one),
+ * like, reply, delete (your own, its replies go with it), post. When the author turned comments off the list is still
+ * readable and the input says so.
+ *
+ * Posting text only for now; attachments (image / video / audio) that other clients posted show as a line under the text,
+ * and a tap on the comment opens the first one.
+ */
 public class CommentsAreaScreen extends BaseEditSpecificAreaScreen {
 
     public RecyclerView commentsContainer;
     public CommentAdapter commentsAdapter;
     public EditText commentArea;
-    public List<TemplateAreaScreen.TemplateData.TemplateComment> commentList;
 
+    private View submitButton;
+    private TextView titleText;
+
+    private TemplateAreaScreen.TemplateData data;
+    /** Everything loaded so far, newest first (the server's order). */
+    private final List<TemplateApi.Comment> loaded = new ArrayList<>();
+    /** What the list shows: top-level comments, each followed by its replies (oldest first). */
+    private final List<Row> rows = new ArrayList<>();
+    private int nextPage = 1;
+    private boolean hasMore, loading, commentsEnabled = true;
+    private TemplateApi.Comment replyTo;
+    /** Bumped on every (re)load so an answer for a template or page that is no longer shown is dropped. */
+    private int session;
+
+    private static final class Row {
+        final TemplateApi.Comment comment;
+        final boolean isReply;
+        Row(TemplateApi.Comment comment, boolean isReply) { this.comment = comment; this.isReply = isReply; }
+    }
 
     public CommentsAreaScreen(Context context) {
         super(context);
@@ -65,125 +83,299 @@ public class CommentsAreaScreen extends BaseEditSpecificAreaScreen {
     }
 
     @Override
-    public void init()
-    {
+    public void init() {
         super.init();
         commentArea = findViewById(R.id.commentArea);
-
+        submitButton = findViewById(R.id.submitCommentButton);
+        titleText = findViewById(R.id.titleText);
         commentsContainer = findViewById(R.id.commentContainer);
 
-
-        commentsContainer.setLayoutManager(new LinearLayoutManager(getContext()));
-
-
-        commentList = new ArrayList<>();
-        commentsAdapter = new CommentAdapter(getContext(), commentList);
+        LinearLayoutManager layoutManager = new LinearLayoutManager(getContext());
+        commentsContainer.setLayoutManager(layoutManager);
+        commentsAdapter = new CommentAdapter(getContext());
         commentsContainer.setAdapter(commentsAdapter);
 
-
-        onClose.add(() -> {
-            commentArea.clearFocus();
+        // the next page when the end of the list comes into view
+        commentsContainer.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override public void onScrolled(@NonNull RecyclerView rv, int dx, int dy) {
+                if (dy > 0 && layoutManager.findLastVisibleItemPosition() >= rows.size() - 3) loadMore();
+            }
         });
+
+        commentArea.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(TemplateApi.COMMENT_MAX_CHARS)});
+        submitButton.setOnClickListener(v -> post());
+        titleText.setOnClickListener(v -> { if (replyTo != null) setReplyTo(null); });
+
+        onClose.add(() -> commentArea.clearFocus());
 
         animationScreen = AnimationScreen.ToTop;
     }
 
+    /** Called each time the panel opens: starts again from the newest comments of {@code template}. */
+    public void fetchComments(TemplateAreaScreen.TemplateData template) {
+        data = template;
+        session++;
+        loaded.clear();
+        rows.clear();
+        nextPage = 1;
+        hasMore = true;
+        loading = false;
+        replyTo = null;
+        commentsEnabled = template == null || template.isCommentsEnabled();
+        commentArea.setText("");
+        refreshInputState();
+        commentsAdapter.notifyDataSetChanged();
+        loadMore();
+    }
 
+    private void loadMore() {
+        if (data == null || loading || !hasMore) return;
+        loading = true;
+        final int mine = session;
+        TemplateApi.fetchComments(getContext(), data.getTemplateId(), nextPage, new TemplateApi.ApiCallback<TemplateApi.CommentPage>() {
+            @Override public void onSuccess(TemplateApi.CommentPage page) {
+                if (mine != session) return;
+                loading = false;
+                nextPage++;
+                hasMore = page.hasMore;
+                commentsEnabled = page.commentsEnabled;
+                if (data != null) data.setCommentsEnabled(page.commentsEnabled);
+                for (TemplateApi.Comment c : page.comments) if (indexOf(c.commentId) < 0) loaded.add(c);
+                rebuildRows();
+                refreshInputState();
+            }
 
+            @Override public void onError(String message) {
+                if (mine != session) return;
+                loading = false;
+                toast(message);
+            }
+        });
+    }
 
-    public void fetchComments(TemplateAreaScreen.TemplateData data) {
+    private int indexOf(String commentId) {
+        for (int i = 0; i < loaded.size(); i++) if (loaded.get(i).commentId.equals(commentId)) return i;
+        return -1;
+    }
 
-        // TODO: Fetch {$data} comments from server.
+    /** Top-level comments (newest first) with their replies (oldest first) underneath. */
+    private void rebuildRows() {
+        Map<String, TemplateApi.Comment> byId = new HashMap<>();
+        for (TemplateApi.Comment c : loaded) byId.put(c.commentId, c);
 
-        TemplateAreaScreen.TemplateData.TemplateComment[] serverData = new TemplateAreaScreen.TemplateData.TemplateComment[10];
-        for (int i = 0; i < serverData.length; i++) {
-            serverData[i] = new TemplateAreaScreen.TemplateData.TemplateComment();
-            serverData[i].username = "viet2007ht";
-            serverData[i].content = "Lorem itsumef dfskdjfnksjdgnksdjfksjfksdjajknfksdjfnksjdnfksdn\n\n\n\n\n\nfkjsndfkjsdnfksjdnfksjdnfksjdnfksjdnfksjdfnjk";
-            serverData[i].commentTimestamp = System.currentTimeMillis();
-            serverData[i].heartCount = 15000;
-
-            TemplateAreaScreen.TemplateData.TemplateComment comment = serverData[i];
-            commentsContainer.post(() -> {
-                addComment(comment);
-            });
-
+        List<TemplateApi.Comment> roots = new ArrayList<>();
+        Map<String, List<TemplateApi.Comment>> replies = new HashMap<>();
+        for (TemplateApi.Comment c : loaded) {
+            TemplateApi.Comment root = c;
+            for (int guard = 0; guard < 50 && root.replyToCommentId != null && byId.containsKey(root.replyToCommentId); guard++) {
+                root = byId.get(root.replyToCommentId);
+            }
+            if (root == c) roots.add(c);
+            else {
+                List<TemplateApi.Comment> list = replies.get(root.commentId);
+                if (list == null) { list = new ArrayList<>(); replies.put(root.commentId, list); }
+                list.add(c);
+            }
         }
 
-
+        rows.clear();
+        for (TemplateApi.Comment root : roots) {
+            rows.add(new Row(root, false));
+            List<TemplateApi.Comment> list = replies.get(root.commentId);
+            if (list == null) continue;
+            java.util.Collections.sort(list, (a, b) -> Long.compare(a.createdMs, b.createdMs));
+            for (TemplateApi.Comment reply : list) rows.add(new Row(reply, true));
+        }
+        commentsAdapter.notifyDataSetChanged();
     }
 
-    private void addComment(TemplateAreaScreen.TemplateData.TemplateComment serverDatum) {
-        commentsAdapter.commentList.add(serverDatum);
-        commentsAdapter.notifyItemInserted(commentsAdapter.commentList.size() - 1);
-//        commentsContainer.scrollToPosition(adapter.commentList.size() - 1);
+    // ---- the input ---------------------------------------------------------------------------------------------------
 
+    private void refreshInputState() {
+        commentArea.setEnabled(commentsEnabled);
+        submitButton.setVisibility(commentsEnabled ? View.VISIBLE : View.GONE);
+        if (!commentsEnabled) {
+            commentArea.setHint(R.string.comments_turned_off);
+            titleText.setText(R.string.comments);
+        } else {
+            setReplyTo(replyTo);
+        }
     }
 
+    private void setReplyTo(TemplateApi.Comment target) {
+        replyTo = target;
+        if (!commentsEnabled) return;
+        if (target == null) {
+            titleText.setText(R.string.comments);
+            commentArea.setHint(R.string.add_a_comment);
+        } else {
+            titleText.setText(getContext().getString(R.string.comment_replying_to, target.username));
+            commentArea.setHint(getContext().getString(R.string.comment_reply_hint, target.username));
+            commentArea.requestFocus();
+        }
+    }
 
-    public class CommentAdapter extends RecyclerView.Adapter<CommentViewHolder>
-    {
+    private void post() {
+        if (data == null || !commentsEnabled) return;
+        final String text = commentArea.getText().toString().trim();
+        if (text.isEmpty()) return;
+        if (TemplateApi.viewer(getContext()) == null) { toast(getContext().getString(R.string.comment_login_required)); return; }
 
-        private List<TemplateAreaScreen.TemplateData.TemplateComment> commentList;
-        private Context context;
+        submitButton.setEnabled(false);
+        final TemplateAreaScreen.TemplateData template = data;
+        TemplateApi.postComment(getContext(), template.getTemplateId(), text, replyTo == null ? null : replyTo.commentId,
+                new TemplateApi.ApiCallback<Integer>() {
+                    @Override public void onSuccess(Integer count) {
+                        submitButton.setEnabled(true);
+                        if (template != data) return;
+                        commentArea.setText("");
+                        replyTo = null;
+                        fetchComments(template);   // start again from the newest: the new comment is on top (or under its parent)
+                    }
 
-        // Constructor
-        public CommentAdapter(Context context, List<TemplateAreaScreen.TemplateData.TemplateComment> commentList) {
+                    @Override public void onError(String message) {
+                        submitButton.setEnabled(true);
+                        toast(message);
+                    }
+                });
+    }
+
+    // ---- one comment's actions ---------------------------------------------------------------------------------------
+
+    private void toggleLike(TemplateApi.Comment c) {
+        final boolean want = !c.isLiked;
+        final boolean wasLiked = c.isLiked;
+        final int wasCount = c.likeCount;
+        c.isLiked = want;
+        c.likeCount = Math.max(0, c.likeCount + (want ? 1 : -1));
+        commentsAdapter.notifyDataSetChanged();
+        TemplateApi.setCommentLike(getContext(), c.commentId, want, new TemplateApi.ApiCallback<TemplateApi.Comment>() {
+            @Override public void onSuccess(TemplateApi.Comment answer) {
+                c.isLiked = answer.isLiked;
+                c.likeCount = answer.likeCount;
+                commentsAdapter.notifyDataSetChanged();
+            }
+
+            @Override public void onError(String message) {
+                c.isLiked = wasLiked;
+                c.likeCount = wasCount;
+                commentsAdapter.notifyDataSetChanged();
+                toast(message.equals("Login required") ? getContext().getString(R.string.comment_login_required) : message);
+            }
+        });
+    }
+
+    private void confirmDelete(TemplateApi.Comment c) {
+        final TemplateAreaScreen.TemplateData template = data;
+        if (template == null) return;
+        new AlertDialog.Builder(getContext())
+                .setTitle(R.string.comment_delete_title)
+                .setMessage(R.string.comment_delete_message)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.comment_delete, (d, w) ->
+                        TemplateApi.deleteComment(getContext(), template.getTemplateId(), c.commentId, new TemplateApi.ApiCallback<TemplateApi.DeleteResult>() {
+                            @Override public void onSuccess(TemplateApi.DeleteResult result) {
+                                if (template != data) return;
+                                List<TemplateApi.Comment> keep = new ArrayList<>();
+                                for (TemplateApi.Comment x : loaded) if (!result.deletedIds.contains(x.commentId)) keep.add(x);
+                                loaded.clear();
+                                loaded.addAll(keep);
+                                if (replyTo != null && result.deletedIds.contains(replyTo.commentId)) setReplyTo(null);
+                                rebuildRows();
+                            }
+
+                            @Override public void onError(String message) { toast(message); }
+                        }))
+                .show();
+    }
+
+    private void showMenu(View anchor, TemplateApi.Comment c) {
+        PopupMenu menu = new PopupMenu(getContext(), anchor);
+        final int reply = 1, delete = 2;
+        if (commentsEnabled) menu.getMenu().add(0, reply, 0, R.string.comment_reply);
+        String me = TemplateApi.viewer(getContext());
+        if (me != null && me.equalsIgnoreCase(c.username)) menu.getMenu().add(0, delete, 1, R.string.comment_delete);
+        if (menu.getMenu().size() == 0) return;
+        menu.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == reply) setReplyTo(c);
+            else if (item.getItemId() == delete) confirmDelete(c);
+            return true;
+        });
+        menu.show();
+    }
+
+    private void toast(String message) {
+        Toast.makeText(getContext(), message, Toast.LENGTH_SHORT).show();
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    // ---- the list ----------------------------------------------------------------------------------------------------
+
+    public class CommentAdapter extends RecyclerView.Adapter<CommentViewHolder> {
+
+        private final Context context;
+
+        public CommentAdapter(Context context) {
             this.context = context;
-            this.commentList = commentList;
         }
+
+        @NonNull
         @Override
-        public CommentViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
+        public CommentViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
             View view = LayoutInflater.from(context).inflate(R.layout.cpn_comment_element, parent, false);
             return new CommentViewHolder(view);
         }
 
         @Override
         public void onBindViewHolder(@NonNull CommentViewHolder holder, int position) {
+            final Row row = rows.get(position);
+            final TemplateApi.Comment c = row.comment;
 
-            TemplateAreaScreen.TemplateData.TemplateComment commentItem = commentList.get(position);
+            // a reply sits a step to the right of its parent
+            ViewGroup.LayoutParams lp = holder.itemView.getLayoutParams();
+            if (lp instanceof ViewGroup.MarginLayoutParams) {
+                ((ViewGroup.MarginLayoutParams) lp).setMarginStart(dp(row.isReply ? 55 : 25));
+                holder.itemView.setLayoutParams(lp);
+            }
 
-            holder.commenterUsername.setText(commentItem.username);
-            holder.commentDate.setText(DateHelper.convertTimestampToDateTimeStringFormat(commentItem.commentTimestamp));
-            holder.commentContent.setText(commentItem.content);
-            holder.heartCount.setText(NumberHelper.abbreviateNumber(commentItem.heartCount));
+            holder.commenterUsername.setText("@" + c.username);
+            holder.commentDate.setText(c.createdMs <= 0 ? "" : DateUtils.getRelativeTimeSpanString(
+                    c.createdMs, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE));
 
-            holder.moreButton.setOnClickListener(v -> {
-
-            });
-            holder.heartButton.setOnClickListener(v -> {
-
-            });
-            holder.commenterAvatar.setOnClickListener(v -> {
-
-            });
-            holder.commenterUsername.setOnClickListener(v -> {
-
-            });
-            holder.commentDate.setOnClickListener(v -> {
-
-            });
+            StringBuilder text = new StringBuilder(c.text == null ? "" : c.text);
+            for (TemplateApi.CommentMedia m : c.media) {
+                if (text.length() > 0) text.append('\n');
+                text.append("📎 ").append(m.type == null ? "file" : m.type);
+            }
+            holder.commentContent.setText(text);
             holder.commentContent.setOnClickListener(v -> {
-
+                if (c.media.isEmpty() || c.media.get(0).url == null) return;
+                try {
+                    getContext().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(c.media.get(0).url)));
+                } catch (RuntimeException ignored) { /* no app can show it */ }
             });
-            holder.heartCount.setOnClickListener(v -> {
 
-            });
-
-
-
+            holder.heartCount.setText(c.likeCount > 0 ? NumberHelper.abbreviateNumber(c.likeCount) : "");
+            holder.heartButton.setImageResource(c.isLiked ? R.drawable.baseline_favorite_24 : R.drawable.baseline_favorite_border_24);
+            if (c.isLiked) holder.heartButton.setColorFilter(0xFFFF3B5C); else holder.heartButton.clearColorFilter();
+            holder.heartButton.setOnClickListener(v -> toggleLike(c));
+            holder.moreButton.setOnClickListener(v -> showMenu(v, c));
         }
-
 
         @Override
         public int getItemCount() {
-            return commentList.size();
+            return rows.size();
         }
     }
+
     public static class CommentViewHolder extends RecyclerView.ViewHolder {
         TextView commenterUsername, commentDate, commentContent, heartCount;
         ImageView commenterAvatar;
         ImageButton moreButton, heartButton;
+
         public CommentViewHolder(@NonNull View itemView) {
             super(itemView);
 
@@ -198,6 +390,4 @@ public class CommentsAreaScreen extends BaseEditSpecificAreaScreen {
             heartButton = itemView.findViewById(R.id.heartButton);
         }
     }
-
-
 }

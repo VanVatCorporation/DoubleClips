@@ -172,6 +172,16 @@
                     android:layout_marginBottom="16dp"
                     android:background="#333333" />
 
+                <!-- "Let viewers comment": on by default; off = existing comments stay readable, nobody can add new ones -->
+                <CheckBox
+                    android:id="@+id/allowCommentsCheckBox"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:checked="true"
+                    android:text="@string/let_viewers_comment"
+                    android:textColor="@android:color/white"
+                    android:textSize="16sp" />
+
                 <!-- Location Mockup -->
                 <LinearLayout
                     android:layout_width="match_parent"
