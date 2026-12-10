@@ -297,6 +297,11 @@
     <string name="add_a_comment">Add a comment...</string>
     <string name="let_viewers_comment">Let viewers comment</string>
     <string name="comments_turned_off">Comments are turned off</string>
+    <string name="comment_attach">Attach files</string>
+    <string name="comment_attach_max">You can attach up to %1$d files</string>
+    <string name="comment_attached">%1$d file(s) attached - tap to remove</string>
+    <string name="comment_attach_bad_type">Only images, videos and audio can be attached</string>
+    <string name="comment_attach_too_large">That file is too large (images 5 MB, video 50 MB, audio 10 MB)</string>
     <string name="comment_replying_to">Replying to @%1$s (tap to cancel)</string>
     <string name="comment_reply_hint">Reply to @%1$s...</string>
     <string name="comment_reply">Reply</string>

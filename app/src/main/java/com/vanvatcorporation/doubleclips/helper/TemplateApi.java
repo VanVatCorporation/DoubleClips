@@ -425,6 +425,69 @@ public final class TemplateApi {
 
     /** Posts a text comment (or a reply). Answers the template's new comment count. */
     public static void postComment(Context context, String templateId, String text, String replyToCommentId, ApiCallback<Integer> callback) {
+        postComment(context, templateId, text, replyToCommentId, null, callback);
+    }
+
+    /** What the server takes as a comment attachment: type -> max bytes (images 5 MB, video 50 MB, audio 10 MB). */
+    public static final int COMMENT_MAX_FILES = 5;
+
+    /** The server's kind ("image", "video", "audio") for a MIME type it accepts, else null. */
+    public static String commentMediaKind(String mime) {
+        if (mime == null) return null;
+        switch (mime.toLowerCase(java.util.Locale.ROOT)) {
+            case "image/jpeg": case "image/png": case "image/gif": case "image/webp": return "image";
+            case "video/mp4": case "video/webm": case "video/quicktime": return "video";
+            case "audio/mpeg": case "audio/mp3": case "audio/wav": case "audio/ogg": return "audio";
+            default: return null;
+        }
+    }
+
+    private static long commentMaxBytes(String kind) {
+        return "video".equals(kind) ? 50L << 20 : "audio".equals(kind) ? 10L << 20 : 5L << 20;
+    }
+
+    /** null = fine, else the reason (a string the UI can show) why this picked file cannot be attached. */
+    public static String checkCommentFile(Context context, android.net.Uri uri) {
+        String mime = context.getContentResolver().getType(uri);
+        String kind = commentMediaKind(mime);
+        if (kind == null) return context.getString(com.vanvatcorporation.doubleclips.R.string.comment_attach_bad_type);
+        long size = commentFileSize(context, uri);
+        if (size > commentMaxBytes(kind)) return context.getString(com.vanvatcorporation.doubleclips.R.string.comment_attach_too_large);
+        return null;
+    }
+
+    private static long commentFileSize(Context context, android.net.Uri uri) {
+        try (android.database.Cursor c = context.getContentResolver().query(uri, new String[]{android.provider.OpenableColumns.SIZE}, null, null, null)) {
+            if (c != null && c.moveToFirst() && !c.isNull(0)) return c.getLong(0);
+        } catch (Exception ignored) { }
+        return 0;
+    }
+
+    private static String commentFileName(Context context, android.net.Uri uri, String mime) {
+        try (android.database.Cursor c = context.getContentResolver().query(uri, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst() && !c.isNull(0)) return c.getString(0);
+        } catch (Exception ignored) { }
+        return "attachment." + (mime.contains("/") ? mime.substring(mime.indexOf('/') + 1) : "bin");
+    }
+
+    /** A request body that streams a picked file (no copy in memory: videos can be 50 MB). */
+    private static RequestBody streamBody(Context app, android.net.Uri uri, String mime, long size) {
+        return new RequestBody() {
+            @Override public MediaType contentType() { return MediaType.parse(mime); }
+            @Override public long contentLength() { return size > 0 ? size : -1; }
+            @Override public void writeTo(okio.BufferedSink sink) throws IOException {
+                try (java.io.InputStream in = app.getContentResolver().openInputStream(uri)) {
+                    if (in == null) throw new IOException("Cannot read the file");
+                    byte[] buffer = new byte[16 * 1024];
+                    int n;
+                    while ((n = in.read(buffer)) > 0) sink.write(buffer, 0, n);
+                }
+            }
+        };
+    }
+
+    /** Posts a comment (or a reply) with up to 5 attachments (files picked on the phone). Answers the template's new comment count. */
+    public static void postComment(Context context, String templateId, String text, String replyToCommentId, java.util.List<android.net.Uri> files, ApiCallback<Integer> callback) {
         final Context app = context.getApplicationContext();
         String viewer = viewer(app);
         if (viewer == null) { MAIN.post(() -> callback.onError("Login required")); return; }
@@ -433,6 +496,13 @@ public final class TemplateApi {
                 .addFormDataPart("username", viewer)
                 .addFormDataPart("commentText", text);
         if (replyToCommentId != null) form.addFormDataPart("replyToCommentId", replyToCommentId);
+        if (files != null) {
+            for (android.net.Uri uri : files) {
+                String mime = app.getContentResolver().getType(uri);
+                if (commentMediaKind(mime) == null) { MAIN.post(() -> callback.onError(app.getString(com.vanvatcorporation.doubleclips.R.string.comment_attach_bad_type))); return; }
+                form.addFormDataPart("mediaFiles", commentFileName(app, uri, mime), streamBody(app, uri, mime, commentFileSize(app, uri)));
+            }
+        }
         send(app, authed(app, new Request.Builder().url(BASE + "/post-comment").post(form.build())), body -> {
             JsonObject o = new JsonParser().parse(body).getAsJsonObject();
             int count = o.has("commentCount") ? o.get("commentCount").getAsInt() : -1;

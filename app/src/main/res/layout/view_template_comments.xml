@@ -71,11 +71,24 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_below="@id/headerDivider"
-        android:layout_above="@id/commentPostLayout"
+        android:layout_above="@id/commentAttachmentsText"
         android:paddingTop="8dp"
         android:paddingBottom="8dp"
         android:clipToPadding="false"
         android:overScrollMode="never" />
+
+    <!-- What is attached to the comment being written (tap to remove them) -->
+    <TextView
+        android:id="@+id/commentAttachmentsText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_above="@id/commentPostLayout"
+        android:background="?android:attr/colorBackground"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="6dp"
+        android:textColor="?android:attr/textColorSecondary"
+        android:textSize="13sp"
+        android:visibility="gone" />
 
     <!-- Bottom Post Layout -->
     <RelativeLayout
@@ -111,7 +124,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_toEndOf="@id/profileAvatarImage"
-            android:layout_toStartOf="@id/submitCommentButton"
+            android:layout_toStartOf="@id/attachCommentButton"
             android:layout_centerVertical="true"
             android:layout_marginStart="12dp"
             android:layout_marginEnd="8dp"
@@ -126,6 +139,18 @@
             android:inputType="textMultiLine|textCapSentences"
             android:maxLines="4" /> <!-- reuse rounded bg @drawable/bg_search_bar -->
 
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/attachCommentButton"
+            style="@style/Widget.Material3.Button.IconButton"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_toStartOf="@id/submitCommentButton"
+            android:layout_centerVertical="true"
+            android:layout_marginTop="8dp"
+            android:contentDescription="@string/comment_attach"
+            app:icon="@drawable/baseline_attach_file_24"
+            app:iconTint="?android:attr/textColorSecondary" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/submitCommentButton"

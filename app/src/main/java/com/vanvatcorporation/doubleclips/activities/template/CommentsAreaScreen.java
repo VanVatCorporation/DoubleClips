@@ -47,6 +47,12 @@ public class CommentsAreaScreen extends BaseEditSpecificAreaScreen {
     public EditText commentArea;
 
     private View submitButton;
+    private View attachButton;
+    private TextView attachmentsText;
+    /** Files picked for the comment being written (at most TemplateApi.COMMENT_MAX_FILES). */
+    private final java.util.List<Uri> attachments = new java.util.ArrayList<>();
+    /** Set by the activity: opens the system file picker; the picked files come back through addAttachments. */
+    public Runnable onPickAttachments;
     private TextView titleText;
 
     private TemplateAreaScreen.TemplateData data;
@@ -87,6 +93,13 @@ public class CommentsAreaScreen extends BaseEditSpecificAreaScreen {
         super.init();
         commentArea = findViewById(R.id.commentArea);
         submitButton = findViewById(R.id.submitCommentButton);
+        attachButton = findViewById(R.id.attachCommentButton);
+        attachmentsText = findViewById(R.id.commentAttachmentsText);
+        attachButton.setOnClickListener(v -> {
+            if (attachments.size() >= TemplateApi.COMMENT_MAX_FILES) { toast(getContext().getString(R.string.comment_attach_max, TemplateApi.COMMENT_MAX_FILES)); return; }
+            if (onPickAttachments != null) onPickAttachments.run();
+        });
+        attachmentsText.setOnClickListener(v -> { attachments.clear(); refreshAttachments(); });
         titleText = findViewById(R.id.titleText);
         commentsContainer = findViewById(R.id.commentContainer);
 
@@ -123,6 +136,8 @@ public class CommentsAreaScreen extends BaseEditSpecificAreaScreen {
         replyTo = null;
         commentsEnabled = template == null || template.isCommentsEnabled();
         commentArea.setText("");
+        attachments.clear();
+        refreshAttachments();
         refreshInputState();
         commentsAdapter.notifyDataSetChanged();
         loadMore();
@@ -194,12 +209,30 @@ public class CommentsAreaScreen extends BaseEditSpecificAreaScreen {
     private void refreshInputState() {
         commentArea.setEnabled(commentsEnabled);
         submitButton.setVisibility(commentsEnabled ? View.VISIBLE : View.GONE);
+        attachButton.setVisibility(commentsEnabled ? View.VISIBLE : View.GONE);
         if (!commentsEnabled) {
             commentArea.setHint(R.string.comments_turned_off);
             titleText.setText(R.string.comments);
         } else {
             setReplyTo(replyTo);
         }
+    }
+
+    /** The files the user picked (checked one by one: type and size); what passes is shown above the input. */
+    public void addAttachments(java.util.List<Uri> picked) {
+        for (Uri uri : picked) {
+            if (attachments.size() >= TemplateApi.COMMENT_MAX_FILES) { toast(getContext().getString(R.string.comment_attach_max, TemplateApi.COMMENT_MAX_FILES)); break; }
+            String problem = TemplateApi.checkCommentFile(getContext(), uri);
+            if (problem != null) { toast(problem); continue; }
+            if (!attachments.contains(uri)) attachments.add(uri);
+        }
+        refreshAttachments();
+    }
+
+    private void refreshAttachments() {
+        if (attachments.isEmpty()) { attachmentsText.setVisibility(View.GONE); return; }
+        attachmentsText.setText(getContext().getString(R.string.comment_attached, attachments.size()));
+        attachmentsText.setVisibility(View.VISIBLE);
     }
 
     private void setReplyTo(TemplateApi.Comment target) {
@@ -218,12 +251,12 @@ public class CommentsAreaScreen extends BaseEditSpecificAreaScreen {
     private void post() {
         if (data == null || !commentsEnabled) return;
         final String text = commentArea.getText().toString().trim();
-        if (text.isEmpty()) return;
+        if (text.isEmpty() && attachments.isEmpty()) return;
         if (TemplateApi.viewer(getContext()) == null) { toast(getContext().getString(R.string.comment_login_required)); return; }
 
         submitButton.setEnabled(false);
         final TemplateAreaScreen.TemplateData template = data;
-        TemplateApi.postComment(getContext(), template.getTemplateId(), text, replyTo == null ? null : replyTo.commentId,
+        TemplateApi.postComment(getContext(), template.getTemplateId(), text, replyTo == null ? null : replyTo.commentId, new java.util.ArrayList<>(attachments),
                 new TemplateApi.ApiCallback<Integer>() {
                     @Override public void onSuccess(Integer count) {
                         submitButton.setEnabled(true);
