@@ -182,6 +182,16 @@
                     android:textColor="@android:color/white"
                     android:textSize="16sp" />
 
+                <!-- "Let viewers edit this template": on by default; off = it can only be used (exported), not opened in the editor -->
+                <CheckBox
+                    android:id="@+id/allowEditCheckBox"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:checked="true"
+                    android:text="@string/let_viewers_edit"
+                    android:textColor="@android:color/white"
+                    android:textSize="16sp" />
+
                 <!-- Location Mockup -->
                 <LinearLayout
                     android:layout_width="match_parent"

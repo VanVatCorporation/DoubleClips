@@ -92,7 +92,7 @@ public class TemplateUseActivity extends AppCompatActivityImpl {
     private RecyclerView grid;
     private TileAdapter adapter;
     private TextView hintText, logText;
-    private Button renderButton, groupsTab, clipsTab;
+    private Button renderButton, editButton, groupsTab, clipsTab;
     private LinearLayout tabs;
     private RelativeLayout modifyZone;
     private VideoPropertiesExportSpecificAreaScreen settingsScreen;
@@ -158,7 +158,14 @@ public class TemplateUseActivity extends AppCompatActivityImpl {
         renderButton = new Button(this);
         renderButton.setText(R.string.template_use_render);
         renderButton.setEnabled(false);
-        renderButton.setOnClickListener(v -> render());
+        renderButton.setOnClickListener(v -> render(false));
+        // "Edit": the filled template becomes a project of the person's own (only when the author allows it)
+        editButton = new Button(this);
+        editButton.setText(R.string.template_use_edit);
+        editButton.setEnabled(false);
+        editButton.setOnClickListener(v -> render(true));
+        editButton.setVisibility(data.isEditable() ? View.VISIBLE : View.GONE);
+        top.addView(editButton);
         top.addView(renderButton);
         main.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
 
@@ -282,6 +289,7 @@ public class TemplateUseActivity extends AppCompatActivityImpl {
 
     private void refreshRenderButton() {
         renderButton.setEnabled(loaded && !busy && model.allFilled());
+        editButton.setEnabled(loaded && !busy && model.allFilled());
     }
 
     // ---- picking media -----------------------------------------------------------------------------
@@ -319,6 +327,7 @@ public class TemplateUseActivity extends AppCompatActivityImpl {
                 adapter.notifyDataSetChanged();
                 refreshRenderButton();
                 if (failedCount > 0) LoggingManager.LogToToast(this, getString(R.string.template_use_pick_failed));
+                askShortChoices();
             });
         });
     }
@@ -413,13 +422,69 @@ public class TemplateUseActivity extends AppCompatActivityImpl {
                     List<Float> v = slider.getValues();
                     model.setTrim(slotIndex, v.get(0), v.get(1));
                     adapter.notifyDataSetChanged();
+                    askShortChoices();
                 })
                 .setNegativeButton(android.R.string.cancel, null).show();
     }
 
     // ---- render ----------------------------------------------------------------------------------------
 
-    private void render() {
+    /**
+     * A video shorter than the template's clip: ask once what to do (repeat it / hold its last picture / slow it down / don't use it).
+     * "Do the same for the other short clips" answers the rest without asking again.
+     */
+    private void askShortChoices() {
+        askShortChoices(new ArrayList<>(model.shortWithoutChoice()), 0, null);
+    }
+
+    private void askShortChoices(List<Integer> todo, int at, TemplateSlotModel.ShortFix rest) {
+        // skip what an earlier answer already settled; answer the rest straight away when the person said "same for all"
+        while (at < todo.size()) {
+            TemplateSlotModel.Slot s = model.slots.get(todo.get(at));
+            if (!s.needsShortChoice()) { at++; continue; }
+            if (rest != null) { s.shortFix = rest; at++; continue; }
+            break;
+        }
+        if (at >= todo.size()) { adapter.notifyDataSetChanged(); return; }
+
+        final int index = todo.get(at);
+        final int next = at + 1;
+        final TemplateSlotModel.Slot slot = model.slots.get(index);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        TextView message = new TextView(this);
+        message.setText(getString(R.string.template_short_message, slot.usedLength(), slot.targetDuration));
+        box.addView(message);
+        final android.widget.CheckBox same = new android.widget.CheckBox(this);
+        same.setText(R.string.template_short_same);
+        box.addView(same);
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(getString(R.string.template_short_title, slot.number))
+                .setView(box).setCancelable(false).create();
+        int[] labels = {R.string.template_short_loop, R.string.template_short_freeze, R.string.template_short_stretch, R.string.template_short_cancel};
+        TemplateSlotModel.ShortFix[] fixes = {TemplateSlotModel.ShortFix.LOOP, TemplateSlotModel.ShortFix.FREEZE, TemplateSlotModel.ShortFix.STRETCH, null};
+        for (int k = 0; k < labels.length; k++) {
+            final TemplateSlotModel.ShortFix fix = fixes[k];
+            Button b = new Button(this);
+            b.setText(labels[k]);
+            b.setOnClickListener(v -> {
+                dialog.dismiss();
+                if (fix == null) {                                   // "Don't use it": the clip is empty again
+                    model.clear(index);
+                    refreshRenderButton();
+                    askShortChoices(todo, next, rest);
+                } else {
+                    slot.shortFix = fix;
+                    askShortChoices(todo, next, same.isChecked() ? fix : rest);
+                }
+            });
+            box.addView(b);
+        }
+        dialog.show();
+    }
+
+    private void render(boolean asProject) {
         if (busy || !loaded) return;
         if (!model.allFilled()) {
             LoggingManager.LogToToast(this, getString(R.string.template_use_fill_all));
@@ -431,9 +496,14 @@ public class TemplateUseActivity extends AppCompatActivityImpl {
         final android.content.Context app = getApplicationContext();
         io.execute(() -> {
             try {
-                TemplateRenderer.Prepared p = TemplateRenderer.prepare(app, data, model.slots, settings,
-                        line -> ui.post(() -> logText.append(line + "\n")));
-                ui.post(() -> launchExport(p));
+                TemplateRenderer.Log log = line -> ui.post(() -> logText.append(line + "\n"));
+                if (asProject) {
+                    TemplateRenderer.Prepared p = TemplateRenderer.prepareAsProject(app, data, model.slots, settings, log);
+                    ui.post(() -> openInEditor(p));
+                } else {
+                    TemplateRenderer.Prepared p = TemplateRenderer.prepare(app, data, model.slots, settings, log);
+                    ui.post(() -> launchExport(p));
+                }
             } catch (TemplateRenderer.RenderError e) {
                 ui.post(() -> {
                     busy = false;
@@ -444,6 +514,15 @@ public class TemplateUseActivity extends AppCompatActivityImpl {
                 });
             }
         });
+    }
+
+    /** "Edit": the template is now a project of the person's own; the editor opens on it. */
+    private void openInEditor(TemplateRenderer.Prepared p) {
+        busy = false;
+        refreshRenderButton();
+        TemplateApi.postUse(this, data.getTemplateId());   // using the template to edit it counts as using it
+        com.vanvatcorporation.doubleclips.activities.main.MainAreaScreen.enterEditing(this, p.project);
+        finish();
     }
 
     private void launchExport(TemplateRenderer.Prepared p) {

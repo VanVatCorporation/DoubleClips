@@ -76,6 +76,45 @@ public final class TemplateRenderer {
 
     public static Prepared prepare(Context context, TemplateAreaScreen.TemplateData template, List<TemplateSlotModel.Slot> slots,
                                    EditingActivity.VideoSettings settings, Log log) throws RenderError {
+        return prepareIn(context, context.getCacheDir(), template, slots, settings, log);
+    }
+
+    /**
+     * "Edit": the same preparation, but the result is a real project in the app's projects folder (named after the template),
+     * saved with its timeline and settings, ready to open in the editor. The caller must NOT {@link #cleanup} it.
+     */
+    public static Prepared prepareAsProject(Context context, TemplateAreaScreen.TemplateData template, List<TemplateSlotModel.Slot> slots,
+                                            EditingActivity.VideoSettings settings, Log log) throws RenderError {
+        File projects = new File(Constants.DEFAULT_PROJECT_DIRECTORY(context));
+        projects.mkdirs();
+        Prepared prepared = prepareIn(context, projects, template, slots, settings, log);
+        try {
+            String title = prepared.project.getProjectTitle();
+            String safe = title == null ? "" : title.replaceAll("[\\\\/:*?\"<>|]", " ").trim();
+            if (safe.isEmpty()) safe = "Template";
+            File target = new File(projects, safe);
+            for (int n = 1; target.exists(); n++) target = new File(projects, safe + " (" + n + ")");
+            if (!prepared.directory.renameTo(target)) throw new RenderError("The project folder couldn't be created.");
+            prepared.project.setProjectPath(target.getAbsolutePath());
+            prepared.project.setProjectTitle(target.getName());
+            prepared.project.version = com.vanvatcorporation.doubleclips.BuildConfig.VERSION_NAME;
+            new File(target, Constants.DEFAULT_CLIP_TEMP_DIRECTORY + "/frames").mkdirs();
+            new File(target, Constants.DEFAULT_PREVIEW_CLIP_DIRECTORY).mkdirs();
+            MediaLinks.initNewProject(target.getAbsolutePath(), MediaLinks.globalCopyImports(context));   // later imports follow the app setting
+            EditingActivity.Timeline.saveTimeline(context, prepared.timeline, prepared.project, prepared.settings);
+            log.log("Project \"" + target.getName() + "\" created.");
+            return new Prepared(prepared.project, prepared.timeline, prepared.settings, target);
+        } catch (RenderError e) {
+            cleanup(prepared.directory);
+            throw e;
+        } catch (RuntimeException e) {
+            cleanup(prepared.directory);
+            throw new RenderError("The project couldn't be created: " + e.getMessage());
+        }
+    }
+
+    private static Prepared prepareIn(Context context, File workRoot, TemplateAreaScreen.TemplateData template, List<TemplateSlotModel.Slot> slots,
+                                      EditingActivity.VideoSettings settings, Log log) throws RenderError {
         // 1. A FRESH timeline (never the one the screen shows: this one gets edited).
         log.log("Loading the template's timeline...");
         TemplateTimelineInfo info;
@@ -89,7 +128,7 @@ public final class TemplateRenderer {
             throw new RenderError("The template changed: it now has " + info.slots.size() + " replaceable clips, not " + slots.size() + ". Reopen it.");
         }
 
-        File directory = new File(context.getCacheDir(), RENDER_FOLDER_PREFIX + UUID.randomUUID());
+        File directory = new File(workRoot, RENDER_FOLDER_PREFIX + UUID.randomUUID());
         File clipsDir = new File(directory, Constants.DEFAULT_CLIP_DIRECTORY);
         File fontsDir = new File(directory, TextFonts.PROJECT_FONT_DIR);
         File previewDir = new File(directory, Constants.DEFAULT_PREVIEW_CLIP_DIRECTORY);
@@ -172,6 +211,9 @@ public final class TemplateRenderer {
                     clip.videoProperties.valueVolume = 0f;
                 }
                 log.log(String.format(Locale.US, "Clip %d placed: %s, %.1fs of %.1fs", i + 1, isVideo ? "video" : "image", clip.duration, target));
+                if (isVideo && slot.shortFix != null && clip.duration < target - 0.05f) {
+                    applyShortFix(timeline, clip, slot.shortFix, target, placed, clipsDir, i + 1, log);
+                }
             }
 
             // 4. The project record.
@@ -188,6 +230,98 @@ public final class TemplateRenderer {
         } catch (IOException | RuntimeException e) {
             cleanup(directory);
             throw new RenderError("The template couldn't be prepared: " + e.getMessage());
+        }
+    }
+
+    // ---- a video shorter than the template's clip ---------------------------------------------------------
+
+    private static final float MIN_LENGTH = 0.05f;
+
+    /**
+     * The clip is shorter than the slot: fill the rest of the slot's time the way the person chose.
+     * STRETCH slows the clip down so it lasts the whole slot (not below the slowest speed the editor allows), LOOP puts copies of it
+     * one after the other, FREEZE holds the last picture as a still. Whatever cannot be done leaves the clip ending early.
+     */
+    static void applyShortFix(EditingActivity.Timeline timeline, EditingActivity.Clip clip, TemplateSlotModel.ShortFix fix, float slot,
+                              File videoFile, File clipsDir, int number, Log log) {
+        final float source = Math.max(MIN_LENGTH, clip.originalDuration - clip.startClipTrim - clip.endClipTrim);   // source seconds it plays
+        final float length = clip.duration;
+        EditingActivity.Track track = null;
+        for (EditingActivity.Track t : timeline.tracks) if (t.clips != null && t.clips.contains(clip)) { track = t; break; }
+
+        switch (fix) {
+            case STRETCH: {
+                float speed = Math.max(0.1f, source / slot);
+                clip.videoProperties.valueSpeed = speed;
+                clip.refitDuration();
+                clip.duration = Math.min(slot, Math.max(MIN_LENGTH, clip.duration));
+                log.log(String.format(Locale.US, "Clip %d stretched to %.1fs (speed %.2fx).", number, clip.duration, speed));
+                break;
+            }
+            case LOOP: {
+                if (track == null || length <= MIN_LENGTH) return;
+                int at = track.clips.indexOf(clip);
+                float filled = length;
+                int copies = 0;
+                while (filled < slot - 0.02f && copies < 200) {
+                    EditingActivity.Clip copy = new EditingActivity.Clip(clip);
+                    copy.startTime = clip.startTime + filled;
+                    float remaining = slot - filled;
+                    if (remaining < length) {                                // the last copy plays only the first part of the source
+                        float playSource = (float) clip.timeMap().sourceOffset(remaining);
+                        float span = Math.max(MIN_LENGTH, Math.min(source, playSource));
+                        copy.endClipTrim = Math.max(0f, copy.originalDuration - copy.startClipTrim - span);
+                        copy.duration = Math.max(MIN_LENGTH, remaining);
+                    }
+                    track.clips.add(at + 1 + copies, copy);
+                    filled += copy.duration;
+                    copies++;
+                }
+                log.log("Clip " + number + " repeated " + copies + " more time(s) to fill " + String.format(Locale.US, "%.1fs.", slot));
+                break;
+            }
+            case FREEZE: {
+                if (track == null) return;
+                float lastSecond = Math.max(0f, clip.originalDuration - clip.endClipTrim - 0.05f);
+                File still = new File(clipsDir, "template-freeze-" + number + ".png");
+                if (!grabFrame(videoFile, lastSecond, still)) {
+                    log.log("Clip " + number + ": the last picture couldn't be read, the clip ends early.");
+                    return;
+                }
+                EditingActivity.Clip hold = new EditingActivity.Clip(clip);
+                hold.type = EditingActivity.ClipType.IMAGE;
+                hold.adoptMedia(still.getName());
+                hold.startTime = clip.startTime + length;
+                hold.videoProperties.valueSpeed = 1f;
+                float rest = slot - length;
+                hold.originalDuration = rest;
+                hold.startClipTrim = 0;
+                hold.endClipTrim = 0;
+                hold.duration = rest;
+                hold.isClipHasAudio = false;
+                hold.videoProperties.valueVolume = 0f;
+                track.clips.add(track.clips.indexOf(clip) + 1, hold);
+                log.log(String.format(Locale.US, "Clip %d holds its last picture for %.1fs.", number, rest));
+                break;
+            }
+        }
+    }
+
+    /** Writes the frame of {@code video} at {@code seconds} to {@code out} as a PNG; true when the picture exists afterwards. */
+    private static boolean grabFrame(File video, float seconds, File out) {
+        MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+        try {
+            retriever.setDataSource(video.getAbsolutePath());
+            android.graphics.Bitmap frame = retriever.getFrameAtTime((long) (seconds * 1_000_000L), MediaMetadataRetriever.OPTION_CLOSEST);
+            if (frame == null) return false;
+            try (OutputStream os = new FileOutputStream(out)) {
+                frame.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, os);
+            }
+            return out.isFile() && out.length() > 0;
+        } catch (IOException | RuntimeException e) {
+            return false;
+        } finally {
+            try { retriever.release(); } catch (IOException | RuntimeException ignored) { }
         }
     }
 

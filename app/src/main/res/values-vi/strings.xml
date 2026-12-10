@@ -273,6 +273,15 @@
     <string name="add_a_comment">Thêm bình luận...</string>
     <string name="let_viewers_comment">Cho phép mọi người bình luận</string>
     <string name="comments_turned_off">Bình luận đã bị tắt</string>
+    <string name="let_viewers_edit">Cho phép mọi người chỉnh sửa mẫu này</string>
+    <string name="template_use_edit">Chỉnh sửa</string>
+    <string name="template_short_title">Clip %1$d ngắn hơn clip của mẫu</string>
+    <string name="template_short_message">Video của bạn dài %1$.1fs còn mẫu giữ clip này %2$.1fs. Phần còn lại nên thế nào?</string>
+    <string name="template_short_same">Làm tương tự cho các clip ngắn khác</string>
+    <string name="template_short_loop">Lặp lại</string>
+    <string name="template_short_freeze">Giữ khung hình cuối</string>
+    <string name="template_short_stretch">Làm chậm lại</string>
+    <string name="template_short_cancel">Không dùng</string>
     <string name="comment_attach">Đính kèm tệp</string>
     <string name="comment_attach_max">Bạn chỉ có thể đính kèm tối đa %1$d tệp</string>
     <string name="comment_attached">Đã đính kèm %1$d tệp - chạm để xóa</string>
