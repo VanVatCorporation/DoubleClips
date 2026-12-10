@@ -202,6 +202,7 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
             loadFolderSummary(root.findViewById(R.id.detailMeta));
         }
         root.findViewById(R.id.detailCancelButton).setOnClickListener(v -> { if (cancel != null) cancel.set(true); });
+        setupSocial(root);
         root.findViewById(R.id.detailReportButton).setOnClickListener(v -> report());
         MaterialButton hide = root.findViewById(R.id.detailHideButton);
         if (asset.ownerName == null || asset.ownerName.trim().isEmpty()) {
@@ -211,6 +212,70 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
             hide.setOnClickListener(v -> hideOwner());
         }
         return root;
+    }
+
+    // ---- hearts, bookmarks, comments ---------------------------------------------------------------------
+
+    private MaterialButton heartButton, bookmarkButton, commentsButton;
+    private boolean hearted, bookmarked;
+    private int heartCount, bookmarkCount;
+
+    private void setupSocial(View root) {
+        heartButton = root.findViewById(R.id.detailHeartButton);
+        bookmarkButton = root.findViewById(R.id.detailBookmarkButton);
+        commentsButton = root.findViewById(R.id.detailCommentsButton);
+        heartCount = asset.heartCount;
+        bookmarkCount = asset.bookmarkCount;
+        drawSocial();
+        heartButton.setOnClickListener(v -> toggleSocial(true));
+        bookmarkButton.setOnClickListener(v -> toggleSocial(false));
+        commentsButton.setOnClickListener(v -> startActivity(com.vanvatcorporation.doubleclips.activities.AssetCommentsActivity.intent(requireContext(), asset)));
+        if (!AssetsSession.hasSession(requireContext())) return;
+        final AssetsClient client = AssetsSession.get(requireContext());
+        IO.execute(() -> {
+            try {
+                boolean[] flags = client.states(java.util.Collections.singletonList(asset.id)).get(asset.id);
+                if (flags == null) return;
+                onUi(() -> { hearted = flags[0]; bookmarked = flags[1]; drawSocial(); });
+            } catch (Exception ignored) {
+                // the buttons simply start unlit
+            }
+        });
+    }
+
+    private void drawSocial() {
+        heartButton.setText(AssetUi.count(heartCount));
+        heartButton.setIconResource(hearted ? R.drawable.baseline_favorite_24 : R.drawable.baseline_favorite_border_24);
+        bookmarkButton.setText(AssetUi.count(bookmarkCount));
+        bookmarkButton.setIconResource(bookmarked ? R.drawable.baseline_bookmark_24 : R.drawable.baseline_bookmark_border_24);
+        commentsButton.setText(AssetUi.count(asset.commentCount));
+    }
+
+    private void toggleSocial(boolean heart) {
+        if (!AssetsSession.hasSession(requireContext())) { showNotice(getString(R.string.assets_social_login), true); return; }
+        // lit at once; put back when the server says no
+        final boolean was = heart ? hearted : bookmarked;
+        final int wasCount = heart ? heartCount : bookmarkCount;
+        final boolean want = !was;
+        if (heart) { hearted = want; heartCount = Math.max(0, heartCount + (want ? 1 : -1)); }
+        else { bookmarked = want; bookmarkCount = Math.max(0, bookmarkCount + (want ? 1 : -1)); }
+        drawSocial();
+        final AssetsClient client = AssetsSession.get(requireContext());
+        IO.execute(() -> {
+            try {
+                AssetsClient.Toggle t = heart ? client.heart(asset, want) : client.bookmark(asset, want);
+                onUi(() -> {
+                    if (heart) { hearted = t.active; heartCount = t.count; } else { bookmarked = t.active; bookmarkCount = t.count; }
+                    drawSocial();
+                });
+            } catch (Exception e) {
+                onUi(() -> {
+                    if (heart) { hearted = was; heartCount = wasCount; } else { bookmarked = was; bookmarkCount = wasCount; }
+                    drawSocial();
+                    showNotice(e.getMessage() == null ? e.toString() : e.getMessage(), true);
+                });
+            }
+        });
     }
 
     @Override
