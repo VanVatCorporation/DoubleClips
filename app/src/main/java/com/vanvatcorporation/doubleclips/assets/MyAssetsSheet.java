@@ -275,6 +275,10 @@ public class MyAssetsSheet extends BottomSheetDialogFragment {
         box.addView(title);
         box.addView(tags);
         box.addView(description);
+        final android.widget.CheckBox allowComments = new android.widget.CheckBox(context);
+        allowComments.setText(R.string.assets_post_allow_comments);
+        allowComments.setChecked(asset.commentsEnabled);
+        box.addView(allowComments);
 
         final AssetsClient client = AssetsSession.get(context);
         new AlertDialog.Builder(context)
@@ -288,9 +292,10 @@ public class MyAssetsSheet extends BottomSheetDialogFragment {
                     }
                     final String newDescription = description.getText().toString().trim();
                     final List<String> newTags = AssetsClient.splitTags(tags.getText().toString());
+                    final boolean commentsOn = allowComments.isChecked();
                     IO.execute(() -> {
                         try {
-                            MyAsset updated = client.update(asset, newTitle, newDescription, newTags);
+                            MyAsset updated = client.update(asset, newTitle, newDescription, newTags, commentsOn);
                             onUi(() -> replace(updated));
                         } catch (Exception e) {
                             String message = describe(e);

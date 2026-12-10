@@ -894,13 +894,15 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
 
     // ---- report ------------------------------------------------------------------------------------------
 
-    private String reasonLabel(String reason) {
+    private String reasonLabel(String reason) { return reasonLabel(requireContext(), reason); }
+
+    static String reasonLabel(Context context, String reason) {
         switch (reason) {
-            case "spam": return getString(R.string.assets_reason_spam);
-            case "copyright": return getString(R.string.assets_reason_copyright);
-            case "inappropriate": return getString(R.string.assets_reason_inappropriate);
-            case "malware": return getString(R.string.assets_reason_malware);
-            default: return getString(R.string.assets_reason_other);
+            case "spam": return context.getString(R.string.assets_reason_spam);
+            case "copyright": return context.getString(R.string.assets_reason_copyright);
+            case "inappropriate": return context.getString(R.string.assets_reason_inappropriate);
+            case "malware": return context.getString(R.string.assets_reason_malware);
+            default: return context.getString(R.string.assets_reason_other);
         }
     }
 
