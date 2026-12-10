@@ -295,6 +295,16 @@
     <string name="bitrate_hw">Bitrate (HW)</string>
     <string name="comments">Comments</string>
     <string name="add_a_comment">Add a comment...</string>
+    <string name="let_viewers_comment">Let viewers comment</string>
+    <string name="comments_turned_off">Comments are turned off</string>
+    <string name="comment_replying_to">Replying to @%1$s (tap to cancel)</string>
+    <string name="comment_reply_hint">Reply to @%1$s...</string>
+    <string name="comment_reply">Reply</string>
+    <string name="comment_delete">Delete</string>
+    <string name="comment_delete_title">Delete this comment?</string>
+    <string name="comment_delete_message">Its replies will be deleted too.</string>
+    <string name="comment_login_required">Log in to comment</string>
+    <string name="comment_no_comments">No comments yet</string>
     <string name="export_clip">Export Clip</string>
     <string name="jpeg_image">JPEG Image</string>
     <string name="trim">Trim</string>
