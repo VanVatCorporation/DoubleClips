@@ -96,7 +96,7 @@ public final class TemplateRenderer {
             for (int n = 1; target.exists(); n++) target = new File(projects, safe + " (" + n + ")");
             if (!prepared.directory.renameTo(target)) throw new RenderError("The project folder couldn't be created.");
             prepared.project.setProjectPath(target.getAbsolutePath());
-            prepared.project.setProjectTitle(target.getName());
+            prepared.project.setProjectTitle(context, target.getName(), false);
             prepared.project.version = com.vanvatcorporation.doubleclips.BuildConfig.VERSION_NAME;
             new File(target, Constants.DEFAULT_CLIP_TEMP_DIRECTORY + "/frames").mkdirs();
             new File(target, Constants.DEFAULT_PREVIEW_CLIP_DIRECTORY).mkdirs();

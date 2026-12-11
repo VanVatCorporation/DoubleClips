@@ -87,7 +87,7 @@ public class TemplatePreviewActivity extends AppCompatActivityImpl {
     /** The system file picker for comment attachments: several images / videos / audio files at once. */
     private final androidx.activity.result.ActivityResultLauncher<android.content.Intent> commentFilePicker = registerForActivityResult(
             new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(), result -> {
-                if (result.getResultCode() != RESULT_OK || result.getData() == null || commentsAreaScreen == null) return;
+                if (result.getResultCode() != RESULT_OK || result.getData() == null || this.commentsAreaScreen == null) return;
                 java.util.List<android.net.Uri> picked = new java.util.ArrayList<>();
                 android.content.ClipData clip = result.getData().getClipData();
                 if (clip != null) {
@@ -95,7 +95,7 @@ public class TemplatePreviewActivity extends AppCompatActivityImpl {
                 } else if (result.getData().getData() != null) {
                     picked.add(result.getData().getData());
                 }
-                commentsAreaScreen.addAttachments(picked);
+                this.commentsAreaScreen.addAttachments(picked);
             });
 
 

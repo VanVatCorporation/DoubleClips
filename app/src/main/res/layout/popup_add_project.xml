@@ -121,6 +121,45 @@
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
+                <!-- Package (creator) Project Card -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/packageProjectCard"
+                    android:layout_width="0dp"
+                    android:layout_height="180dp"
+                    android:layout_weight="1"
+                    android:layout_marginStart="8dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="?attr/colorOutline"
+                    app:strokeWidth="1dp"
+                    app:cardBackgroundColor="?android:attr/colorBackground">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:orientation="vertical"
+                        android:gravity="center">
+
+                        <ImageView
+                            android:layout_width="48dp"
+                            android:layout_height="48dp"
+                            android:src="@drawable/baseline_code_24"
+                            app:tint="?attr/colorSecondary"
+                            android:layout_marginBottom="12dp"/>
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/creator_card_package"
+                            android:textSize="15sp"
+                            android:textStyle="bold"
+                            android:textColor="?android:attr/textColorPrimary"
+                            android:gravity="center"/>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
             </LinearLayout>
         </LinearLayout>
 
@@ -133,6 +172,7 @@
             android:padding="24dp">
 
             <TextView
+                android:id="@+id/newProjectFormTitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/new_project"
@@ -142,6 +182,7 @@
                 android:layout_marginBottom="8dp"/>
 
             <TextView
+                android:id="@+id/newProjectFormSub"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/give_your_project_a_name_to_get_st"

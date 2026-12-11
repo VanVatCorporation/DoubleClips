@@ -202,7 +202,20 @@ public final class ClipAnimationAssets {
         if (packsLoaded) return new ArrayList<>();
         loadBuiltIns(context); // pack ids are checked against the built-ins
         packsLoaded = true;
-        return ClipAnimationPacks.loadInstalled(packsDir(context));
+        List<String> problems = new ArrayList<>(ClipAnimationPacks.loadInstalled(packsDir(context)));
+        problems.addAll(SharedPackage.loadInstalled(packagesDir(context))); // after the packs: a package may use their animations
+        return problems;
+    }
+
+    /** Where installed shared packages (one .json each, see {@link SharedPackage}) are kept. */
+    public static File packagesDir(Context context) {
+        return new File(new File(context.getFilesDir(), "assets"), "packages");
+    }
+
+    /** Installs a shared package .json; throws FormatException with a message fit to show. */
+    public static synchronized SharedPackage.Info importPackage(Context context, String json) throws ClipAnimationLoader.FormatException {
+        loadAll(context);
+        return SharedPackage.install(json, packagesDir(context));
     }
 
     /** Installs the animation pack .zip the user picked. Throws a PackException whose message is fit to show. */
@@ -214,6 +227,35 @@ public final class ClipAnimationAssets {
             return ClipAnimationPacks.install(packsDir(context), in);
         } catch (IOException e) {
             throw new ClipAnimationPacks.PackException("Couldn't read that file: " + e.getMessage());
+        }
+    }
+
+    /**
+     * The package bundle (.zip from a package project, see {@link CreatorProject}) the user picked: installed and returned, or null
+     * when the file is not a bundle (it may be an animation pack). Throws FormatException (message fit to show) for a bad package.
+     */
+    public static synchronized SharedPackage.Info tryImportBundle(Context context, android.net.Uri uri) throws ClipAnimationLoader.FormatException {
+        File temp = new File(context.getCacheDir(), "bundle-import.zip");
+        try (InputStream in = context.getContentResolver().openInputStream(uri); java.io.OutputStream out = new java.io.FileOutputStream(temp)) {
+            if (in == null) return null;
+            byte[] buf = new byte[64 * 1024];
+            int n;
+            long total = 0;
+            while ((n = in.read(buf)) > 0) {
+                total += n;
+                if (total > 8L * SharedPackage.MAX_CHARS) return null;   // far larger than any package: let the pack importer judge it
+                out.write(buf, 0, n);
+            }
+        } catch (IOException e) {
+            return null;
+        }
+        try {
+            if (!CreatorProject.isBundle(temp)) return null;
+            loadAll(context);
+            return SharedPackage.install(CreatorProject.readBundlePackage(temp), packagesDir(context));
+        } finally {
+            //noinspection ResultOfMethodCallIgnored
+            temp.delete();
         }
     }
 

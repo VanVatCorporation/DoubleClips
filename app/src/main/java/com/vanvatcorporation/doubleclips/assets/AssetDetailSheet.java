@@ -761,6 +761,7 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
         switch (asset.kind) {
             case EFFECT:
             case PACK:
+            case PACKAGE:
                 install(file);
                 break;
             case FOLDER:
@@ -788,6 +789,9 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
                 if (asset.kind == AssetKind.EFFECT) {
                     String name = AssetLibrary.installEffect(context, file);
                     onUi(() -> { setBusy(false); showNotice(getString(R.string.assets_effect_installed, name), false); installed(); });
+                } else if (asset.kind == AssetKind.PACKAGE) {
+                    String name = AssetLibrary.installPackage(context, file);
+                    onUi(() -> { setBusy(false); showNotice(getString(R.string.assets_package_installed, name), false); installed(); });
                 } else {
                     String name = AssetLibrary.installPack(context, file);
                     onUi(() -> { setBusy(false); showNotice(getString(R.string.assets_pack_installed, name), false); installed(); });

@@ -116,6 +116,18 @@ public class PostAssetSheet extends BottomSheetDialogFragment {
                 adoptPicture(result.getData().getData());
             });
 
+    private File presetFile;           // a file the caller already has (a package exported from a package project)
+    private String presetTitle;
+
+    /** Opens the sheet with this file already chosen. */
+    public static void showFile(FragmentActivity activity, File file, String title, Runnable onPosted) {
+        PostAssetSheet sheet = new PostAssetSheet();
+        sheet.onPosted = onPosted;
+        sheet.presetFile = file;
+        sheet.presetTitle = title;
+        sheet.show(activity.getSupportFragmentManager(), "post_asset");
+    }
+
     /** @param onPosted runs on the main thread once the asset is posted (the sheet closes itself) */
     public static void show(FragmentActivity activity, Runnable onPosted) {
         PostAssetSheet sheet = new PostAssetSheet();
@@ -166,6 +178,15 @@ public class PostAssetSheet extends BottomSheetDialogFragment {
         rights.setOnCheckedChangeListener((b, checked) -> refresh());
         cancelButton.setOnClickListener(v -> { if (!working) dismissAllowingStateLoss(); });
         postButton.setOnClickListener(v -> post());
+        if (presetFile != null) {
+            node = null;
+            localTree = null;
+            local = presetFile;
+            localName = presetFile.getName();
+            if (presetTitle != null) titleField.setText(presetTitle);
+            adopt(localName, true);
+            presetFile = null;
+        }
         refresh();
         return root;
     }
@@ -188,6 +209,7 @@ public class PostAssetSheet extends BottomSheetDialogFragment {
 
     private void buildKindChips() {
         for (AssetKind k : AssetKind.values()) {
+            if (k == AssetKind.COLLECTION) continue;     // collections are made in the collection editor, not posted as a file (it is the last kind, so chip indexes still match ordinals)
             Chip chip = (Chip) LayoutInflater.from(requireContext()).inflate(R.layout.chip_asset_filter, kindGroup, false);
             chip.setId(View.generateViewId());
             chip.setText(AssetUi.singular(requireContext(), k));

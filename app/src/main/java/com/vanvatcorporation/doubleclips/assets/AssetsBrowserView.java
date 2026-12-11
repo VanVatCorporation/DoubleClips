@@ -141,7 +141,7 @@ public class AssetsBrowserView extends LinearLayout {
         modeChips.put(MODE_HEARTED, addChip(getContext().getString(R.string.assets_chip_liked), null, MODE_HEARTED, false));
         modeChips.put(MODE_BOOKMARKED, addChip(getContext().getString(R.string.assets_chip_saved), null, MODE_BOOKMARKED, false));
         for (AssetKind k : AssetKind.values()) addChip(AssetUi.chipTitle(getContext(), k), k, MODE_ALL, false);
-        // Packs is its own screen: the chip opens it instead of filtering the grid
+        // Collections are ordinary assets (their own kind chip, and mixed into All). This chip only manages MY collections: make, edit, liked, saved.
         Chip packs = (Chip) LayoutInflater.from(getContext()).inflate(R.layout.chip_asset_filter, chipGroup, false);
         packs.setId(View.generateViewId());
         packs.setText(R.string.packs_chip);
@@ -330,7 +330,22 @@ public class AssetsBrowserView extends LinearLayout {
     private void openDetail(CommunityAsset asset) {
         FragmentActivity activity = activity();
         if (activity == null) return;
+        if (asset.kind == AssetKind.COLLECTION) { openCollection(activity, asset); return; }
         AssetDetailSheet.show(activity, asset, target, projectsProvider);
+    }
+
+    /** A collection card opens the pack sheet; the full card (items, states) comes from the server first. */
+    private void openCollection(FragmentActivity activity, CommunityAsset asset) {
+        final AssetsClient client = AssetsSession.get(activity);
+        new Thread(() -> {
+            try {
+                final com.vanvatcorporation.drivekit.CommunityPack pack = client.pack(asset.id);
+                ui.post(() -> PackDetailSheet.show(activity, pack, false, target, projectsProvider, null));
+            } catch (Exception e) {
+                final String message = e.getMessage() == null ? e.toString() : e.getMessage();
+                ui.post(() -> android.widget.Toast.makeText(activity, message, android.widget.Toast.LENGTH_LONG).show());
+            }
+        }).start();
     }
 
     private FragmentActivity activity() {

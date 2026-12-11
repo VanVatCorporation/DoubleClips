@@ -141,8 +141,26 @@ public class MainAreaScreen extends BaseAreaScreen {
             com.google.android.material.button.MaterialButton createProjectButton = dialogView
                     .findViewById(R.id.createProjectButton);
 
+            final boolean[] packageMode = {false};
+            android.widget.TextView formTitle = dialogView.findViewById(R.id.newProjectFormTitle);
+            android.widget.TextView formSub = dialogView.findViewById(R.id.newProjectFormSub);
+
+            // Package (creator) project: the same name form, but it makes a package project
+            dialogView.findViewById(R.id.packageProjectCard).setOnClickListener(vpkg -> {
+                packageMode[0] = true;
+                formTitle.setText(R.string.creator_new_package);
+                formSub.setText(R.string.creator_new_package_sub);
+                viewFlipper.setInAnimation(getContext(), R.anim.slide_in_right);
+                viewFlipper.setOutAnimation(getContext(), R.anim.slide_out_left);
+                viewFlipper.showNext();
+                projectTitleInput.requestFocus();
+            });
+
             // Step 1 → Step 2: slide left (forward)
             dialogView.findViewById(R.id.newProjectCard).setOnClickListener(vok -> {
+                packageMode[0] = false;
+                formTitle.setText(R.string.new_project);
+                formSub.setText(R.string.give_your_project_a_name_to_get_st);
                 viewFlipper.setInAnimation(getContext(), R.anim.slide_in_right);
                 viewFlipper.setOutAnimation(getContext(), R.anim.slide_out_left);
                 viewFlipper.showNext();
@@ -177,7 +195,8 @@ public class MainAreaScreen extends BaseAreaScreen {
                     return;
                 }
                 dialog.dismiss();
-                addNewProjectWithName(title);
+                if (packageMode[0]) addNewPackageProject(title);
+                else addNewProjectWithName(title);
             });
 
             // Also handle IME "Done" action
@@ -236,6 +255,31 @@ public class MainAreaScreen extends BaseAreaScreen {
             applySortAndRefresh();
             enterEditing(getContext(), data);
         }
+    }
+
+    /** A package (creator) project: a folder with the draft package and project.properties (kind creator); it opens its own screen. */
+    public void addNewPackageProject(String title) {
+        String root = Constants.DEFAULT_PROJECT_DIRECTORY(getContext());
+        String projectPath = IOHelper.CombinePath(root, title);
+        for (int n = 1; new File(projectPath).exists() && n < 1000; n++) projectPath = IOHelper.CombinePath(root, title + " (" + n + ")");
+        File dir = new File(projectPath);
+        if (!dir.mkdirs()) return;
+        String name = dir.getName();
+        try {
+            java.nio.file.Files.write(new File(dir, com.vanvatcorporation.doubleclips.CreatorProject.FILE).toPath(),
+                    com.vanvatcorporation.doubleclips.CreatorProject.create(name, null).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (java.io.IOException e) {
+            IOHelper.deleteDir(projectPath);
+            return;
+        }
+        ProjectData data = new ProjectData(projectPath, name, new Date().getTime(), 0, 0);
+        data.version = BuildConfig.VERSION_NAME;
+        data.setProjectKind("creator");
+        data.savePropertiesAtProject(getContext());
+        projectList.add(data);
+        projectAdapter.notifyItemInserted(projectList.size() - 1);
+        applySortAndRefresh();
+        enterEditing(getContext(), data);
     }
 
     public void reloadingProject() {
@@ -378,7 +422,10 @@ public class MainAreaScreen extends BaseAreaScreen {
     }
 
     public static void enterEditing(Context context, MainAreaScreen.ProjectData projectItem) {
-        Intent intent = new Intent(context, EditingActivity.class);
+        // a package project has its own screen
+        Intent intent = projectItem.isCreator()
+                ? new Intent(context, com.vanvatcorporation.doubleclips.activities.CreatorProjectActivity.class)
+                : new Intent(context, EditingActivity.class);
         intent.putExtra("ProjectProperties", projectItem);
         context.startActivity(intent);
     }
@@ -407,6 +454,16 @@ public class MainAreaScreen extends BaseAreaScreen {
         private long projectTimestamp;
         private long projectSize;
         private long projectDuration;
+        /** null / "video" for an editing project, "creator" for a package project (see CreatorProject). */
+        private String projectKind;
+
+        public boolean isCreator() {
+            return "creator".equals(projectKind);
+        }
+
+        public void setProjectKind(String kind) {
+            this.projectKind = kind;
+        }
 
         public ProjectData(String projectPath, String projectTitle, long projectTimestamp, long projectSize,
                 long projectDuration) {
@@ -497,6 +554,7 @@ public class MainAreaScreen extends BaseAreaScreen {
             this.projectTimestamp = data.projectTimestamp;
             this.projectSize = data.projectSize;
             this.projectDuration = data.projectDuration;
+            this.projectKind = data.projectKind;
         }
 
         public static ProjectData loadProperties(Context context, String path) {
@@ -509,7 +567,9 @@ public class MainAreaScreen extends BaseAreaScreen {
         @NonNull
         @Override
         protected Object clone() {
-            return new ProjectData(projectPath, projectTitle, projectTimestamp, projectSize, projectDuration);
+            ProjectData copy = new ProjectData(projectPath, projectTitle, projectTimestamp, projectSize, projectDuration);
+            copy.projectKind = projectKind;
+            return copy;
         }
     }
 
@@ -542,7 +602,8 @@ public class MainAreaScreen extends BaseAreaScreen {
                     .setText(DateHelper.convertTimestampToDateTimeStringFormat(projectItem.getProjectTimestamp()));
             holder.projectSize.setText(
                     StringFormatHelper.smartRound((projectItem.getProjectSize() / 1024d / 1024d), 2, true) + "MB");
-            holder.projectDuration.setText(DateHelper.convertTimestampToHHMMSSFormat(projectItem.getProjectDuration()));
+            holder.projectDuration.setText(projectItem.isCreator() ? context.getString(R.string.creator_project_label)
+                    : DateHelper.convertTimestampToHHMMSSFormat(projectItem.getProjectDuration()));
 
             if (!IOHelper.isFileExist(IOHelper.CombinePath(projectItem.getProjectPath(), "preview.png")))
                 IOImageHelper.SaveFileAsPNGImage(context,
@@ -563,6 +624,11 @@ public class MainAreaScreen extends BaseAreaScreen {
             holder.moreButton.setOnClickListener(v -> {
                 PopupMenu popup = new PopupMenu(context, v);
                 popup.getMenuInflater().inflate(R.menu.menu_cpn_project_element_more, popup.getMenu());
+                if (projectItem.isCreator()) {
+                    // exporting / backing up happens inside the package project (export bundle, post as asset)
+                    popup.getMenu().findItem(R.id.action_share).setVisible(false);
+                    popup.getMenu().findItem(R.id.action_upload).setVisible(false);
+                }
 
                 popup.setOnMenuItemClickListener(item -> {
                     if (item.getItemId() == R.id.action_edit) {

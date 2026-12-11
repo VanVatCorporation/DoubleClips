@@ -89,6 +89,7 @@ import com.vanvatcorporation.doubleclips.R;
 import com.vanvatcorporation.doubleclips.ClipAnimation;
 import com.vanvatcorporation.doubleclips.ClipAnimationAssets;
 import com.vanvatcorporation.doubleclips.ClipAnimationLoader;
+import com.vanvatcorporation.doubleclips.SharedPackage;
 import com.vanvatcorporation.doubleclips.ClipAnimationPacks;
 import com.vanvatcorporation.doubleclips.ClipMask;
 import com.vanvatcorporation.doubleclips.ClipMaskResolver;
@@ -881,6 +882,13 @@ public class EditingActivity extends AppCompatActivityImpl {
             result -> {
                 if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) return;
                 try {
+                    // a package bundle (from a package project) is not an animation pack: it installs as a shared package
+                    SharedPackage.Info bundle = ClipAnimationAssets.tryImportBundle(this, result.getData().getData());
+                    if (bundle != null) {
+                        refreshAnimationPickers();
+                        new AlertDialog.Builder(this).setTitle(R.string.animation_pack).setMessage(getString(R.string.creator_bundle_installed, bundle.name)).show();
+                        return;
+                    }
                     ClipAnimationPacks.InstallResult installed = ClipAnimationAssets.importPack(this, result.getData().getData());
                     refreshAnimationPickers();
                     String what = installed.replacedVersion > 0
@@ -888,7 +896,7 @@ public class EditingActivity extends AppCompatActivityImpl {
                             : "Installed \"" + installed.pack.name + "\".";
                     new AlertDialog.Builder(this).setTitle(R.string.animation_pack).setMessage(what + "\n\n"
                             + installed.pack.animationCount() + " animation(s) are now in the in / out pickers.").show();
-                } catch (ClipAnimationPacks.PackException e) {
+                } catch (ClipAnimationPacks.PackException | ClipAnimationLoader.FormatException e) {
                     new AlertDialog.Builder(this).setTitle(R.string.couldn_t_install_the_pack).setMessage(e.getMessage()).show();
                 }
             }
@@ -1063,6 +1071,85 @@ public class EditingActivity extends AppCompatActivityImpl {
         String json = ProjectGson.forSave().toJson(timeline);
         for (String name : names) if (json.contains("\"" + name + "\"")) mentioned.add(name);
         return mentioned;
+    }
+
+    // ---- Duplicate / export a copy of a project file (the Media tab's long-press menu) ----------------------------
+
+    private String exportingFileName;
+    private final ActivityResultLauncher<Intent> projectFileExportLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(),
+            result -> {
+                String name = exportingFileName;
+                exportingFileName = null;
+                if (name == null || result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) return;
+                final Uri destination = result.getData().getData();
+                final File source = com.vanvatcorporation.doubleclips.MediaLinks.resolveFile(properties.getProjectPath(), name);
+                Executors.newSingleThreadExecutor().execute(() -> {
+                    boolean ok = false;
+                    try (java.io.InputStream in = new java.io.FileInputStream(source);
+                         java.io.OutputStream out = getContentResolver().openOutputStream(destination)) {
+                        if (out != null) {
+                            byte[] buffer = new byte[64 * 1024];
+                            int n;
+                            while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
+                            ok = true;
+                        }
+                    } catch (Exception e) {
+                        LoggingManager.LogExceptionToNoteOverlay(this, e);
+                    }
+                    final boolean saved = ok;
+                    runOnUiThread(() -> LoggingManager.LogToToast(this, getString(saved ? R.string.media_export_done : R.string.media_export_failed)));
+                });
+            }
+    );
+
+    /** Asks where to save a copy of a project file (the system's "save as" screen), then writes it. A pointer exports its original file. */
+    public void exportProjectFileCopy(String name)
+    {
+        File source = com.vanvatcorporation.doubleclips.MediaLinks.resolveFile(properties.getProjectPath(), name);
+        if (!source.isFile()) { LoggingManager.LogToToast(this, getString(R.string.media_file_missing)); return; }
+        exportingFileName = name;
+        MimeHelper.MimeType kind = MimeHelper.getMimeTypeFromPath(name);
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType(kind.isVideo() ? "video/*" : kind.isImage() ? "image/*" : kind.isAudio() ? "audio/*" : "*/*");
+        intent.putExtra(Intent.EXTRA_TITLE, new File(name).getName());
+        projectFileExportLauncher.launch(intent);
+    }
+
+    /** Makes "name copy.ext" next to the file (for a pointer: a real copy of the original, in the same Clips folder). */
+    public void duplicateProjectFile(String name)
+    {
+        final File source = com.vanvatcorporation.doubleclips.MediaLinks.resolveFile(properties.getProjectPath(), name);
+        if (!source.isFile()) { LoggingManager.LogToToast(this, getString(R.string.media_file_missing)); return; }
+        final File clips = new File(IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY));
+        final String leaf = new File(name).getName();
+        final String folder = name.contains("/") ? name.substring(0, name.lastIndexOf('/')) : "";
+        final File dir = folder.isEmpty() ? clips : new File(clips, folder);
+        int dot = leaf.lastIndexOf('.');
+        final String copyName = (dot > 0 ? leaf.substring(0, dot) + " copy" + leaf.substring(dot) : leaf + " copy");
+        Executors.newSingleThreadExecutor().execute(() -> {
+            boolean ok = false;
+            try {
+                //noinspection ResultOfMethodCallIgnored
+                dir.mkdirs();
+                File target = uniqueFileIn(dir, copyName);
+                try (java.io.InputStream in = new java.io.FileInputStream(source);
+                     java.io.OutputStream out = new java.io.FileOutputStream(target)) {
+                    byte[] buffer = new byte[64 * 1024];
+                    int n;
+                    while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
+                }
+                ok = true;
+            } catch (Exception e) {
+                LoggingManager.LogExceptionToNoteOverlay(this, e);
+            }
+            final boolean copied = ok;
+            runOnUiThread(() -> {
+                LoggingManager.LogToToast(this, getString(copied ? R.string.media_duplicated : R.string.media_duplicate_failed));
+                if (projectFilesEditSpecificAreaScreen != null) projectFilesEditSpecificAreaScreen.reloadingProject();
+            });
+        });
     }
 
     /** Moves a project file (path inside Clips) to a new path and points every clip that used it at the new path. */

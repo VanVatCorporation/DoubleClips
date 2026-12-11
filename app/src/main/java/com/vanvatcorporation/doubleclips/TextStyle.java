@@ -281,6 +281,15 @@ public class TextStyle implements Serializable, UnknownKeysHolder {
         list.add(animated("rise-lines", "Rise Lines", 0xFFFFFFFF, 0xFF000000, 0f, "LINE", 0.6f, "FORWARD", "rise-in", "fade-out"));
         list.add(animated("spin-letters", "Spin Letters", 0xFFFF4FD8, 0xFF6A0057, 3f, "CHARACTER", 0.6f, "CENTER_OUT", "spin-in", "fade-out"));
         list.add(animated("shuffle", "Shuffle", 0xFF7CE0FF, 0xFF00334D, 3f, "CHARACTER", 0.8f, "RANDOM", "tilt-in", "fade-out"));
+        // Text animations that came in an installed package (read-only, like the built-ins).
+        for (SharedPackage.TextAnimation t : SharedPackage.textAnimations()) {
+            boolean perUnit = !"none".equals(t.unit);
+            TextStyle s = animated(t.id, t.name, parseHex(t.colorHex, 0xFFFFFFFF), parseHex(t.outlineColorHex, 0xFF000000),
+                    t.outlineWidth >= 0 ? t.outlineWidth : 0f, perUnit ? t.unit.toUpperCase(java.util.Locale.ROOT) : null, t.stagger,
+                    "centerOut".equals(t.order) ? "CENTER_OUT" : t.order.toUpperCase(java.util.Locale.ROOT), t.inId, t.outId);
+            s.author = t.author;
+            list.add(s);
+        }
         return list;
     }
 

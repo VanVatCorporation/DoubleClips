@@ -10,8 +10,12 @@ public enum AssetKind {
     FONT("font", "Fonts", "Font", "ttf", "otf", "ttc", "otc"),
     EFFECT("effect", "Effects", "Effect", "json"),
     PACK("pack", "Packs", "Animation pack", "zip"),
+    /** One .json with animations, effects, transitions and text animations together. */
+    PACKAGE("package", "Packages", "Package", "json"),
     /** A posted Drive folder (video, image and audio files, sub-folders kept): added to a project whole as Clips/&lt;folder&gt;/. */
-    FOLDER("folder", "Folders", "Folder");
+    FOLDER("folder", "Folders", "Folder"),
+    /** A pack of other assets (a playlist): listed among the normal assets, opened as a pack, never posted as a file. Keep it LAST. */
+    COLLECTION("collection", "Collections", "Collection");
 
     /** The name the API uses (?kind=video). */
     public final String apiName;
@@ -37,7 +41,7 @@ public enum AssetKind {
     public boolean isFolder() { return this == FOLDER; }
 
     /** Effects and animation packs are installed in the app; everything else is a file for a project. */
-    public boolean isInstalledInApp() { return this == EFFECT || this == PACK; }
+    public boolean isInstalledInApp() { return this == EFFECT || this == PACK || this == PACKAGE; }
 
     /** The kind the server named; unknown names count as a pack (the same fallback as iOS and desktop). */
     public static AssetKind ofApiName(String name) {
