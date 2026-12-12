@@ -89,7 +89,29 @@
 
     </PreferenceCategory>
 
+    <!-- Advanced editing (EXPERIMENTAL): invisible until the version line in About is tapped 7 times (SettingsFragment) -->
+    <PreferenceCategory
+        android:key="advanced_group"
+        app:isPreferenceVisible="false"
+        app:title="@string/adv_group_title">
+
+        <SwitchPreference
+            android:key="advanced_editing"
+            android:defaultValue="false"
+            android:title="@string/adv_switch_title"
+            android:summary="@string/adv_switch_summary" />
+
+    </PreferenceCategory>
+
     <PreferenceCategory app:title="@string/licenses_group_about">
+
+        <!-- Tapped 7 times: unlocks the Advanced editing group above -->
+        <Preference
+            android:key="about_build"
+            android:persistent="false"
+            android:title="OpenEditz"
+            android:summary="@string/adv_about_build_summary" />
+
 
         <!-- OpenEditz's own terms; their addresses depend on the app language, so SettingsActivity fills in the link -->
         <Preference

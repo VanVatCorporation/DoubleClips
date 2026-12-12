@@ -69,7 +69,9 @@ public final class TextRasterizer {
     }
 
     private static String textOf(EditingActivity.Clip clip) {
-        return clip.textContent == null ? "" : clip.textContent;
+        String plain = clip.textContent == null ? "" : clip.textContent;
+        // Advanced editing: a text formula changes the text from frame to frame (the texture is keyed by the text, so it follows).
+        return clip.formulas == null ? plain : Formulas.text(clip, Formulas.textTime(), plain);
     }
 
     private static TextStyle styleOf(EditingActivity.Clip clip) {

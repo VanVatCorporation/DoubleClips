@@ -140,7 +140,11 @@ public class AssetsBrowserView extends LinearLayout {
         // My lists sit next to the kinds, so they are one tap away in the editor too
         modeChips.put(MODE_HEARTED, addChip(getContext().getString(R.string.assets_chip_liked), null, MODE_HEARTED, false));
         modeChips.put(MODE_BOOKMARKED, addChip(getContext().getString(R.string.assets_chip_saved), null, MODE_BOOKMARKED, false));
-        for (AssetKind k : AssetKind.values()) addChip(AssetUi.chipTitle(getContext(), k), k, MODE_ALL, false);
+        com.vanvatcorporation.doubleclips.Formulas.refresh(getContext());      // scripts are hidden while Advanced editing is off
+        for (AssetKind k : AssetKind.values()) {
+            if (k == AssetKind.SCRIPT && !AssetKind.scriptsVisible) continue;
+            addChip(AssetUi.chipTitle(getContext(), k), k, MODE_ALL, false);
+        }
         // Collections are ordinary assets (their own kind chip, and mixed into All). This chip only manages MY collections: make, edit, liked, saved.
         Chip packs = (Chip) LayoutInflater.from(getContext()).inflate(R.layout.chip_asset_filter, chipGroup, false);
         packs.setId(View.generateViewId());

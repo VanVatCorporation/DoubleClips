@@ -39,6 +39,48 @@ public class SettingsFragment extends PreferenceFragmentCompat {
         });
     }
 
+    /**
+     * Advanced editing (EXPERIMENTAL): hidden until the app version line in About is tapped 7 times (like Android's developer options).
+     * The first time it is switched on a warning is shown (it can break projects; back up first).
+     */
+    private void setUpAdvancedEditing() {
+        final android.content.SharedPreferences sp = androidx.preference.PreferenceManager.getDefaultSharedPreferences(requireContext());
+        final androidx.preference.PreferenceCategory group = findPreference("advanced_group");
+        final Preference build = findPreference("about_build");
+        final SwitchPreference sw = findPreference("advanced_editing");
+        if (group == null || build == null || sw == null) return;
+        group.setVisible(sp.getBoolean("advanced_editing_unlocked", false));
+        final int[] taps = {0};
+        build.setOnPreferenceClickListener(p -> {
+            if (sp.getBoolean("advanced_editing_unlocked", false)) return true;
+            if (++taps[0] >= 7) {
+                sp.edit().putBoolean("advanced_editing_unlocked", true).apply();
+                group.setVisible(true);
+                android.widget.Toast.makeText(requireContext(), R.string.adv_unlocked, android.widget.Toast.LENGTH_SHORT).show();
+            }
+            return true;
+        });
+        sw.setOnPreferenceChangeListener((pref, newValue) -> {
+            boolean turningOn = Boolean.TRUE.equals(newValue);
+            if (turningOn && !sp.getBoolean("advanced_editing_warned", false)) {
+                new androidx.appcompat.app.AlertDialog.Builder(requireContext())
+                        .setTitle(R.string.adv_warning_title)
+                        .setMessage(R.string.adv_warning_message)
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton(R.string.adv_turn_on, (d, w) -> {
+                            sp.edit().putBoolean("advanced_editing_warned", true).apply();
+                            sw.setChecked(true);                 // persists the switch
+                            com.vanvatcorporation.doubleclips.Formulas.refresh(requireContext());
+                        })
+                        .show();
+                return false;                                    // only the dialog's "Turn on" really switches it
+            }
+            sp.edit().putBoolean("advanced_editing", turningOn).apply();
+            com.vanvatcorporation.doubleclips.Formulas.refresh(requireContext());
+            return true;
+        });
+    }
+
     /** OpenEditz's Terms of Service and Privacy Policy: the pages on the web, in the language the app shows. */
     private void setUpTerms() {
         bindPage("openeditz_terms", "terms");
@@ -62,6 +104,7 @@ public class SettingsFragment extends PreferenceFragmentCompat {
 
         setUpHiddenContent();
         setUpLicenses();
+        setUpAdvancedEditing();
         setUpTerms();
 
         ListPreference themePref = findPreference("theme_mode");

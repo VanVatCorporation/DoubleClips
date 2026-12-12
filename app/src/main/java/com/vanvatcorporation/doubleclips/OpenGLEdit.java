@@ -106,6 +106,8 @@ public class OpenGLEdit {
                     case TRANSITION:
                         found.add("Transition clips");
                         break;
+                    case SCRIPT: // runs before the frame is built; draws nothing itself
+                        break;
                     default: // VIDEO, AUDIO
                         break;
                 }
@@ -590,7 +592,17 @@ public class OpenGLEdit {
                                                         int canvasWidth, int canvasHeight, boolean stretchToFull) {
         List<FrameLayer> layers = new ArrayList<>();
         if (timeline == null || timeline.tracks == null) return layers;
+        // Advanced editing: render scripts (Script clips) write their values for THIS frame, which the property reads below pick up.
+        ScriptFrame.begin(timeline, outputTimeSeconds);
+        try {
+            return computeFrameLayers(timeline, outputTimeSeconds, canvasWidth, canvasHeight, stretchToFull, layers);
+        } finally {
+            ScriptFrame.end();
+        }
+    }
 
+    private List<FrameLayer> computeFrameLayers(EditingActivity.Timeline timeline, float outputTimeSeconds, int canvasWidth, int canvasHeight,
+                                                boolean stretchToFull, List<FrameLayer> layers) {
         float[] projection = new float[16];
         // left=0,right=W,bottom=H,top=0: deliberately flips Y so pixel-space
         // Y-down (top-left origin, matching FFmpeg's overlay=X:Y convention)

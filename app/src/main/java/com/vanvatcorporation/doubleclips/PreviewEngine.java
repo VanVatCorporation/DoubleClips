@@ -750,6 +750,7 @@ public final class PreviewEngine {
 
     private boolean drawCommand(OpenGLEdit.DrawCommand cmd, float outputTimeSeconds) {
         if (cmd.clip.type == EditingActivity.ClipType.TEXT) {
+            Formulas.setTextTime(outputTimeSeconds);
             int texture = cmd.textUnit == null ? pool.text.texture(cmd.clip) : pool.text.unitTexture(cmd.clip, cmd.textUnit);
             if (texture == 0) return false;
             imageShader.setMask(maskTextureOf(cmd), cmd.mask != null && cmd.mask.shaderInvert());

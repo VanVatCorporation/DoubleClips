@@ -32,6 +32,7 @@ public final class AssetUi {
             case FONT: return context.getString(R.string.assets_kind_fonts);
             case EFFECT: return context.getString(R.string.assets_kind_effects);
             case PACKAGE: return context.getString(R.string.assets_kind_packages);
+            case SCRIPT: return context.getString(R.string.adv_kind_scripts);
             case COLLECTION: return context.getString(R.string.assets_kind_collections);
             case FOLDER: return context.getString(R.string.assets_kind_folders);
             default: return context.getString(R.string.assets_kind_packs);
@@ -47,6 +48,7 @@ public final class AssetUi {
             case FONT: return context.getString(R.string.assets_kind_font);
             case EFFECT: return context.getString(R.string.assets_kind_effect);
             case PACKAGE: return context.getString(R.string.assets_kind_package);
+            case SCRIPT: return context.getString(R.string.adv_kind_script);
             case COLLECTION: return context.getString(R.string.assets_kind_collection);
             case FOLDER: return context.getString(R.string.assets_kind_folder);
             default: return context.getString(R.string.assets_kind_pack);

@@ -764,6 +764,9 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
             case PACKAGE:
                 install(file);
                 break;
+            case SCRIPT:
+                applyScript(file);
+                break;
             case FOLDER:
                 break;            // handled by getFolder()
             default:
@@ -777,6 +780,26 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
                 }
                 break;
         }
+    }
+
+    /** Advanced editing (experimental): a script is applied to the selected clip, never installed; the warnings come first. */
+    private void applyScript(File file) {
+        com.vanvatcorporation.doubleclips.Formulas.refresh(requireContext());
+        if (!com.vanvatcorporation.doubleclips.Formulas.enabled) { showNotice(getString(R.string.adv_scripts_need_setting), true); return; }
+        final com.vanvatcorporation.doubleclips.ScriptAsset script;
+        try {
+            script = com.vanvatcorporation.doubleclips.ScriptAsset.parse(new String(java.nio.file.Files.readAllBytes(file.toPath()), java.nio.charset.StandardCharsets.UTF_8));
+        } catch (com.vanvatcorporation.doubleclips.ScriptAsset.BadScript | java.io.IOException e) {
+            showNotice(getString(R.string.adv_script_unusable, e.getMessage()), true);
+            return;
+        }
+        final AssetTarget t = target;
+        final String clipName = t == null ? null : t.scriptClipName();
+        if (t == null || clipName == null) { showNotice(getString(R.string.adv_script_open_editor), true); return; }
+        ScriptApplyDialog.confirm(requireContext(), script, clipName, () -> {
+            try { showNotice(t.applyScript(script), false); }
+            catch (AssetLibrary.InstallException e) { showNotice(e.getMessage(), true); }
+        });
     }
 
     /** An effect or a pack: installed in the app (file work: off the main thread). */

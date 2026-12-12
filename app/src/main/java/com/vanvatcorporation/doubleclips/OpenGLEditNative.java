@@ -2592,6 +2592,7 @@ public class OpenGLEditNative {
                                        String projectPath, long timeoutUsPerStep, float outputTimeSeconds, ExportListener listener) {
         if (cmd.clip.type == EditingActivity.ClipType.TEXT) {
             if (textCache == null) textCache = new TextTextureCache();
+            Formulas.setTextTime(outputTimeSeconds);
             int textTexture = cmd.textUnit == null ? textCache.texture(cmd.clip) : textCache.unitTexture(cmd.clip, cmd.textUnit);
             if (textTexture == 0) return false;
             imageShader.setMask(maskTextureOf(cmd), cmd.mask != null && cmd.mask.shaderInvert());
