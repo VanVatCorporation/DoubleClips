@@ -79,6 +79,15 @@
             app:navIcon="@drawable/baseline_bubble_chart_24"
             app:navText="@string/effect" />
 
+        <!-- Advanced editing (experimental): only shown while the setting is on -->
+        <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
+            android:id="@+id/addScriptButton"
+            android:layout_width="64dp"
+            android:layout_height="match_parent"
+            android:visibility="gone"
+            app:navIcon="@drawable/baseline_code_24"
+            app:navText="@string/script" />
+
         <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
             android:id="@+id/copyMediaButton"
             android:layout_width="64dp"

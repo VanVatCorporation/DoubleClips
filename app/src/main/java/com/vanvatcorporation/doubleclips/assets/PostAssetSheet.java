@@ -214,6 +214,8 @@ public class PostAssetSheet extends BottomSheetDialogFragment {
             chip.setId(View.generateViewId());
             chip.setText(AssetUi.singular(requireContext(), k));
             chip.setChecked(k == kind);
+            // scripts are hidden while Advanced editing is off (the chip stays in the list so the indexes keep matching the ordinals)
+            if (k == AssetKind.SCRIPT && !AssetKind.scriptsVisible && k != kind) chip.setVisibility(View.GONE);
             chip.setOnCheckedChangeListener((button, checked) -> {
                 if (!checked || kind == k) return;
                 // a folder is posted as a folder, a file as a file: the other chips stay off

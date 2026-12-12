@@ -22,10 +22,10 @@
             <InsightsFilterSettings>
               <option name="connection">
                 <ConnectionSetting>
-                  <option name="appId" value="PLACEHOLDER" />
-                  <option name="mobileSdkAppId" value="" />
-                  <option name="projectId" value="" />
-                  <option name="projectNumber" value="" />
+                  <option name="appId" value="com.vanvatcorporation.doubleclips" />
+                  <option name="mobileSdkAppId" value="1:668069749770:android:6bfdfa190fbc69891d6bf3" />
+                  <option name="projectId" value="openeditz" />
+                  <option name="projectNumber" value="668069749770" />
                 </ConnectionSetting>
               </option>
               <option name="signal" value="SIGNAL_UNSPECIFIED" />

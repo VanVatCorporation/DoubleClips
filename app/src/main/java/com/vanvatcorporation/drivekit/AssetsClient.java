@@ -73,7 +73,9 @@ public final class AssetsClient {
             for (JsonElement e : (JsonArray) array) {
                 if (!e.isJsonObject()) continue;
                 try {
-                    items.add(CommunityAsset.fromJson(drive, e.getAsJsonObject()));
+                    CommunityAsset parsed = CommunityAsset.fromJson(drive, e.getAsJsonObject());
+                    if (parsed.kind == AssetKind.SCRIPT && !AssetKind.scriptsVisible) continue;   // hidden while Advanced editing is off
+                    items.add(parsed);
                 } catch (DriveException bad) {
                     // one unreadable row must not hide the other 23
                 }
@@ -279,7 +281,9 @@ public final class AssetsClient {
             for (JsonElement e : array.getAsJsonArray()) {
                 if (!e.isJsonObject()) continue;
                 try {
-                    items.add(CommunityAsset.fromJson(drive, e.getAsJsonObject()));
+                    CommunityAsset parsed = CommunityAsset.fromJson(drive, e.getAsJsonObject());
+                    if (parsed.kind == AssetKind.SCRIPT && !AssetKind.scriptsVisible) continue;   // hidden while Advanced editing is off
+                    items.add(parsed);
                 } catch (DriveException bad) {
                     // one unreadable row must not hide the others
                 }

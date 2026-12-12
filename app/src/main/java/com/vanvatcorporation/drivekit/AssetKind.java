@@ -12,10 +12,15 @@ public enum AssetKind {
     PACK("pack", "Packs", "Animation pack", "zip"),
     /** One .json with animations, effects, transitions and text animations together. */
     PACKAGE("package", "Packages", "Package", "json"),
+    /** Advanced editing (experimental): one .json of formulas for a clip. Hidden everywhere while {@link #scriptsVisible} is false. */
+    SCRIPT("script", "Scripts", "Script", "json"),
     /** A posted Drive folder (video, image and audio files, sub-folders kept): added to a project whole as Clips/&lt;folder&gt;/. */
     FOLDER("folder", "Folders", "Folder"),
     /** A pack of other assets (a playlist): listed among the normal assets, opened as a pack, never posted as a file. Keep it LAST. */
     COLLECTION("collection", "Collections", "Collection");
+
+    /** Set from Settings > Advanced editing (Formulas.refresh): scripts are shown only while it is on. */
+    public static volatile boolean scriptsVisible = false;
 
     /** The name the API uses (?kind=video). */
     public final String apiName;

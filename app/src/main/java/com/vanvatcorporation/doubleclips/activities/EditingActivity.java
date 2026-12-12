@@ -85,10 +85,13 @@ import com.google.gson.annotations.Expose;
 import com.vanvatcorporation.doubleclips.KeyframeChannels;
 import com.vanvatcorporation.doubleclips.FFmpegEdit;
 import com.vanvatcorporation.doubleclips.FXCommandEmitter;
+import com.vanvatcorporation.doubleclips.Formulas;
+import com.vanvatcorporation.doubleclips.ScriptAsset;
 import com.vanvatcorporation.doubleclips.R;
 import com.vanvatcorporation.doubleclips.ClipAnimation;
 import com.vanvatcorporation.doubleclips.ClipAnimationAssets;
 import com.vanvatcorporation.doubleclips.ClipAnimationLoader;
+import com.vanvatcorporation.doubleclips.ScriptFrame;
 import com.vanvatcorporation.doubleclips.SharedPackage;
 import com.vanvatcorporation.doubleclips.ClipAnimationPacks;
 import com.vanvatcorporation.doubleclips.ClipMask;
@@ -828,6 +831,20 @@ public class EditingActivity extends AppCompatActivityImpl {
                 }
             }
     );
+    /** Advanced editing (experimental): saves a clip's formulas as a script file. */
+    private String pendingScriptJson;
+    private final ActivityResultLauncher<String> scriptExportLauncher = registerForActivityResult(
+            new ActivityResultContracts.CreateDocument("application/json"), uri -> {
+                if (uri == null || pendingScriptJson == null) return;
+                try (java.io.OutputStream out = getContentResolver().openOutputStream(uri)) {
+                    out.write(pendingScriptJson.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    android.widget.Toast.makeText(this, R.string.adv_script_saved, android.widget.Toast.LENGTH_LONG).show();
+                } catch (Exception e) {
+                    android.widget.Toast.makeText(this, String.valueOf(e.getMessage()), android.widget.Toast.LENGTH_LONG).show();
+                }
+                pendingScriptJson = null;
+            });
+
     private ActivityResultLauncher<Intent> clipImportLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
             result -> {
@@ -1627,6 +1644,17 @@ public class EditingActivity extends AppCompatActivityImpl {
             @Override public void onInstalled(AssetKind kind) {
                 if (kind == AssetKind.PACK) refreshAnimationPickers();
             }
+
+            @Override public String scriptClipName() { return selectedClip == null ? null : selectedClip.getClipName(); }
+
+            @Override public String applyScript(ScriptAsset script) throws AssetLibrary.InstallException {
+                final Clip clip = selectedClip;
+                if (clip == null) throw new AssetLibrary.InstallException(getString(R.string.adv_select_clip));
+                if (clip.formulas == null) clip.formulas = new java.util.LinkedHashMap<>();
+                clip.formulas.putAll(script.formulas);
+                Timeline.saveTimeline(EditingActivity.this, timeline, properties, settings);
+                return getString(R.string.adv_script_applied, script.name);
+            }
         });
     }
     public void importSingularClip()
@@ -1748,6 +1776,8 @@ public class EditingActivity extends AppCompatActivityImpl {
 
         pixelsPerSecond = basePixelsPerSecond;
         previewFpsRuntime = settings.frameRate;
+        if (settings.frameRate > 0) Formulas.fps = settings.frameRate;
+        Formulas.refresh(this);
 
 
         setContentView(R.layout.layout_editing);
@@ -2047,6 +2077,23 @@ public class EditingActivity extends AppCompatActivityImpl {
     private void editingMultiple() {
         clipsEditSpecificAreaScreen.open();
     }
+    /** Advanced editing (experimental): the Script clip button only exists while the setting is on. */
+    private void updateScriptButton() {
+        if (toolbarTrack == null) return;
+        View b = toolbarTrack.findViewById(R.id.addScriptButton);
+        if (b != null) b.setVisibility(Formulas.enabled ? View.VISIBLE : View.GONE);
+    }
+
+    /** The Script clip's panel (size, errors, open-in-new button); saving the text is one undo step. */
+    private void openScriptClip(Clip clip) {
+        if (clip == null) return;
+        com.vanvatcorporation.doubleclips.activities.editing.ScriptClipUi.showPanel(this, clip, timeline, () -> currentTime, text -> {
+            executeCommand(new ClipPropertyCommand<String>(this, clip, "script", clip.scriptSource, text, (c, v) -> c.scriptSource = v));
+            Timeline.saveTimeline(this, timeline, properties, settings);
+            if (timelineRenderer != null) timelineRenderer.renderNow(currentTime);
+        });
+    }
+
     private void editingSpecific(ClipType type) {
         switch (type)
         {
@@ -2058,6 +2105,9 @@ public class EditingActivity extends AppCompatActivityImpl {
                 break;
             case TRANSITION:
                 transitionEditSpecificAreaScreen.open();
+                break;
+            case SCRIPT:
+                openScriptClip(selectedClip);
                 break;
             case SCENE_3D:
                 scene3dEditSpecificAreaScreen.open();
@@ -2195,6 +2245,21 @@ public class EditingActivity extends AppCompatActivityImpl {
 
             addClipToTrack(selectedTrack, newClip);
         });
+        // Advanced editing (experimental): a Script clip, a timeline clip that holds a render script. Shown only while the setting is on.
+        toolbarTrack.findViewById(R.id.addScriptButton).setOnClickListener(v -> {
+            if(selectedTrack == null) {
+                new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_a_track_first).show();
+                return;
+            }
+            Clip newClip = new Clip("Script", currentTime, 3f, selectedTrack.timelineIndex, ClipType.SCRIPT, false, 0, 0);
+            newClip.scriptSource = "# Runs every frame while the playhead is on this clip.\n"
+                    + "# Example: fade in the clip on track 0 over this script clip's length.\n"
+                    + "c = timeline.track(0).clipAt(timeline.time)\n"
+                    + "if c:\n"
+                    + "    c.opacity = progress\n";
+            addClipToTrack(selectedTrack, newClip);
+        });
+        updateScriptButton();
         toolbarTrack.findViewById(R.id.copyMediaButton).setOnClickListener(v -> handleCopy(true));
         toolbarTrack.findViewById(R.id.pasteMediaButton).setOnClickListener(v -> handlePaste());
         toolbarTrack.findViewById(R.id.selectAllButton).setOnClickListener(v -> {
@@ -2853,6 +2918,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             populateSheetProperties();
 
             clipEditSpecificAreaScreen.additionFFmpegCommandField.setText(selectedClip.additionalFFmpegCommand);
+            setUpFormulasButton();
             clipEditSpecificAreaScreen.muteAudioCheckbox.setChecked(selectedClip.isMute());
             clipEditSpecificAreaScreen.lockMediaForTemplateCheckbox.setChecked(selectedClip.isLockedForTemplate());
             clipEditSpecificAreaScreen.reverseCheckbox.setOnCheckedChangeListener(null);
@@ -3443,6 +3509,8 @@ public class EditingActivity extends AppCompatActivityImpl {
     @Override
     public void onResume() {
         super.onResume();
+        Formulas.refresh(this);   // the setting may have been switched in Settings
+        updateScriptButton();
     }
 
     private void loadExistingTrack(Track track) {
@@ -4844,6 +4912,38 @@ public class EditingActivity extends AppCompatActivityImpl {
         if (speedChanged) refitForSpeed(clip);
         if (changed) { syncKeyframeKnots(clip); refreshClipWaveform(clip); }
         return changed;
+    }
+
+    /** Advanced editing (experimental): the "f(x) Formulas" button in the clip sheet, shown only while the setting is on (or the clip has formulas). */
+    private void setUpFormulasButton() {
+        View anchor = clipEditSpecificAreaScreen.additionFFmpegCommandField;
+        android.view.ViewParent p = anchor.getParent();
+        View row = anchor;
+        while (p instanceof View && !(p instanceof LinearLayout)) { row = (View) p; p = p.getParent(); }
+        if (!(p instanceof LinearLayout)) return;
+        LinearLayout host = (LinearLayout) p;
+        android.widget.Button button = host.findViewWithTag("formulasButton");
+        if (button == null) {
+            button = new android.widget.Button(this);
+            button.setTag("formulasButton");
+            button.setAllCaps(false);
+            button.setText(R.string.adv_formulas_button);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            int m = (int) (16 * getResources().getDisplayMetrics().density);
+            lp.setMargins(m, 0, m, m);
+            host.addView(button, host.indexOfChild(row) + 1, lp);
+        }
+        final Clip clip = selectedClip;
+        button.setVisibility(com.vanvatcorporation.doubleclips.activities.editing.FormulasDialog.relevant(clip) ? View.VISIBLE : View.GONE);
+        button.setOnClickListener(v -> com.vanvatcorporation.doubleclips.activities.editing.FormulasDialog.show(this, selectedClip, () -> {
+            populateSheetProperties();
+            Timeline.saveTimeline(this, timeline, properties, settings);
+        }, () -> {
+            String json = ScriptAsset.toJson(selectedClip.getClipName(), null, null, selectedClip.formulas);
+            if (json == null) return;
+            pendingScriptJson = json;
+            scriptExportLauncher.launch("script.json");
+        }));
     }
 
     /** Fills the sheet's properties, their diamonds and the easing from the clip at the playhead. */
@@ -7513,6 +7613,12 @@ public class EditingActivity extends AppCompatActivityImpl {
         public EffectTemplate effect; // for EFFECT type
         @Expose
         public String textContent;    // for TEXT type
+        /** Advanced editing (experimental): the source of a SCRIPT clip (see Script); null on every other clip. Kept so a project round-trips. */
+        @Expose
+        public String scriptSource;
+        /** Advanced editing (experimental): formulas by property name ("PosX", "Opacity", "text"...). Run only while the setting is on; see Formulas. */
+        @Expose
+        public java.util.Map<String, String> formulas;
         @Expose
         public float fontSize;    // for TEXT type
         @Expose
@@ -7700,6 +7806,7 @@ public class EditingActivity extends AppCompatActivityImpl {
 
         public Clip(Clip clip) {
             copyUnknownKeysFrom(clip);
+            this.formulas = clip.formulas == null ? null : new java.util.LinkedHashMap<>(clip.formulas);
             this.masks = ClipMask.copyMasks(clip.masks);
             this.clipName = clip.clipName;
             this.startTime = clip.startTime;
@@ -7763,6 +7870,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             if(clip.type == ClipType.TEXT)
             {
                 this.textContent = clip.textContent;
+                this.scriptSource = clip.scriptSource;
                 this.fontSize = clip.fontSize;
                 this.textStyle = clip.textStyle == null ? null : new TextStyle(clip.textStyle);
             }
@@ -8832,7 +8940,9 @@ public class EditingActivity extends AppCompatActivityImpl {
         TEXT,
         TRANSITION,
         EFFECT,
-        SCENE_3D
+        SCENE_3D,
+        // Advanced editing (experimental): a timeline clip that holds a render script (see ScriptFrame). Appended last; the Script clip is edited on Desktop for now.
+        SCRIPT
     }
     public static class EffectTemplate implements Serializable, UnknownKeysHolder {
 
@@ -9664,6 +9774,16 @@ frameRate = 60;
          * Before the first keyframe that holds it, it holds that keyframe's value; after the last, the last one's.
          */
         public float getValueAtTime(Clip clip, float playheadTime, VideoProperties.ValueType valueType) {
+            float plain = plainValueAtTime(clip, playheadTime, valueType);
+            // Advanced editing: a formula on this property replaces the value (never when the setting is off or the formula fails).
+            if (clip.formulas != null) plain = Formulas.number(clip, valueType.name(), playheadTime, plain);
+            // A render script (Script clip) that wrote this property for the frame being computed wins over the formula.
+            Float scripted = ScriptFrame.override(clip, valueType);
+            return scripted != null ? scripted : plain;
+        }
+
+        /** The value without any formula: the keyframed value, or the clip's static one. */
+        public float plainValueAtTime(Clip clip, float playheadTime, VideoProperties.ValueType valueType) {
             float staticValue = clip.videoProperties.getValue(valueType); // previously return -1, but it's not suitable for fallback
             if (keyframes.isEmpty()) return staticValue;
             // preprocessing the global time to match the local time of the clip
@@ -9697,7 +9817,7 @@ frameRate = 60;
         public VideoProperties resolved(Clip clip, float playheadTime) {
             VideoProperties look = new VideoProperties(clip.videoProperties);
             for (VideoProperties.ValueType type : VideoProperties.ValueType.CHANNELS) {
-                look.setValue(getValueAtTime(clip, playheadTime, type), type);
+                look.setValue(plainValueAtTime(clip, playheadTime, type), type);
             }
             return look;
         }

@@ -26,6 +26,17 @@ public interface AssetTarget {
     /** Files were added to the project's Clips (a folder asset): refresh the files panel. Called on the main thread. */
     default void onFilesAdded() { }
 
+    /** The name of the clip a script would be applied to, or null when no clip is selected (Advanced editing, experimental). */
+    default String scriptClipName() { return null; }
+
+    /**
+     * Applies a script's formulas to the selected clip, after the warnings were accepted. Called on the main thread.
+     * @return a short line for the user
+     */
+    default String applyScript(com.vanvatcorporation.doubleclips.ScriptAsset script) throws AssetLibrary.InstallException {
+        throw new AssetLibrary.InstallException("Open the editor, select a clip, and apply the script from Assets there.");
+    }
+
     /** An effect or an animation pack was just installed in the app: refresh whatever lists show them. Called on the main thread. */
     default void onInstalled(AssetKind kind) { }
 }
