@@ -108,6 +108,10 @@
         <activity android:name=".activities.TemplateCollectionActivity"
             android:exported="false">
         </activity>
+        <activity android:name=".activities.AssetCommentsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize">
+        </activity>
         <activity android:name=".activities.StatisticsActivity"
             android:exported="false">
         </activity>

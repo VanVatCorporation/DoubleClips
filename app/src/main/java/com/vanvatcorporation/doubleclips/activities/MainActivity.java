@@ -384,6 +384,9 @@ public class MainActivity extends AppCompatActivityImpl {
     }
 
 
+    /** The projects of the app (what an asset opened from the Profile can be added to). */
+    public java.util.List<MainAreaScreen.ProjectData> projectsForAssets() { return homeAreaScreen == null ? new java.util.ArrayList<>() : homeAreaScreen.projectList; }
+
     void loadCurrentIssuesAndShow() { loadCurrentIssuesAndShow(false); }
 
     /**

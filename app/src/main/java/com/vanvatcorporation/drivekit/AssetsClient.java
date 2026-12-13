@@ -217,6 +217,79 @@ public final class AssetsClient {
         return dest;
     }
 
+    // ---- hearts and bookmarks (signed in) ---------------------------------------------------------------
+
+    /** The answer of a heart / bookmark: whether it is on now, and how many people have it. */
+    public static final class Toggle {
+        public final boolean active;
+        public final int count;
+        Toggle(boolean active, int count) { this.active = active; this.count = count; }
+    }
+
+    /** Hearts the asset ({@code on} true), takes the heart back (false), or flips it (null). */
+    public Toggle heart(CommunityAsset asset, Boolean on) throws IOException { return toggle("heart", "heartCount", asset, on); }
+
+    /** Bookmarks the asset ({@code on} true), removes the bookmark (false), or flips it (null). */
+    public Toggle bookmark(CommunityAsset asset, Boolean on) throws IOException { return toggle("bookmark", "bookmarkCount", asset, on); }
+
+    private Toggle toggle(String what, String countKey, CommunityAsset asset, Boolean on) throws IOException {
+        String body = on == null ? "{}" : "{\"on\":" + on + "}";
+        JsonObject o = drive.json("POST", "/assets/" + asset.id + "/" + what, null, body, true);
+        JsonElement active = o.get("active");
+        return new Toggle(active != null && active.isJsonPrimitive() && active.getAsBoolean(), (int) DriveJson.lng(o, countKey, 0));
+    }
+
+    /** My heart / bookmark flags for these assets: id -> {hearted, bookmarked}. An id the server does not know is absent. */
+    public Map<String, boolean[]> states(List<String> assetIds) throws IOException {
+        StringBuilder body = new StringBuilder("{\"ids\":[");
+        for (int i = 0; i < assetIds.size(); i++) body.append(i == 0 ? "" : ",").append(DriveJson.quote(assetIds.get(i)));
+        body.append("]}");
+        JsonObject o = drive.json("POST", "/assets/states", null, body.toString(), true);
+        Map<String, boolean[]> out = new LinkedHashMap<>();
+        JsonElement states = o.get("states");
+        if (states != null && states.isJsonObject()) {
+            for (Map.Entry<String, JsonElement> e : states.getAsJsonObject().entrySet()) {
+                if (!e.getValue().isJsonObject()) continue;
+                JsonObject s = e.getValue().getAsJsonObject();
+                out.put(e.getKey(), new boolean[]{ flag(s, "hearted"), flag(s, "bookmarked") });
+            }
+        }
+        return out;
+    }
+
+    private static boolean flag(JsonObject o, String key) {
+        JsonElement e = o.get(key);
+        return e != null && e.isJsonPrimitive() && e.getAsBoolean();
+    }
+
+    /** The assets I hearted, newest heart first. {@code cursor} is {@link Page#next} of the page before (null = the first page). */
+    public Page hearted(String cursor) throws IOException { return collection("/assets/hearted", cursor); }
+
+    /** The assets I bookmarked, newest first. */
+    public Page bookmarked(String cursor) throws IOException { return collection("/assets/bookmarked", cursor); }
+
+    private Page collection(String path, String cursor) throws IOException {
+        Map<String, String> q = new LinkedHashMap<>();
+        if (cursor != null && !cursor.isEmpty()) q.put("offset", cursor);
+        q.put("limit", String.valueOf(PAGE_SIZE));
+        JsonObject o = drive.json("GET", path, q, null, true);
+        List<CommunityAsset> items = new ArrayList<>();
+        JsonElement array = o.get("items");
+        if (array != null && array.isJsonArray()) {
+            for (JsonElement e : array.getAsJsonArray()) {
+                if (!e.isJsonObject()) continue;
+                try {
+                    items.add(CommunityAsset.fromJson(drive, e.getAsJsonObject()));
+                } catch (DriveException bad) {
+                    // one unreadable row must not hide the others
+                }
+            }
+        }
+        JsonElement next = o.get("nextOffset");
+        String nextCursor = next != null && next.isJsonPrimitive() ? next.getAsString() : null;
+        return new Page(Collections.unmodifiableList(items), nextCursor);
+    }
+
     // ---- report (signed in) ------------------------------------------------------------------------------
 
     /** Reports an asset (idempotent; not for your own). 3 different reporters hide it until it is reviewed. */
