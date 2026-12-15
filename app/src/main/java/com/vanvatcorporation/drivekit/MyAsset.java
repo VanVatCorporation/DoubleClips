@@ -26,6 +26,8 @@ public final class MyAsset {
     public final long size;
     public final String previewUrl;
     public final long downloads;
+    /** The author lets people comment (default true; older servers send nothing). */
+    public final boolean commentsEnabled;
     public final int reportCount;
     /** Epoch milliseconds (0 when the server sent no date). */
     public final long createdAt;
@@ -48,6 +50,7 @@ public final class MyAsset {
         size = DriveJson.lng(o, "size", 0);
         previewUrl = drive.absoluteUrl(DriveJson.str(o, "previewUrl"));
         downloads = DriveJson.lng(o, "downloads", 0);
+        commentsEnabled = !(o.has("commentsEnabled") && o.get("commentsEnabled").isJsonPrimitive() && !o.get("commentsEnabled").getAsBoolean());
         reportCount = (int) DriveJson.lng(o, "reportCount", 0);
         createdAt = Models.parseDate(DriveJson.str(o, "createdAt"));
         String s = DriveJson.str(o, "state");

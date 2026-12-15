@@ -141,6 +141,16 @@ public class AssetsBrowserView extends LinearLayout {
         modeChips.put(MODE_HEARTED, addChip(getContext().getString(R.string.assets_chip_liked), null, MODE_HEARTED, false));
         modeChips.put(MODE_BOOKMARKED, addChip(getContext().getString(R.string.assets_chip_saved), null, MODE_BOOKMARKED, false));
         for (AssetKind k : AssetKind.values()) addChip(AssetUi.chipTitle(getContext(), k), k, MODE_ALL, false);
+        // Packs is its own screen: the chip opens it instead of filtering the grid
+        Chip packs = (Chip) LayoutInflater.from(getContext()).inflate(R.layout.chip_asset_filter, chipGroup, false);
+        packs.setId(View.generateViewId());
+        packs.setText(R.string.packs_chip);
+        packs.setCheckable(false);
+        packs.setOnClickListener(v -> {
+            FragmentActivity a = activity();
+            if (a != null) PacksSheet.show(a, target, projectsProvider);
+        });
+        chipGroup.addView(packs);
     }
 
     /** Opens on my hearted / bookmarked assets (the Profile buttons). */
