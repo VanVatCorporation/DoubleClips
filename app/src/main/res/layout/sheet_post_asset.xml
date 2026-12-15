@@ -143,6 +143,14 @@
                     android:minLines="3" />
             </com.google.android.material.textfield.TextInputLayout>
 
+            <CheckBox
+                android:id="@+id/postAllowComments"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:checked="true"
+                android:text="@string/assets_post_allow_comments" />
+
             <TextView
                 style="@style/TextAppearance.Material3.LabelLarge"
                 android:layout_width="wrap_content"

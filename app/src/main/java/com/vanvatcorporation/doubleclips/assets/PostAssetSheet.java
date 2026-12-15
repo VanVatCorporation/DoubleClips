@@ -92,6 +92,7 @@ public class PostAssetSheet extends BottomSheetDialogFragment {
     private ChipGroup kindGroup;
     private final List<Chip> kindChips = new ArrayList<>();
     private TextInputEditText titleField, tagsField, descriptionField;
+    private android.widget.CheckBox allowComments;
     private ImageView previewView;
     private CheckBox rights;
     private MaterialButton postButton, cancelButton;
@@ -133,6 +134,7 @@ public class PostAssetSheet extends BottomSheetDialogFragment {
         kindGroup = root.findViewById(R.id.postKindGroup);
         titleField = root.findViewById(R.id.postTitle);
         tagsField = root.findViewById(R.id.postTags);
+        allowComments = root.findViewById(R.id.postAllowComments);
         descriptionField = root.findViewById(R.id.postDescription);
         previewView = root.findViewById(R.id.postPreview);
         rights = root.findViewById(R.id.postRights);
@@ -553,6 +555,7 @@ public class PostAssetSheet extends BottomSheetDialogFragment {
         final String title = text(titleField);
         final String description = text(descriptionField);
         final List<String> tags = AssetsClient.splitTags(text(tagsField));
+        final boolean commentsOn = allowComments == null || allowComments.isChecked();
         final byte[] picture = preview;
         setWorking(true, getString(R.string.assets_post_posting));
 
@@ -596,7 +599,7 @@ public class PostAssetSheet extends BottomSheetDialogFragment {
                 }
                 if (target == null) return;
                 onUi(() -> { progress.setIndeterminate(true); workingLabel.setText(R.string.assets_post_posting); });
-                MyAsset asset = assets.publish(target, postedKind, title, description, tags);
+                MyAsset asset = assets.publish(target, postedKind, title, description, tags, commentsOn);
                 if (picture != null) {
                     try {
                         assets.uploadPreview(asset.id, picture);

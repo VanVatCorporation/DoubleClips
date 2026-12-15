@@ -325,18 +325,29 @@ public final class AssetsClient {
      * yet. 409 {@code already_posted} / {@code asset_limit} (200 per person); the file extension must fit the kind.
      */
     public MyAsset publish(Models.Node node, AssetKind kind, String title, String description, List<String> tags) throws IOException {
+        return publish(node, kind, title, description, tags, true);
+    }
+
+    /** As above; {@code commentsEnabled} false posts it with comments turned off. */
+    public MyAsset publish(Models.Node node, AssetKind kind, String title, String description, List<String> tags, boolean commentsEnabled) throws IOException {
         StringBuilder body = new StringBuilder("{\"nodeId\":").append(DriveJson.quote(node.id))
                 .append(",\"kind\":").append(DriveJson.quote(kind.apiName))
                 .append(",\"title\":").append(DriveJson.quote(title))
                 .append(",\"description\":").append(DriveJson.quote(description == null ? "" : description))
                 .append(",\"tags\":").append(tagsJson(tags))
+                .append(",\"commentsEnabled\":").append(commentsEnabled)
                 .append(",\"rights\":true}");
         return mineShape(drive.json("POST", "/assets", null, body.toString(), true));
     }
 
     /** Edits the title, description and tags. */
     public MyAsset update(MyAsset asset, String title, String description, List<String> tags) throws IOException {
-        String body = "{\"title\":" + DriveJson.quote(title)
+        return update(asset, title, description, tags, asset.commentsEnabled);
+    }
+
+    /** Edits the title, description, tags and whether people may comment. */
+    public MyAsset update(MyAsset asset, String title, String description, List<String> tags, boolean commentsEnabled) throws IOException {
+        String body = "{\"commentsEnabled\":" + commentsEnabled + ",\"title\":" + DriveJson.quote(title)
                 + ",\"description\":" + DriveJson.quote(description == null ? "" : description)
                 + ",\"tags\":" + tagsJson(tags) + "}";
         return mineShape(drive.json("PATCH", "/assets/" + asset.id, null, body, true));
@@ -397,5 +408,122 @@ public final class AssetsClient {
 
     private static String safeSegment(String id) {
         return id == null ? "asset" : id.replaceAll("[^A-Za-z0-9._-]", "_");
+    }
+
+    // ---- packs -------------------------------------------------------------------------------------------
+
+    /** One page of packs. */
+    public static final class PackPage {
+        public final List<CommunityPack> items;
+        public final String next;
+        PackPage(List<CommunityPack> items, String next) { this.items = items; this.next = next; }
+    }
+
+    private List<CommunityPack> packList(JsonObject o) {
+        List<CommunityPack> items = new ArrayList<>();
+        JsonElement array = o.get("items");
+        if (array != null && array.isJsonArray()) {
+            for (JsonElement e : array.getAsJsonArray()) {
+                if (!e.isJsonObject()) continue;
+                try {
+                    items.add(CommunityPack.fromJson(drive, e.getAsJsonObject()));
+                } catch (DriveException bad) {
+                    // one unreadable row must not hide the others
+                }
+            }
+        }
+        return Collections.unmodifiableList(items);
+    }
+
+    /** The public packs, newest or most added. {@code cursor} is {@link PackPage#next} of the page before. */
+    public PackPage packs(String query, String sort, String cursor) throws IOException {
+        Map<String, String> q = new LinkedHashMap<>();
+        String text = query == null ? "" : query.trim();
+        if (!text.isEmpty()) q.put("q", text);
+        q.put("sort", SORT_POPULAR.equals(sort) ? SORT_POPULAR : SORT_NEW);
+        if (cursor != null && !cursor.isEmpty()) q.put("cursor", cursor);
+        q.put("limit", String.valueOf(PAGE_SIZE));
+        JsonObject o = drive.json("GET", "/public/packs", q, null, false);
+        String next = DriveJson.str(o, "nextCursor");
+        return new PackPage(packList(o), next == null || next.isEmpty() ? null : next);
+    }
+
+    /** One pack with its assets (404 {@code not_found} when it is gone or hidden). */
+    public CommunityPack pack(String id) throws IOException {
+        JsonObject o = drive.json("GET", "/public/packs/" + id, null, null, false);
+        JsonElement p = o.get("pack");
+        if (p == null || !p.isJsonObject()) throw new DriveException(0, "bad_answer", "The server's answer has no pack.");
+        return CommunityPack.fromJson(drive, p.getAsJsonObject());
+    }
+
+    /** The packs I made, newest first. */
+    public List<CommunityPack> minePacks() throws IOException {
+        return packList(drive.json("GET", "/packs/mine", null, null, true));
+    }
+
+    private static String packBody(String title, String description, List<String> tags, List<String> assetIds, boolean commentsEnabled) {
+        StringBuilder b = new StringBuilder("{\"title\":").append(DriveJson.quote(title))
+                .append(",\"description\":").append(DriveJson.quote(description == null ? "" : description))
+                .append(",\"tags\":").append(tagsJson(tags))
+                .append(",\"commentsEnabled\":").append(commentsEnabled)
+                .append(",\"assetIds\":[");
+        for (int i = 0; i < assetIds.size(); i++) b.append(i == 0 ? "" : ",").append(DriveJson.quote(assetIds.get(i)));
+        return b.append("]}").toString();
+    }
+
+    /** Makes a pack of 1-30 assets (videos, images, audio, folders). 409 {@code pack_limit} at 50 packs. Returns its id. */
+    public String createPack(String title, String description, List<String> tags, List<String> assetIds, boolean commentsEnabled) throws IOException {
+        JsonObject o = drive.json("POST", "/packs", null, packBody(title, description, tags, assetIds, commentsEnabled), true);
+        return DriveJson.str(o, "packId");
+    }
+
+    /** Replaces the pack's text, settings and assets. */
+    public void updatePack(String id, String title, String description, List<String> tags, List<String> assetIds, boolean commentsEnabled) throws IOException {
+        drive.json("PATCH", "/packs/" + id, null, packBody(title, description, tags, assetIds, commentsEnabled), true);
+    }
+
+    public void deletePack(String id) throws IOException {
+        drive.json("DELETE", "/packs/" + id, null, null, true);
+    }
+
+    /** Hearts the pack ({@code on} true), takes it back (false) or flips it (null). */
+    public Toggle heartPack(String id, Boolean on) throws IOException { return packToggle("heart", "heartCount", id, on); }
+
+    public Toggle bookmarkPack(String id, Boolean on) throws IOException { return packToggle("bookmark", "bookmarkCount", id, on); }
+
+    private Toggle packToggle(String what, String countKey, String id, Boolean on) throws IOException {
+        String body = on == null ? "{}" : "{\"on\":" + on + "}";
+        JsonObject o = drive.json("POST", "/packs/" + id + "/" + what, null, body, true);
+        JsonElement active = o.get("active");
+        return new Toggle(active != null && active.isJsonPrimitive() && active.getAsBoolean(), (int) DriveJson.lng(o, countKey, 0));
+    }
+
+    public PackPage heartedPacks(String cursor) throws IOException { return packCollection("/packs/hearted", cursor); }
+
+    public PackPage bookmarkedPacks(String cursor) throws IOException { return packCollection("/packs/bookmarked", cursor); }
+
+    private PackPage packCollection(String path, String cursor) throws IOException {
+        Map<String, String> q = new LinkedHashMap<>();
+        if (cursor != null && !cursor.isEmpty()) q.put("offset", cursor);
+        q.put("limit", String.valueOf(PAGE_SIZE));
+        JsonObject o = drive.json("GET", path, q, null, true);
+        JsonElement next = o.get("nextOffset");
+        return new PackPage(packList(o), next != null && next.isJsonPrimitive() ? next.getAsString() : null);
+    }
+
+    /** My heart / bookmark flags of packs: the same call as for assets (ids never clash). */
+    public Map<String, boolean[]> packStates(List<String> packIds) throws IOException { return states(packIds); }
+
+    /** Reports a pack (idempotent; not your own). */
+    public void reportPack(String id, String reason, String note) throws IOException {
+        StringBuilder body = new StringBuilder("{\"reason\":").append(DriveJson.quote(reason));
+        if (note != null && !note.trim().isEmpty()) body.append(",\"note\":").append(DriveJson.quote(note.trim()));
+        body.append('}');
+        drive.json("POST", "/packs/" + id + "/report", null, body.toString(), true);
+    }
+
+    /** Counts one "added to a project" (not for your own pack). Best effort: the caller ignores a failure. */
+    public void packAdded(String id) throws IOException {
+        drive.json("POST", "/packs/" + id + "/download", null, "{}", true);
     }
 }
