@@ -301,6 +301,22 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
         f.delete();
     }
 
+    /** Where the file really is (for a pointer, the original), how big it is and how many clips use it. */
+    private void showFileDetails(final ProjectFilesData file) {
+        com.vanvatcorporation.doubleclips.MediaLinks links = com.vanvatcorporation.doubleclips.MediaLinks.of(properties.getProjectPath());
+        boolean pointer = links.isLink(file.fileTitle) && !new File(IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY, file.fileTitle)).exists();
+        File source = com.vanvatcorporation.doubleclips.MediaLinks.resolveFile(properties.getProjectPath(), file.fileTitle);
+        StringBuilder text = new StringBuilder();
+        text.append(getContext().getString(R.string.media_detail_name, file.fileTitle)).append('\n');
+        text.append(getContext().getString(pointer ? R.string.media_detail_pointer : R.string.media_detail_in_project)).append('\n');
+        text.append(getContext().getString(R.string.media_detail_location, source.getAbsolutePath())).append('\n');
+        text.append(getContext().getString(R.string.media_detail_size, android.text.format.Formatter.formatShortFileSize(getContext(), source.isFile() ? source.length() : file.bytes))).append('\n');
+        text.append(getContext().getString(R.string.media_detail_used, file.usedBy));
+        if (!source.isFile()) text.append("\n\n").append(getContext().getString(R.string.media_file_missing));
+        new AlertDialog.Builder(getContext()).setTitle(R.string.media_details).setMessage(text.toString())
+                .setPositiveButton(android.R.string.ok, null).show();
+    }
+
     /** "Move to folder": a list of every folder (and Clips itself) to move the file into. */
     private void pickMoveTarget(final ProjectFilesData file) {
         final List<String> targets = new ArrayList<>();
@@ -768,6 +784,29 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
                                     .setNegativeButton(android.R.string.cancel, null)
                                     .setIconAttribute(android.R.attr.alertDialogIcon)
                                     .show();
+                            return true;
+                        }
+                        else if(item.getItemId() == R.id.action_duplicate)
+                        {
+                            activityInstance.duplicateProjectFile(projectItem.getFileTitle());
+                            return true;
+                        }
+                        else if(item.getItemId() == R.id.action_export_copy)
+                        {
+                            activityInstance.exportProjectFileCopy(projectItem.getFileTitle());
+                            return true;
+                        }
+                        else if(item.getItemId() == R.id.action_details)
+                        {
+                            showFileDetails(projectItem);
+                            return true;
+                        }
+                        else if(item.getItemId() == R.id.action_copy_path)
+                        {
+                            File source = com.vanvatcorporation.doubleclips.MediaLinks.resolveFile(properties.getProjectPath(), projectItem.getFileTitle());
+                            android.content.ClipboardManager cm = (android.content.ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
+                            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("path", source.getAbsolutePath()));
+                            LoggingManager.LogToToast(context, context.getString(R.string.media_path_copied));
                             return true;
                         }
                         else if(item.getItemId() == R.id.action_swap)

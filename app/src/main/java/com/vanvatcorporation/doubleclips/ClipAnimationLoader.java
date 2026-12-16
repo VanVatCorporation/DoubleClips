@@ -344,6 +344,13 @@ public final class ClipAnimationLoader {
         return asObject(new Json(json).parseDocument(), "$");
     }
 
+    /** As above with a bigger size limit (a shared package holds many files). */
+    static Map<String, Object> parseObject(String json, int maxChars) throws FormatException {
+        if (json == null) throw new FormatException("no data");
+        if (json.length() > maxChars) throw new FormatException("file is larger than " + maxChars + " characters");
+        return asObject(new Json(json).parseDocument(), "$");
+    }
+
     @SuppressWarnings("unchecked")
     static Map<String, Object> asObject(Object o, String path) throws FormatException {
         if (!(o instanceof Map)) throw new FormatException(path + ": must be an object");

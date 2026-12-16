@@ -21,6 +21,8 @@ public final class CommunityAsset {
     public final long downloads;
     /** Hearts, bookmarks and comments, as the server counts them (0 from an older server). */
     public final int heartCount, bookmarkCount, commentCount;
+    /** How many assets a COLLECTION holds (0 for everything else). */
+    public final int itemCount;
     /** Epoch milliseconds (0 when the server sent no date). */
     public final long createdAt;
 
@@ -40,6 +42,7 @@ public final class CommunityAsset {
         heartCount = (int) DriveJson.lng(o, "heartCount", 0);
         bookmarkCount = (int) DriveJson.lng(o, "bookmarkCount", 0);
         commentCount = (int) DriveJson.lng(o, "commentCount", 0);
+        itemCount = (int) DriveJson.lng(o, "itemCount", 0);
         createdAt = Models.parseDate(DriveJson.str(o, "createdAt"));
     }
 

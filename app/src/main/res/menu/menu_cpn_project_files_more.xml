@@ -4,4 +4,8 @@
     <item android:id="@+id/action_delete" android:title="@string/menu_cpn_project_files_delete" />
     <item android:id="@+id/action_move" android:title="@string/move_to_folder" />
     <item android:id="@+id/action_swap" android:title="@string/menu_cpn_project_files_swap" />
+    <item android:id="@+id/action_duplicate" android:title="@string/media_duplicate" />
+    <item android:id="@+id/action_export_copy" android:title="@string/media_export_copy" />
+    <item android:id="@+id/action_details" android:title="@string/media_details" />
+    <item android:id="@+id/action_copy_path" android:title="@string/media_copy_path" />
 </menu>

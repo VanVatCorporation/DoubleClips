@@ -36,8 +36,18 @@ public final class AssetPreviewMaker {
                 case IMAGE: return encode(decodeFile(file));
                 case VIDEO: return encode(videoFrame(file));
                 case FONT: return encode(fontSample(file));
+                case PACKAGE: return encode(packageCard(new String(java.nio.file.Files.readAllBytes(file.toPath()), java.nio.charset.StandardCharsets.UTF_8)));
                 default: return null;
             }
+        } catch (RuntimeException | OutOfMemoryError | IOException e) {
+            return null;
+        }
+    }
+
+    /** The preview picture (JPEG, under the post limit) of a package draft, or null. */
+    public static byte[] jpegForPackage(String json) {
+        try {
+            return encode(packageCard(json));
         } catch (RuntimeException | OutOfMemoryError e) {
             return null;
         }
@@ -119,6 +129,64 @@ public final class AssetPreviewMaker {
         paint.setTextSize(44f);
         canvas.drawText("0123456789 ABC xyz", 36, 290, paint);
         return img;
+    }
+
+    /** A package has no picture of its own: a card with its name and what it holds (the same idea as the font sample line). */
+    static Bitmap packageCard(String json) {
+        try {
+            String name = com.vanvatcorporation.doubleclips.CreatorProject.meta(json, "name");
+            String author = com.vanvatcorporation.doubleclips.CreatorProject.meta(json, "author");
+            java.util.List<com.vanvatcorporation.doubleclips.CreatorProject.Item> items = com.vanvatcorporation.doubleclips.CreatorProject.items(json);
+            String[] sections = com.vanvatcorporation.doubleclips.CreatorProject.SECTIONS;
+            int[] counts = new int[sections.length];
+            for (com.vanvatcorporation.doubleclips.CreatorProject.Item it : items) for (int i = 0; i < counts.length; i++) if (sections[i].equals(it.section)) counts[i]++;
+            Bitmap img = Bitmap.createBitmap(EDGE, 360, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(img);
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            paint.setShader(new android.graphics.LinearGradient(0, 0, EDGE, 360, Color.rgb(38, 32, 92), Color.rgb(168, 62, 140), android.graphics.Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, EDGE, 360, paint);
+            paint.setShader(null);
+            paint.setColor(Color.argb(40, 255, 255, 255));
+            canvas.drawRoundRect(36, 36, 124, 124, 24, 24, paint);
+            paint.setColor(Color.WHITE);
+            paint.setTypeface(Typeface.DEFAULT_BOLD);
+            paint.setTextSize(54f);
+            canvas.drawText("{ }", 54, 100, paint);
+            paint.setTextSize(40f);
+            canvas.drawText(fit(paint, name.isEmpty() ? "Package" : name, EDGE - 72), 36, 188, paint);
+            paint.setTypeface(Typeface.DEFAULT);
+            paint.setTextSize(24f);
+            paint.setColor(Color.argb(210, 255, 255, 255));
+            String[] labels = {"animation", "effect", "transition", "text animation"};
+            StringBuilder what = new StringBuilder();
+            for (int i = 0; i < counts.length; i++) {
+                if (counts[i] == 0) continue;
+                if (what.length() > 0) what.append("  \u00b7  ");
+                what.append(counts[i]).append(' ').append(labels[i]).append(counts[i] == 1 ? "" : "s");
+            }
+            canvas.drawText(fit(paint, what.toString(), EDGE - 72), 36, 232, paint);
+            paint.setTextSize(20f);
+            paint.setColor(Color.argb(170, 255, 255, 255));
+            StringBuilder names = new StringBuilder();
+            for (com.vanvatcorporation.doubleclips.CreatorProject.Item it : items) {
+                if (it.name.isEmpty()) continue;
+                if (names.length() > 0) names.append(", ");
+                names.append(it.name);
+                if (names.length() > 90) break;
+            }
+            canvas.drawText(fit(paint, names.toString(), EDGE - 72), 36, 276, paint);
+            if (!author.isEmpty()) canvas.drawText(fit(paint, "by " + author, EDGE - 72), 36, 312, paint);
+            return img;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String fit(Paint paint, String text, int width) {
+        if (paint.measureText(text) <= width) return text;
+        String t = text;
+        while (t.length() > 1 && paint.measureText(t + "\u2026") > width) t = t.substring(0, t.length() - 1);
+        return t + "\u2026";
     }
 
     // ---- JPEG under the cap ------------------------------------------------------------------------------
