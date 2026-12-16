@@ -11,6 +11,7 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.vanvatcorporation.doubleclips.R;
+import com.vanvatcorporation.drivekit.AssetKind;
 import com.vanvatcorporation.drivekit.CommunityAsset;
 
 import java.util.ArrayList;
@@ -51,7 +52,9 @@ public final class AssetsGridAdapter extends RecyclerView.Adapter<AssetsGridAdap
         final CommunityAsset a = items.get(position);
         holder.title.setText(a.title);
         holder.owner.setText(a.ownerName == null || a.ownerName.isEmpty() ? "" : "@" + a.ownerName);
-        holder.meta.setText(AssetUi.singular(context, a.kind) + (a.kind.isFolder() ? "" : " \u00b7 " + AssetUi.size(a.size)) + " \u00b7 \u2193 " + AssetUi.count(a.downloads));
+        String middle = a.kind == AssetKind.COLLECTION ? " \u00b7 " + context.getString(R.string.assets_collection_items, a.itemCount)
+                : (a.kind.isFolder() ? "" : " \u00b7 " + AssetUi.size(a.size));
+        holder.meta.setText(AssetUi.singular(context, a.kind) + middle + " \u00b7 \u2193 " + AssetUi.count(a.downloads));
         holder.kindIcon.setImageResource(AssetUi.icon(a.kind));
         AssetImages.load(holder.preview, a.previewUrl, PREVIEW_WIDTH);
         holder.whole.setOnClickListener(v -> onClick.onAssetClick(a));
