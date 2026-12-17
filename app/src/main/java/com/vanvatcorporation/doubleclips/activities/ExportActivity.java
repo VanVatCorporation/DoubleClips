@@ -624,7 +624,7 @@ public class ExportActivity extends AppCompatActivityImpl {
 
         String projectPath = properties.getProjectPath();
         String videoOnlyPath = IOHelper.CombinePath(projectPath, "opengl_video_only_tmp.mp4");
-        String audioOnlyPath = IOHelper.CombinePath(projectPath, "opengl_audio_only_tmp.m4a");
+        String audioOnlyPath = IOHelper.CombinePath(projectPath, "opengl_audio_only_tmp.wav");
         String finalOutputPath = IOHelper.CombinePath(projectPath, Constants.DEFAULT_EXPORT_CLIP_FILENAME);
 
         int width = settings.getVideoWidth();
@@ -786,19 +786,12 @@ public class ExportActivity extends AppCompatActivityImpl {
 
         // Commands are built up front so all tasks are queued before anything runs
         // and the window can show "(1/3)" from the start.
-        String audioCmd = null;
+        // The sound is mixed natively (AudioMixdown, the same maths as the preview); FFmpeg only decodes each source once and
+        // encodes the finished mix to AAC while muxing.
         String muxCmd = null;
         if (hasAudio) {
-            // Same flags as the FFmpeg path's real render (isTemplateCommand=false,
-            // isTrimAllowed=false): trim=true would emit template placeholders.
-            FFmpegEdit.RenderSettings audioRenderSettings = new FFmpegEdit.RenderSettings(
-                    settings, timeline, new EditingActivity.Clip[0], properties, 0, false, false, false);
-            audioRenderSettings.setClips(timeline.getStreamOfClip());
-            audioRenderSettings.setAudioOnly(true);
-            audioCmd = FFmpegEdit.generateExportCmdPartially(this, audioRenderSettings);
-
             muxCmd = "-y -i \"" + videoOnlyPath + "\" -i \"" + audioOnlyPath + "\" " +
-                    "-map 0:v:0 -map 1:a:0 -c:v copy -c:a copy -shortest \"" + finalOutputPath + "\"";
+                    "-map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 192k -shortest -movflags +faststart \"" + finalOutputPath + "\"";
         }
 
         FFmpegEdit.queue.enqueue(new FFmpegEdit.FfmpegRenderQueue.FfmpegRenderQueueInfo("Compositing Video (OpenGL)", () ->
@@ -883,14 +876,29 @@ public class ExportActivity extends AppCompatActivityImpl {
                 }).start()));
 
         if (hasAudio) {
-            FFmpegEdit.runAnyCommand(this, audioCmd, "Mixing Audio (OpenGL export)",
-                    () -> { },
-                    () -> {
-                        // Stop the chain: without the audio file the mux step can't work.
-                        FFmpegEdit.queue.cancelAllTask();
-                        finishExportRendering();
-                    },
-                    ffmpegLogCallback(), ffmpegStatsCallback());
+            FFmpegEdit.queue.enqueue(new FFmpegEdit.FfmpegRenderQueue.FfmpegRenderQueueInfo("Mixing Audio (OpenGL export)", () ->
+                    new Thread(() -> {
+                        boolean ok = false;
+                        AudioMixdown.Prepared prepared = null;
+                        try {
+                            appendToLogWindow("Mixing audio (native)...");
+                            prepared = AudioMixdown.prepare(timeline, projectPath, () -> false, this::appendToLogWindow);
+                            ok = AudioMixdown.render(timeline, prepared.paths, timeline.duration, new File(audioOnlyPath),
+                                    fraction -> setTaskProgress((int) (fraction * 100)), () -> false);
+                        } catch (Exception | OutOfMemoryError e) {
+                            LoggingManager.LogToPersistentDataPath(this, "Native audio mix failed: " + LoggingManager.getStackTraceFromException(e instanceof Exception ? (Exception) e : new RuntimeException(e)));
+                            appendToLogWindow("Audio mix failed: " + e.getMessage());
+                        } finally {
+                            if (prepared != null) prepared.cleanup();
+                        }
+                        if (!ok) {
+                            // Stop the chain: without the audio file the mux step can't work.
+                            FFmpegEdit.queue.cancelAllTask();
+                            finishExportRendering();
+                        } else {
+                            FFmpegEdit.queue.taskCompleted();
+                        }
+                    }).start()));
 
             FFmpegEdit.runAnyCommand(this, muxCmd, "Finalizing Export (OpenGL)",
                     () -> {

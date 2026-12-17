@@ -278,16 +278,17 @@ public final class AudioFx {
         }
         final boolean reverse = false; // the export turns a reversed clip round FIRST (FFmpegEdit), so the curve runs in clip time
         final String time = reverse ? "(" + num(dur) + "-t)" : "t";
+        // A flat sum of pieces, not nested if(): FFmpeg's parser rejects a deep nest once a keyed curve has ~100 pieces.
         StringBuilder sb = new StringBuilder();
-        int pieces = 0;
         for (int i = 0; i + 1 < ts.size(); i++) {
             double t0 = ts.get(i), t1 = ts.get(i + 1);
-            sb.append("if(lt(").append(time).append(',').append(num(t1)).append("),").append(num(vals[i])).append('+')
-                    .append(num((vals[i + 1] - vals[i]) / (t1 - t0))).append("*(").append(time).append('-').append(num(t0)).append("),");
-            pieces++;
+            if (sb.length() > 0) sb.append('+');
+            sb.append("gte(").append(time).append(',').append(num(t0)).append(")*lt(").append(time).append(',').append(num(t1))
+                    .append(")*(").append(num(vals[i])).append('+').append(num((vals[i + 1] - vals[i]) / (t1 - t0)))
+                    .append("*(").append(time).append('-').append(num(t0)).append("))");
         }
-        sb.append(num(vals[vals.length - 1]));
-        for (int i = 0; i < pieces; i++) sb.append(')');
+        if (sb.length() > 0) sb.append('+');
+        sb.append("gte(").append(time).append(',').append(num(ts.get(ts.size() - 1))).append(")*").append(num(vals[vals.length - 1]));
         return sb.toString();
     }
 
