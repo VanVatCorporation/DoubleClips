@@ -759,11 +759,13 @@ public final class PreviewEngine {
             return true;
         }
         if (cmd.clip.type == EditingActivity.ClipType.IMAGE) {
-            ImageEntry image = pool.image(cmd.clip);
-            if (image == null) return false;
+            // An animated image plays its frames (looping); until they're ready it shows as the still.
+            int animatedTexture = pool.animatedTexture(cmd.clip, outputTimeSeconds);
+            ImageEntry image = animatedTexture != 0 ? null : pool.image(cmd.clip);
+            if (animatedTexture == 0 && image == null) return false;
             imageShader.setMask(maskTextureOf(cmd), cmd.mask != null && cmd.mask.shaderInvert());
             imageShader.setChromaKeys(chromaKeysOf(cmd));
-            imageShader.drawClip(image.texture, cmd.mvpMatrix, cmd.opacity,
+            imageShader.drawClip(animatedTexture != 0 ? animatedTexture : image.texture, cmd.mvpMatrix, cmd.opacity,
                     cmd.hueDegrees, cmd.saturation, cmd.brightness, cmd.temperatureKelvin,
                     cmd.unfoldTopWidth, cmd.unfoldBottomWidth, cmd.unfoldHeight, cmd.contrast);
             return true;
@@ -1272,6 +1274,32 @@ public final class PreviewEngine {
             }
         }
 
+        private final Map<EditingActivity.Clip, AnimatedImageFrames.Player> animations = new java.util.IdentityHashMap<>();
+        private final java.util.Set<EditingActivity.Clip> notAnimated = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+
+        /** The texture of an animated image clip at {@code outputTimeSeconds}, or 0 (not animated, or still being prepared). */
+        int animatedTexture(EditingActivity.Clip clip, float outputTimeSeconds) {
+            if (notAnimated.contains(clip)) return 0;
+            AnimatedImageFrames.Player player = animations.get(clip);
+            if (player == null) {
+                String path = clip.getAbsolutePath(project);
+                if (!AnimatedImageFrames.isAnimated(path)) {
+                    notAnimated.add(clip);
+                    return 0;
+                }
+                player = AnimatedImageFrames.Player.startAsync(path);
+                animations.put(clip, player);
+            }
+            if (player.isFailed()) {
+                animations.remove(clip);
+                notAnimated.add(clip);
+                return 0;
+            }
+            double local = outputTimeSeconds - clip.startTime;
+            try { local = clip.timeMap().sourceOffset(Math.max(0, local)); } catch (RuntimeException ignored) { }
+            return player.textureAt(local);
+        }
+
         ImageEntry image(EditingActivity.Clip clip) {
             String path = clip.getAbsolutePath(project);
             if (clip.removeBackground) {
@@ -1302,6 +1330,8 @@ public final class PreviewEngine {
             streams.clear();
             for (ImageEntry e : images.values()) GLES20.glDeleteTextures(1, new int[]{e.texture}, 0);
             images.clear();
+            for (AnimatedImageFrames.Player player : animations.values()) player.release();
+            animations.clear();
             text.closeAll();
         }
     }

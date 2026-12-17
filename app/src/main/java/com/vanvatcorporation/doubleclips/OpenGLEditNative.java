@@ -684,6 +684,7 @@ public class OpenGLEditNative {
 
         private final String imagePath;
         private int textureId = -1;
+        private AnimatedImageFrames.Player animation;
 
         public ImageFrameSource(String imagePath) {
             this.imagePath = imagePath;
@@ -691,6 +692,14 @@ public class OpenGLEditNative {
 
         /** Must be called on the GL thread. */
         public void open() throws IOException {
+            // An animated image (GIF / APNG / animated WebP) plays its frames by time; see textureAt.
+            if (AnimatedImageFrames.isAnimated(imagePath)) {
+                AnimatedImageFrames.Player player = AnimatedImageFrames.Player.startBlocking(imagePath);
+                if (!player.isFailed()) {
+                    animation = player;
+                    return;
+                }
+            }
             android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeFile(imagePath);
             if (bitmap == null) {
                 throw new IOException("Could not decode image: " + imagePath);
@@ -714,8 +723,17 @@ public class OpenGLEditNative {
             return textureId;
         }
 
+        /** The texture to draw {@code localSeconds} into the clip: the animation's frame, else the still. GL thread. */
+        public int textureAt(double localSeconds) {
+            return animation != null ? animation.textureAt(localSeconds) : textureId;
+        }
+
         /** Must be called on the GL thread. */
         public void release() {
+            if (animation != null) {
+                animation.release();
+                animation = null;
+            }
             if (textureId != -1) {
                 GLES20.glDeleteTextures(1, new int[]{textureId}, 0);
                 textureId = -1;
@@ -2616,7 +2634,9 @@ public class OpenGLEditNative {
             }
             imageShader.setMask(maskTextureOf(cmd), cmd.mask != null && cmd.mask.shaderInvert());
             imageShader.setChromaKeys(cmd.chromaKeys);
-            imageShader.drawClip(imageSource.getTextureId(), cmd.mvpMatrix, cmd.opacity,
+            double imageLocal = outputTimeSeconds - cmd.clip.startTime;
+            try { imageLocal = cmd.clip.timeMap().sourceOffset(Math.max(0, imageLocal)); } catch (RuntimeException ignored) { }
+            imageShader.drawClip(imageSource.textureAt(imageLocal), cmd.mvpMatrix, cmd.opacity,
                     cmd.hueDegrees, cmd.saturation, cmd.brightness, cmd.temperatureKelvin,
                     cmd.unfoldTopWidth, cmd.unfoldBottomWidth, cmd.unfoldHeight, cmd.contrast);
             return true;
