@@ -78,6 +78,73 @@ public class ClipEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             new EnumMap<>(EditingActivity.VideoProperties.ValueType.class);
     private KeyDiamondListener keyDiamondListener;
 
+    /** The diamond of a whole section ("Transform", "Color & Effects") was tapped: key everything in it at the playhead, or take those keys off. */
+    public interface SectionKeyListener {
+        void onSectionDiamond(int section);
+    }
+    public static final int SECTION_TRANSFORM = 0, SECTION_COLOR = 1;
+    /** The properties of each section, in the order of the sheet (Volume stays out: it is not a picture property). */
+    public static final java.util.List<EditingActivity.VideoProperties.ValueType> TRANSFORM_TYPES = java.util.Arrays.asList(
+            EditingActivity.VideoProperties.ValueType.PosX, EditingActivity.VideoProperties.ValueType.PosY, EditingActivity.VideoProperties.ValueType.Rot, EditingActivity.VideoProperties.ValueType.ScaleX, EditingActivity.VideoProperties.ValueType.ScaleY, EditingActivity.VideoProperties.ValueType.PivotX, EditingActivity.VideoProperties.ValueType.PivotY);
+    public static final java.util.List<EditingActivity.VideoProperties.ValueType> COLOR_TYPES = java.util.Arrays.asList(
+            EditingActivity.VideoProperties.ValueType.Opacity, EditingActivity.VideoProperties.ValueType.Speed, EditingActivity.VideoProperties.ValueType.Hue, EditingActivity.VideoProperties.ValueType.Saturation, EditingActivity.VideoProperties.ValueType.Brightness, EditingActivity.VideoProperties.ValueType.Temperature);
+    private final ImageView[] sectionDiamonds = new ImageView[2];
+    private SectionKeyListener sectionKeyListener;
+
+    public void setSectionKeyListener(SectionKeyListener listener) {
+        sectionKeyListener = listener;
+    }
+
+    /** A title row with its diamond, put in front of the row that holds {@code firstRowChild}. */
+    private void insertSectionHeader(int section, int titleRes, View firstRowChild) {
+        if (firstRowChild == null || !(firstRowChild.getParent() instanceof View)) return;
+        View row = (View) firstRowChild.getParent();
+        if (!(row.getParent() instanceof LinearLayout)) return;
+        LinearLayout container = (LinearLayout) row.getParent();
+
+        LinearLayout header = new LinearLayout(getContext());
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(16), dp(8), dp(16), 0);
+        TextView title = new TextView(getContext());
+        title.setText(titleRes);
+        title.setTextSize(13);
+        title.setAllCaps(true);
+        TypedArray a = getContext().obtainStyledAttributes(new int[]{android.R.attr.textColorSecondary});
+        title.setTextColor(a.getColorStateList(0));
+        a.recycle();
+        header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        ImageView diamond = new ImageView(getContext());
+        diamond.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        diamond.setPadding(dp(5), dp(5), dp(5), dp(5));
+        diamond.setContentDescription(getContext().getString(titleRes));
+        diamond.setOnClickListener(v -> {
+            if (sectionKeyListener != null) sectionKeyListener.onSectionDiamond(section);
+        });
+        header.addView(diamond, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        container.addView(header, container.indexOfChild(row));
+        sectionDiamonds[section] = diamond;
+        setSectionKeyMode(section, KeyMode.OFF, true);
+    }
+
+    /** Shows the diamond of a section: filled = every property has a key at the playhead, half = some are animated. */
+    public void setSectionKeyMode(int section, KeyMode mode, boolean enabled) {
+        ImageView diamond = sectionDiamonds[section];
+        if (diamond == null) return;
+        diamond.setImageResource(mode == KeyMode.ON_KEY ? R.drawable.ic_key_on
+                : (mode == KeyMode.ANIMATED ? R.drawable.ic_key_animated : R.drawable.ic_key_off));
+        if (mode == KeyMode.OFF) {
+            TypedArray a = getContext().obtainStyledAttributes(new int[]{android.R.attr.textColorSecondary});
+            diamond.setImageTintList(a.getColorStateList(0));
+            a.recycle();
+        } else {
+            diamond.setImageTintList(ColorStateList.valueOf(getContext().getColor(R.color.keyframe_active)));
+        }
+        diamond.setEnabled(enabled);
+        diamond.setAlpha(enabled ? 1f : 0.3f);
+    }
+
 
     public ClipEditSpecificAreaScreen(Context context) {
         super(context);
@@ -173,6 +240,8 @@ public class ClipEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
 
 
         installKeyDiamonds();
+        insertSectionHeader(SECTION_TRANSFORM, R.string.section_transform, findViewById(R.id.positionText));
+        insertSectionHeader(SECTION_COLOR, R.string.section_color_effects, findViewById(R.id.opacityText));
 
         // Clear focus after edit
         onClose.add(() -> {

@@ -3,6 +3,7 @@
  "id": "bulge",
  "name": "Lens Bulge",
  "description": "A lens bump that swells in and out about every 1.4 seconds. Strength scales the swell.",
+ "intensity": {"label": "Strength", "min": 0.2, "max": 3},
  "period": 1.428571,
  "filters": [
   {

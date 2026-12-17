@@ -3,6 +3,7 @@
  "id": "vhs",
  "name": "VHS Tape",
  "description": "Worn tape: flat colour, soft picture, colour fringing, tracking tears, scanlines and grain. Strength scales it (up to 2).",
+ "intensity": {"label": "Strength", "min": 0.2, "max": 2},
  "filters": [
   {
    "op": "vhs",

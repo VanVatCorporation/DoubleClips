@@ -57,6 +57,9 @@ public final class PreviewMedia {
 
         /** Where ffmpeg writes before the finished file is renamed into place: a half-written file is never picked up. */
         public File workFile() {
+            File parent = target.getParentFile();   // the sub-folder of Clips, mirrored
+            if (parent != null && !parent.isDirectory()) //noinspection ResultOfMethodCallIgnored
+                parent.mkdirs();
             if (kind == Kind.COMPAT) return new File(MediaCompat.tempPath(target.getPath()));
             String name = target.getName();
             int dot = name.lastIndexOf('.');
@@ -123,7 +126,47 @@ public final class PreviewMedia {
     private static String baseName(String clipName) {
         String name = clipName == null ? "" : clipName;
         int dot = name.lastIndexOf('.');
-        return (dot > 0 ? name.substring(0, dot) : name).replace('/', '_'); // a Clips sub-folder file: PreviewClips stays flat
+        // PreviewClips mirrors Clips: "Intro/a.mp4" has its preview files in PreviewClips/Intro/ ("Intro/a.wav", ...)
+        return (dot > 0 ? name.substring(0, dot) : name).replace('\\', '/');
+    }
+
+    /** The PreviewClips files that belong to a Clips file: same sub-folder, same base name ({@code a.wav}, {@code a.mp4}, {@code a_compat.mp4}, {@code a.vc-echo.wav}...). */
+    public static List<File> filesOf(String projectPath, String clipName) {
+        List<File> found = new ArrayList<>();
+        File first = new File(directory(projectPath), baseName(clipName) + ".x");
+        File dir = first.getParentFile();
+        File[] all = dir == null ? null : dir.listFiles();
+        if (all == null) return found;
+        String stem = first.getName().substring(0, first.getName().length() - 2);
+        for (File f : all) {
+            if (!f.isFile()) continue;
+            String n = f.getName();
+            if (n.startsWith(stem + ".") || n.startsWith(stem + "_compat.")) found.add(f);
+        }
+        return found;
+    }
+
+    /** Deletes the preview files of a Clips file. */
+    public static void deleteFilesOf(String projectPath, String clipName) {
+        for (File f : filesOf(projectPath, clipName)) //noinspection ResultOfMethodCallIgnored
+            f.delete();
+    }
+
+    /** Moves the preview files of a Clips file along with it (a rename, or a move to another folder). */
+    public static void moveFilesOf(String projectPath, String oldName, String newName) {
+        String oldStem = new File(baseName(oldName)).getName(), newBase = baseName(newName);
+        String newStem = new File(newBase).getName();
+        File newDir = new File(directory(projectPath), newBase).getParentFile();
+        for (File f : filesOf(projectPath, oldName)) {
+            File target = new File(newDir, newStem + f.getName().substring(oldStem.length()));
+            if (target.equals(f)) continue;
+            if (newDir != null) //noinspection ResultOfMethodCallIgnored
+                newDir.mkdirs();
+            //noinspection ResultOfMethodCallIgnored
+            target.delete();
+            //noinspection ResultOfMethodCallIgnored
+            f.renameTo(target);
+        }
     }
 
     public static File directory(String projectPath) {

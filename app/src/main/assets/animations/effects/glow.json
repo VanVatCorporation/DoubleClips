@@ -3,6 +3,7 @@
  "id": "glow",
  "name": "Dream Glow",
  "description": "A soft bloom around the bright parts. Strength scales the radius and the intensity.",
+ "intensity": {"label": "Strength", "min": 0.2, "max": 3},
  "filters": [
   {
    "op": "bloom",

@@ -1030,16 +1030,12 @@ public class EditingActivity extends AppCompatActivityImpl {
         {
 
             String clipPath = IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY, oldName);
-            String previewClipPath = IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_PREVIEW_CLIP_DIRECTORY, oldName);
             String clipPathNew = IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY, newName);
-            String previewClipPathNew = IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_PREVIEW_CLIP_DIRECTORY, newName);
 
             // Apply the filename change for both preview path and
             File file = new File(clipPath);
-            File filePreview = new File(previewClipPath);
-            if(file.renameTo(new File(clipPathNew)) &&
-                    filePreview.renameTo(new File(previewClipPathNew))) {
-                // Success
+            if(file.renameTo(new File(clipPathNew))) {
+                PreviewMedia.moveFilesOf(properties.getProjectPath(), oldName, newName);   // the preview files follow
             }
             else
                 ; // Operation failed
@@ -1164,7 +1160,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             for (Track track : timeline.tracks)
                 for (Clip clip : track.clips)
                     if (oldName.equals(clip.clipName)) clip.clipName = newName;
-            IOHelper.deleteFile(IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_PREVIEW_CLIP_DIRECTORY, oldName));
+            PreviewMedia.moveFilesOf(properties.getProjectPath(), oldName, newName);
             actionManager.clearHistory();
             return true;
         }
@@ -1176,7 +1172,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             for (Clip clip : track.clips)
                 if (oldName.equals(clip.clipName)) clip.clipName = newName;
         // The preview copies are named after the file and are made again when missing.
-        IOHelper.deleteFile(IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_PREVIEW_CLIP_DIRECTORY, oldName));
+        PreviewMedia.moveFilesOf(properties.getProjectPath(), oldName, newName);   // the preview files follow into the new folder
         actionManager.clearHistory(); // earlier steps still name the old path
         return true;
     }
@@ -2850,6 +2846,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             clipEditSpecificAreaScreen.endTrimField.setText(String.valueOf(selectedClip.tailTrim()));
             sheetBefore = KeyframeSnapshot.of(selectedClip);
             clipEditSpecificAreaScreen.setKeyDiamondListener(this::onSheetKeyDiamond);
+            clipEditSpecificAreaScreen.setSectionKeyListener(this::onSheetSectionDiamond);
             populateSheetProperties();
 
             clipEditSpecificAreaScreen.additionFFmpegCommandField.setText(selectedClip.additionalFFmpegCommand);
@@ -4877,6 +4874,15 @@ public class EditingActivity extends AppCompatActivityImpl {
                     : ClipEditSpecificAreaScreen.KeyMode.ANIMATED);
             sheet.setKeyMode(type, mode, inside);
         }
+        for (int section = 0; section < 2; section++) {
+            boolean any = false, all = true;
+            for (VideoProperties.ValueType t : sectionTypes(section)) {
+                if (clip.keyframes.isAnimated(t)) any = true;
+                if (clip.keyframes.keyframeIndex(local, t) < 0) all = false;
+            }
+            sheet.setSectionKeyMode(section, all ? ClipEditSpecificAreaScreen.KeyMode.ON_KEY
+                    : any ? ClipEditSpecificAreaScreen.KeyMode.ANIMATED : ClipEditSpecificAreaScreen.KeyMode.OFF, inside);
+        }
         Keyframe here = clip.keyframes.keyframeAtLocal(local);
         if (here != null) sheet.easingPicker.setEasing(here.easing);
     }
@@ -5078,10 +5084,63 @@ public class EditingActivity extends AppCompatActivityImpl {
             if (removed != null && !clip.keyframes.isAnimated(type)) clip.videoProperties.setValue(removed, type);
         } else {
             float value = clip.keyframes.getValueAtTime(clip, currentTime, type);
+            // X / Y pairs (position, scale, pivot) are keyed together while neither of them has any keyframe yet.
+            VideoProperties.ValueType partner = linkedPartner(type);
+            float partnerValue = partner == null ? 0f : clip.keyframes.getValueAtTime(clip, currentTime, partner);
+            boolean keyPartner = partner != null && !clip.keyframes.isAnimated(partner);
             clip.keyframes.setKey(type, local, value, clip, settings.frameRate, KEYFRAME_DEFAULT_EASING);
+            if (keyPartner) clip.keyframes.setKey(partner, local, partnerValue, clip, settings.frameRate, KEYFRAME_DEFAULT_EASING);
         }
         // A speed key turned on / off: removing one changes the curve, and so what the clip plays.
         if (type == VideoProperties.ValueType.Speed) refitIfSpeedMoved(clip, speedBefore);
+        syncKeyframeKnots(clip);
+        rebuildSheetKeyframeList();
+        populateSheetProperties();
+        if (timelineRenderer != null) timelineRenderer.renderNow(currentTime);
+    }
+
+    /** The other half of a linked X / Y pair, or null (same pairs on every platform). */
+    private static VideoProperties.ValueType linkedPartner(VideoProperties.ValueType type) {
+        switch (type) {
+            case PosX: return VideoProperties.ValueType.PosY;
+            case PosY: return VideoProperties.ValueType.PosX;
+            case ScaleX: return VideoProperties.ValueType.ScaleY;
+            case ScaleY: return VideoProperties.ValueType.ScaleX;
+            case PivotX: return VideoProperties.ValueType.PivotY;
+            case PivotY: return VideoProperties.ValueType.PivotX;
+            default: return null;
+        }
+    }
+
+    private static List<VideoProperties.ValueType> sectionTypes(int section) {
+        return section == ClipEditSpecificAreaScreen.SECTION_TRANSFORM
+                ? ClipEditSpecificAreaScreen.TRANSFORM_TYPES : ClipEditSpecificAreaScreen.COLOR_TYPES;
+    }
+
+    /** The diamond beside a section title: every property of the section keyed at the playhead, or those keys taken off. */
+    private void onSheetSectionDiamond(int section) {
+        Clip clip = selectedClip;
+        if (clip == null || !sheetPlayheadInsideClip()) return;
+        applySheetProperties();
+        final String speedBefore = clip.speedSignature();
+        float local = sheetLocalTime();
+        List<VideoProperties.ValueType> types = sectionTypes(section);
+        boolean all = true;
+        for (VideoProperties.ValueType t : types) if (clip.keyframes.keyframeIndex(local, t) < 0) all = false;
+        if (all) {
+            for (VideoProperties.ValueType t : types) {
+                Float removed = clip.keyframes.removeKey(t, local);
+                if (removed != null && !clip.keyframes.isAnimated(t)) clip.videoProperties.setValue(removed, t);
+            }
+        } else {
+            List<Float> values = new ArrayList<>();
+            for (VideoProperties.ValueType t : types) values.add(clip.keyframes.getValueAtTime(clip, currentTime, t));
+            for (int i = 0; i < types.size(); i++) {
+                if (clip.keyframes.keyframeIndex(local, types.get(i)) < 0)
+                    clip.keyframes.setKey(types.get(i), local, values.get(i), clip, settings.frameRate, KEYFRAME_DEFAULT_EASING);
+            }
+        }
+        if (section == ClipEditSpecificAreaScreen.SECTION_COLOR) refitIfSpeedMoved(clip, speedBefore);
         syncKeyframeKnots(clip);
         rebuildSheetKeyframeList();
         populateSheetProperties();
@@ -8472,7 +8531,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             // Effect / text / 3D clips are named "EFFECT", "TEXT", "3DScene": no extension, and no preview file either.
             String name = getClipName() == null ? "" : getClipName();
             int dot = name.lastIndexOf('.');
-            String path = IOHelper.CombinePath(projectPath, Constants.DEFAULT_PREVIEW_CLIP_DIRECTORY, (dot > 0 ? name.substring(0, dot) : name).replace('/', '_') + previewExtension);
+            String path = IOHelper.CombinePath(projectPath, Constants.DEFAULT_PREVIEW_CLIP_DIRECTORY, (dot > 0 ? name.substring(0, dot) : name).replace('\\', '/') + previewExtension);
             // Fallback if not available yet.
             // TODO: Temporary fix for the soon preview loading. Consider block main thread for preview to have time to load first
             if(!IOHelper.isFileExist(path)) {
@@ -8651,8 +8710,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             com.vanvatcorporation.doubleclips.MediaLinks links = com.vanvatcorporation.doubleclips.MediaLinks.of(data.getProjectPath());
             if (links.isLink(oldName) && !new File(IOHelper.CombinePath(data.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY, oldName)).exists()) {
                 links.rename(oldName, clipName);
-                File oldPreview = new File(getAbsolutePreviewPath(data, Constants.DEFAULT_PREVIEW_CLIP_VIDEO_EXTENSION));
-                oldPreview.renameTo(new File(getAbsolutePreviewPath(data, Constants.DEFAULT_PREVIEW_CLIP_VIDEO_EXTENSION).replace(oldName, clipName)));
+                PreviewMedia.moveFilesOf(data.getProjectPath(), oldName, clipName);
                 for (Track track : timeline.tracks)
                     for (Clip clip : track.clips)
                         if (oldName.equals(clip.clipName)) clip.clipName = clipName;
@@ -8660,9 +8718,8 @@ public class EditingActivity extends AppCompatActivityImpl {
             }
             // Apply the filename change for both preview path and
             File file = new File(getAbsolutePath(data));
-            File filePreview = new File(getAbsolutePreviewPath(data, Constants.DEFAULT_PREVIEW_CLIP_VIDEO_EXTENSION));
-            if(file.renameTo(new File(getAbsolutePath(data).replace(this.clipName, clipName))) &&
-                    filePreview.renameTo(new File(getAbsolutePreviewPath(data, Constants.DEFAULT_PREVIEW_CLIP_VIDEO_EXTENSION).replace(this.clipName, clipName)))) {
+            if(file.renameTo(new File(getAbsolutePath(data).replace(this.clipName, clipName)))) {
+                PreviewMedia.moveFilesOf(data.getProjectPath(), oldName, clipName);
                 // Apply the filename changes for the whole timeline
                 for (Track track : timeline.tracks) {
                     for (Clip clip : track.clips) {
@@ -9162,7 +9219,7 @@ frameRate = 60;
         public float valueTemperature;
         /** Normalized pivot X within the scaled clip [0.0 = left … 1.0 = right].
          *  PosX/PosY represent the canvas position of this pivot point.
-         *  Default 0.0 (top-left) — Gson leaves the field at this value when loading
+         *  Default 0.5 (centre) — Gson leaves the field at this value when loading
          *  old project JSON that doesn't contain the field, preserving backwards
          *  compatibility for unrotated clips. */
         @Expose
@@ -9215,8 +9272,8 @@ frameRate = 60;
             this.valueSaturation = 1;
             this.valueBrightness = 0;
             this.valueTemperature = 6500;
-            this.valuePivotX = 0;
-            this.valuePivotY = 0;
+            this.valuePivotX = 0.5f;
+            this.valuePivotY = 0.5f;
             this.valueAudioLeft = 1;
             this.valueAudioRight = 1;
         }
