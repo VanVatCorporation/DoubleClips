@@ -5,6 +5,7 @@ import com.vanvatcorporation.doubleclips.MediaLinks;
 import com.vanvatcorporation.doubleclips.AudioDenoise;
 import com.vanvatcorporation.doubleclips.AudioFx;
 import com.vanvatcorporation.doubleclips.AudioPitch;
+import com.vanvatcorporation.doubleclips.AnimStrength;
 import com.vanvatcorporation.doubleclips.ClipEndSnap;
 import com.vanvatcorporation.doubleclips.ClipTimeMap;
 import com.vanvatcorporation.doubleclips.EffectStyleLoader;
@@ -2696,6 +2697,11 @@ public class EditingActivity extends AppCompatActivityImpl {
         };
         effectEditSpecificAreaScreen.onStrengthDiamond = this::onEffectStrengthDiamond;
 
+        clipEditSpecificAreaScreen.inAnimationPicker.onStrengthEdited = () -> onAnimStrengthEdited(true);
+        clipEditSpecificAreaScreen.inAnimationPicker.onStrengthDiamond = () -> onAnimStrengthDiamond(true);
+        clipEditSpecificAreaScreen.outAnimationPicker.onStrengthEdited = () -> onAnimStrengthEdited(false);
+        clipEditSpecificAreaScreen.outAnimationPicker.onStrengthDiamond = () -> onAnimStrengthDiamond(false);
+
         // A clip's own effect (the "Effect" section of the clip and the text screens): one set of handlers for both pickers.
         for (ClipEffectPicker picker : new ClipEffectPicker[]{clipEditSpecificAreaScreen.clipEffectPicker, textEditSpecificAreaScreen.clipEffectPicker}) {
             picker.onStyleChanged = this::onClipEffectStyleChanged;
@@ -2881,6 +2887,7 @@ public class EditingActivity extends AppCompatActivityImpl {
 
 
             rebuildSheetKeyframeList();
+            populateAnimStrength();
 
             clipEditSpecificAreaScreen.clearKeyframeButton.setOnClickListener(v -> {
                 if(selectedClip != null)
@@ -4568,9 +4575,12 @@ public class EditingActivity extends AppCompatActivityImpl {
         final VideoProperties statics;
         final List<Keyframe> keys = new ArrayList<>();
         final String speedSignature;
+        final float inAnimStrength, outAnimStrength;
 
         private KeyframeSnapshot(Clip clip) {
             speedSignature = clip.speedSignature();
+            inAnimStrength = clip.inAnimation == null ? 1f : clip.inAnimation.strength;
+            outAnimStrength = clip.outAnimation == null ? 1f : clip.outAnimation.strength;
             statics = new VideoProperties(clip.videoProperties);
             for (Keyframe k : clip.keyframes.keyframes) keys.add(k.copy());
         }
@@ -4586,6 +4596,7 @@ public class EditingActivity extends AppCompatActivityImpl {
 
         boolean sameAs(KeyframeSnapshot other) {
             if (keys.size() != other.keys.size() || !sameLook(statics, other.statics)) return false;
+            if (inAnimStrength != other.inAnimStrength || outAnimStrength != other.outAnimStrength) return false;
             for (int i = 0; i < keys.size(); i++) {
                 Keyframe a = keys.get(i), b = other.keys.get(i);
                 if (a.getLocalTime() != b.getLocalTime() || a.easing != b.easing
@@ -4596,6 +4607,8 @@ public class EditingActivity extends AppCompatActivityImpl {
 
         void restoreInto(Clip clip) {
             clip.videoProperties = new VideoProperties(statics);
+            if (clip.inAnimation != null) clip.inAnimation.strength = inAnimStrength;
+            if (clip.outAnimation != null) clip.outAnimation.strength = outAnimStrength;
             clip.keyframes.keyframes.clear();
             for (Keyframe k : keys) clip.keyframes.keyframes.add(k.copy());
         }
@@ -5026,6 +5039,76 @@ public class EditingActivity extends AppCompatActivityImpl {
                 .show();
     }
 
+    // ---- In / Out animation strength (0 ... 2x, with a keyframe diamond) ----------------------------------------
+
+    private AnimationPicker animPickerFor(boolean in) {
+        return in ? clipEditSpecificAreaScreen.inAnimationPicker : clipEditSpecificAreaScreen.outAnimationPicker;
+    }
+
+    private AnimationClip animSlot(Clip clip, boolean in) {
+        if (in) {
+            if (clip.inAnimation == null) clip.inAnimation = new AnimationClip("none", 0.5f);
+            return clip.inAnimation;
+        }
+        if (clip.outAnimation == null) clip.outAnimation = new AnimationClip("none", 0.5f);
+        return clip.outAnimation;
+    }
+
+    /** The slider moved: not animated it is the animation's plain strength, animated it is the key at the playhead. */
+    private void onAnimStrengthEdited(boolean in) {
+        Clip clip = selectedClip;
+        if (clip == null) return;
+        float value = AnimStrength.clamp(animPickerFor(in).getStrength());
+        VideoProperties.ValueType type = AnimStrength.typeOf(in);
+        if (AnimStrength.isKeyed(clip, in)) {
+            if (!sheetPlayheadInsideClip()) return;
+            clip.keyframes.setKey(type, sheetLocalTime(), value, clip, settings.frameRate, KEYFRAME_DEFAULT_EASING);
+        } else {
+            animSlot(clip, in).strength = value;
+        }
+        refreshAnimStrengthKey(in);
+        if (timelineRenderer != null) timelineRenderer.renderNow(currentTime);
+    }
+
+    private void onAnimStrengthDiamond(boolean in) {
+        Clip clip = selectedClip;
+        if (clip == null || !sheetPlayheadInsideClip()) return;
+        VideoProperties.ValueType type = AnimStrength.typeOf(in);
+        AnimationClip slot = animSlot(clip, in);
+        float local = sheetLocalTime();
+        if (clip.keyframes.keyframeIndex(local, type) >= 0) {
+            Float removed = clip.keyframes.removeKey(type, local);
+            // No longer animated: the strength stays where it was.
+            if (removed != null && !clip.keyframes.isAnimated(type)) slot.strength = AnimStrength.clamp(removed);
+        } else {
+            clip.keyframes.setKey(type, local, AnimStrength.at(clip, in, currentTime), clip, settings.frameRate, KEYFRAME_DEFAULT_EASING);
+        }
+        syncKeyframeKnots(clip);
+        animPickerFor(in).setStrengthValue(AnimStrength.at(clip, in, currentTime));
+        refreshAnimStrengthKey(in);
+        if (timelineRenderer != null) timelineRenderer.renderNow(currentTime);
+    }
+
+    private void refreshAnimStrengthKey(boolean in) {
+        Clip clip = selectedClip;
+        if (clip == null) return;
+        VideoProperties.ValueType type = AnimStrength.typeOf(in);
+        ClipEditSpecificAreaScreen.KeyMode mode = !clip.keyframes.isAnimated(type) ? ClipEditSpecificAreaScreen.KeyMode.OFF
+                : (clip.keyframes.keyframeIndex(sheetLocalTime(), type) >= 0 ? ClipEditSpecificAreaScreen.KeyMode.ON_KEY
+                : ClipEditSpecificAreaScreen.KeyMode.ANIMATED);
+        animPickerFor(in).setStrengthKeyMode(mode, sheetPlayheadInsideClip());
+    }
+
+    /** Shows the strengths at the playhead (called when the sheet opens and when the playhead moves with it open). */
+    private void populateAnimStrength() {
+        Clip clip = selectedClip;
+        if (clip == null) return;
+        for (boolean in : new boolean[]{true, false}) {
+            animPickerFor(in).setStrengthValue(AnimStrength.at(clip, in, currentTime));
+            refreshAnimStrengthKey(in);
+        }
+    }
+
     /** Fills the sheet's properties, their diamonds and the easing from the clip at the playhead. */
     private void populateSheetProperties() {
         Clip clip = selectedClip;
@@ -5033,6 +5116,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         ClipEditSpecificAreaScreen sheet = clipEditSpecificAreaScreen;
         float local = sheetLocalTime();
         boolean inside = sheetPlayheadInsideClip();
+        populateAnimStrength();
         for (VideoProperties.ValueType type : VideoProperties.ValueType.CHANNELS) {
             float value = clip.keyframes.getValueAtTime(clip, currentTime, type);
             switch (type) {
@@ -5057,6 +5141,7 @@ public class EditingActivity extends AppCompatActivityImpl {
                     : ClipEditSpecificAreaScreen.KeyMode.ANIMATED);
             sheet.setKeyMode(type, mode, inside);
         }
+        if (sheet.modeController != null) sheet.modeController.sync();
         for (int section = 0; section < 2; section++) {
             boolean any = false, all = true;
             for (VideoProperties.ValueType t : sectionTypes(section)) {
@@ -7633,6 +7718,10 @@ public class EditingActivity extends AppCompatActivityImpl {
             public String type;
             @Expose
             public float duration;
+            /** How hard the animation plays: 1 = as designed, 0 = no effect, 2 = twice as far from neutral. A keyframed strength
+             *  (ValueType.AnimInStrength / AnimOutStrength) overrules it. Old JSON has none: 1. */
+            @Expose
+            public float strength = 1f;
 
             public AnimationClip(String type, float duration) {
                 this.type = type;
@@ -7644,6 +7733,7 @@ public class EditingActivity extends AppCompatActivityImpl {
                 if (other != null) {
                     this.type = other.type;
                     this.duration = other.duration;
+                    this.strength = other.strength;
                 } else {
                     this.type = "none";
                     this.duration = 0.5f;
@@ -9454,6 +9544,9 @@ frameRate = 60;
         @Expose public float valueAudioLeft = 1f;
         @Expose public float valueAudioRight = 1f;
         @Expose public float valueAudioPitch = 0f;
+        /** Strength of the clip's In / Out animation, only ever animated (the plain one is AnimationClip.strength). */
+        @Expose public float valueAnimInStrength = 1f;
+        @Expose public float valueAnimOutStrength = 1f;
 
         public VideoProperties()
         {
@@ -9528,6 +9621,8 @@ frameRate = 60;
             this.valueAudioLeft = properties.valueAudioLeft;
             this.valueAudioRight = properties.valueAudioRight;
             this.valueAudioPitch = properties.valueAudioPitch;
+            this.valueAnimInStrength = properties.valueAnimInStrength;
+            this.valueAnimOutStrength = properties.valueAnimOutStrength;
         }
 
         public float getValue(ValueType valueType) {
@@ -9580,6 +9675,10 @@ frameRate = 60;
                     return valueAudioRight;
                 case AudioPitch:
                     return valueAudioPitch;
+                case AnimInStrength:
+                    return valueAnimInStrength;
+                case AnimOutStrength:
+                    return valueAnimOutStrength;
                 default:
                     if (valueType.isChroma()) return valueChroma == null ? 0f : valueChroma[valueType.chromaIndex()];
                     return 1;
@@ -9657,6 +9756,12 @@ frameRate = 60;
                 case AudioPitch:
                     valueAudioPitch = v;
                     break;
+                case AnimInStrength:
+                    valueAnimInStrength = v;
+                    break;
+                case AnimOutStrength:
+                    valueAnimOutStrength = v;
+                    break;
                 default:
                     if (valueType.isChroma()) {
                         if (valueChroma == null) {
@@ -9695,6 +9800,8 @@ frameRate = 60;
             MotionBlur, MotionBlend,
             /** The audio effects (AudioFx): like Strength, not in CHANNELS; only a keyframe that names one holds it. Before the chroma constants. */
             AudioGain, AudioPan, AudioLeft, AudioRight, AudioPitch,
+            /** The strength of the In / Out animation: like Strength, not in CHANNELS; only a keyframe that names one holds it. */
+            AnimInStrength, AnimOutStrength,
             // The chroma-key sliders (see ChromaKey), one per key per slider: the LAST constants, in this order, which isChroma() and
             // chromaIndex() rely on. Not in CHANNELS either: only a keyframe that names one holds it. Raising ChromaKey.MAX_KEYS
             // needs a group more here.
@@ -9755,6 +9862,8 @@ frameRate = 60;
                 if (MotionBlur.channelName().equals(channelName)) return MotionBlur;
                 if (MotionBlend.channelName().equals(channelName)) return MotionBlend;
                 for (ValueType type : AUDIO_TYPES) if (type.channelName().equals(channelName)) return type;
+                if (AnimInStrength.channelName().equals(channelName)) return AnimInStrength;
+                if (AnimOutStrength.channelName().equals(channelName)) return AnimOutStrength;
                 if (channelName != null && channelName.startsWith(KeyframeChannels.CHROMA_PREFIX)) {
                     for (ValueType type : values()) if (type.isChroma() && type.channelName().equals(channelName)) return type;
                 }
@@ -9778,6 +9887,8 @@ frameRate = 60;
                     case AudioLeft: return "Audio left volume";
                     case AudioRight: return "Audio right volume";
                     case AudioPitch: return "Audio pitch";
+                    case AnimInStrength: return "In animation strength";
+                    case AnimOutStrength: return "Out animation strength";
                     default:
                         if (isChroma()) {
                             String[] params = {"intensity", "shadow", "feather edge", "clean up edge"};

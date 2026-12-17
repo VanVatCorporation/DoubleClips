@@ -652,4 +652,9 @@
     <string name="crop_pan_y">Pan Y</string>
     <string name="crop_reset">Reset</string>
     <string name="crop_hint">Crops this clip only, not the media file. The clip\'s frame stays the same.</string>
+    <string name="in_animation_strength">In strength</string>
+    <string name="out_animation_strength">Out strength</string>
+    <string name="properties_simple">Simple</string>
+    <string name="properties_advanced">Advanced</string>
+    <string name="uniform_scale">Uniform scale</string>
 </resources>

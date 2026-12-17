@@ -626,4 +626,9 @@
     <string name="crop_pan_y">Kéo dọc</string>
     <string name="crop_reset">Đặt lại</string>
     <string name="crop_hint">Chỉ cắt clip này, không đổi tệp phương tiện. Khung của clip giữ nguyên.</string>
+    <string name="in_animation_strength">Cường độ vào</string>
+    <string name="out_animation_strength">Cường độ ra</string>
+    <string name="properties_simple">Đơn giản</string>
+    <string name="properties_advanced">Nâng cao</string>
+    <string name="uniform_scale">Co giãn đều</string>
 </resources>
