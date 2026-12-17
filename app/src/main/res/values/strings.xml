@@ -646,4 +646,10 @@
     <string name="multi_mixed_hint">A \"-\" means the clips differ. Changing a field sets it on every selected clip.</string>
     <string name="multi_state_on">On</string>
     <string name="multi_state_off">Off</string>
+    <string name="crop_zoom_pan">Crop / Zoom / Pan</string>
+    <string name="crop_zoom">Zoom</string>
+    <string name="crop_pan_x">Pan X</string>
+    <string name="crop_pan_y">Pan Y</string>
+    <string name="crop_reset">Reset</string>
+    <string name="crop_hint">Crops this clip only, not the media file. The clip\'s frame stays the same.</string>
 </resources>
