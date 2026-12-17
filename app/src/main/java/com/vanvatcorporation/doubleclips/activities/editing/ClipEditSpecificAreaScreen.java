@@ -49,6 +49,8 @@ public class ClipEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     public android.widget.TextView reverseProcessingText;
     /** "Crop / Zoom / Pan" (this clip's picture only); added under the Reverse row in code. */
     public Button cropButton;
+    /** Simple / Advanced switch and Uniform scale of the properties; call {@code sync()} after the fields are filled. */
+    public PropertyModeController modeController;
     public LinearLayout keyframeScrollFrame;
     public Button clearKeyframeButton;
     public Spinner inAnimationTypeSpinner, outAnimationTypeSpinner;
@@ -255,6 +257,7 @@ public class ClipEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         installKeyDiamonds();
         insertSectionHeader(SECTION_TRANSFORM, R.string.section_transform, findViewById(R.id.positionText));
         insertSectionHeader(SECTION_COLOR, R.string.section_color_effects, findViewById(R.id.opacityText));
+        modeController = new PropertyModeController(this);
 
         // Clear focus after edit
         onClose.add(() -> {

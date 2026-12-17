@@ -786,7 +786,7 @@ public class OpenGLEdit {
             float inDur = ClipAnimation.fitDuration(inRaw, outRaw, clip.duration);
             // 0 at clip start -> 1 at animation end, -1 outside the window
             float p = ClipAnimation.progress(outputTimeSeconds - clip.startTime, inDur);
-            if (p >= 0f) return inDef.evaluate(p);
+            if (p >= 0f) return inDef.evaluate(p).scaledDeviation(AnimStrength.at(clip, true, outputTimeSeconds));
         }
         if (outDef != null) {
             float outDur, clipEnd;
@@ -798,7 +798,7 @@ public class OpenGLEdit {
                 clipEnd = clip.startTime + clip.duration;
             }
             float p = ClipAnimation.progressOut(clipEnd, outputTimeSeconds, outDur);
-            if (p >= 0f) return outDef.evaluate(p);
+            if (p >= 0f) return outDef.evaluate(p).scaledDeviation(AnimStrength.at(clip, false, outputTimeSeconds));
         }
         return ClipAnimationFrame.NEUTRAL;
     }
@@ -889,6 +889,7 @@ public class OpenGLEdit {
                 // else: not started, neutral
             }
 
+            if (!box) anim = anim.scaledDeviation(AnimStrength.at(clip, inOpen, t));
             float ux = u.x + u.w / 2f, uy = u.y + u.h / 2f;
             float dx = (ux - pivotX * textW) * scaleX;
             float dy = (uy - pivotY * textH) * scaleY;

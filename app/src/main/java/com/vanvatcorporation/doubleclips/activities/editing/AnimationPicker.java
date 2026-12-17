@@ -7,6 +7,25 @@ import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.Spinner;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.SeekBar;
+import android.widget.TextView;
+import android.view.Gravity;
+import android.view.ViewGroup;
+import android.content.res.ColorStateList;
+import android.content.res.TypedArray;
+import com.vanvatcorporation.doubleclips.R;
+import java.util.Locale;
+import android.graphics.Bitmap;
+import android.os.Handler;
+import android.os.Looper;
+import com.vanvatcorporation.doubleclips.AnimationTilePreview;
+import com.vanvatcorporation.doubleclips.impl.TileGridDialog;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import com.vanvatcorporation.doubleclips.ClipAnimation;
 import com.vanvatcorporation.doubleclips.ClipAnimationAssets;
@@ -43,6 +62,15 @@ public final class AnimationPicker {
     private final ArrayAdapter<Choice> adapter;
     private boolean userIsPicking = false;
 
+    // ---- strength (0 ... 2x) with its keyframe diamond: a row added under the duration row --------------------
+    private LinearLayout strengthRow;
+    private SeekBar strengthSeek;
+    private TextView strengthValue;
+    private ImageView strengthDiamond;
+    private float strength = 1f;
+    /** The slider moved (the owner writes it into the clip, or into the key at the playhead), and the diamond was tapped. */
+    public Runnable onStrengthEdited, onStrengthDiamond;
+
     public AnimationPicker(Context context, Spinner spinner, EditText durationField, ClipAnimation.Direction direction) {
         this.spinner = spinner;
         this.durationField = durationField;
@@ -55,14 +83,17 @@ public final class AnimationPicker {
         // Only a finger on the spinner counts as "the user picked this" - programmatic
         // setSelection() calls (loading a clip) also fire onItemSelected and must not
         // overwrite the clip's saved duration.
+        // Tapping opens the tile grid (the same picker as the clip effect and the transitions) instead of the spinner's dropdown;
+        // the picked tile is put on the spinner as if the user had chosen it there.
         spinner.setOnTouchListener(new View.OnTouchListener() {
             @Override public boolean onTouch(View v, MotionEvent event) {
-                if (event.getAction() == MotionEvent.ACTION_DOWN) userIsPicking = true;
-                return false;
+                if (event.getAction() == MotionEvent.ACTION_UP) openGrid();
+                return true;
             }
         });
         spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                updateStrengthVisibility();
                 if (!userIsPicking) return;
                 userIsPicking = false;
                 Choice c = adapter.getItem(position);
@@ -72,6 +103,137 @@ public final class AnimationPicker {
 
             @Override public void onNothingSelected(AdapterView<?> parent) { }
         });
+        installStrengthRow();
+    }
+
+    private void installStrengthRow() {
+        if (!(durationField.getParent() instanceof ViewGroup)) return;
+        ViewGroup durationRow = (ViewGroup) durationField.getParent();
+        if (!(durationRow.getParent() instanceof LinearLayout)) return;
+        LinearLayout column = (LinearLayout) durationRow.getParent();
+        Context context = spinner.getContext();
+        float d = context.getResources().getDisplayMetrics().density;
+        strengthRow = new LinearLayout(context);
+        strengthRow.setOrientation(LinearLayout.HORIZONTAL);
+        strengthRow.setGravity(Gravity.CENTER_VERTICAL);
+        strengthRow.setPadding(Math.round(16 * d), 0, Math.round(8 * d), 0);
+        TextView label = new TextView(context);
+        label.setText(direction == ClipAnimation.Direction.IN ? R.string.in_animation_strength : R.string.out_animation_strength);
+        label.setTextSize(15);
+        TypedArray a = context.obtainStyledAttributes(new int[]{android.R.attr.textColorPrimary, android.R.attr.textColorSecondary});
+        label.setTextColor(a.getColorStateList(0));
+        strengthSeek = new SeekBar(context);
+        strengthSeek.setMax(200);
+        strengthSeek.setProgress(100);
+        strengthValue = new TextView(context);
+        strengthValue.setTextSize(13);
+        strengthValue.setTextColor(a.getColorStateList(1));
+        strengthValue.setMinWidth(Math.round(44 * d));
+        strengthValue.setGravity(Gravity.END);
+        a.recycle();
+        strengthDiamond = new ImageView(context);
+        strengthDiamond.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        int pad = Math.round(5 * d);
+        strengthDiamond.setPadding(pad, pad, pad, pad);
+        strengthDiamond.setContentDescription("Keyframe animation strength");
+        strengthDiamond.setOnClickListener(v -> { if (onStrengthDiamond != null) onStrengthDiamond.run(); });
+        int size = Math.round(32 * d);
+        strengthRow.addView(label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams seekLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        seekLp.setMarginStart(Math.round(8 * d));
+        strengthRow.addView(strengthSeek, seekLp);
+        strengthRow.addView(strengthValue);
+        strengthRow.addView(strengthDiamond, new LinearLayout.LayoutParams(size, size));
+        column.addView(strengthRow, column.indexOfChild(durationRow) + 1,
+                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.round(48 * d)));
+        strengthSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (!fromUser) return;
+                strength = progress / 100f;
+                showStrength();
+                if (onStrengthEdited != null) onStrengthEdited.run();
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) { }
+            @Override public void onStopTrackingTouch(SeekBar seekBar) { }
+        });
+        setStrengthKeyMode(ClipEditSpecificAreaScreen.KeyMode.OFF, true);
+        updateStrengthVisibility();
+    }
+
+    private void showStrength() {
+        if (strengthValue != null) strengthValue.setText(String.format(Locale.US, "%.2fx", strength));
+    }
+
+    private void updateStrengthVisibility() {
+        if (strengthRow == null) return;
+        Choice c = (Choice) spinner.getSelectedItem();
+        strengthRow.setVisibility(c == null || "none".equals(c.id) ? View.GONE : View.VISIBLE);
+    }
+
+    public float getStrength() { return strength; }
+
+    /** Shows the strength (the one at the playhead when it is keyframed). */
+    public void setStrengthValue(float value) {
+        strength = Math.max(0f, Math.min(2f, value));
+        if (strengthSeek != null) strengthSeek.setProgress(Math.round(strength * 100f));
+        showStrength();
+    }
+
+    /** The diamond's state; {@code enabled} is false while the playhead is outside the clip. */
+    public void setStrengthKeyMode(ClipEditSpecificAreaScreen.KeyMode mode, boolean enabled) {
+        if (strengthDiamond == null) return;
+        Context context = spinner.getContext();
+        strengthDiamond.setImageResource(mode == ClipEditSpecificAreaScreen.KeyMode.ON_KEY ? R.drawable.ic_key_on
+                : (mode == ClipEditSpecificAreaScreen.KeyMode.ANIMATED ? R.drawable.ic_key_animated : R.drawable.ic_key_off));
+        if (mode == ClipEditSpecificAreaScreen.KeyMode.OFF) {
+            TypedArray a = context.obtainStyledAttributes(new int[]{android.R.attr.textColorSecondary});
+            strengthDiamond.setImageTintList(a.getColorStateList(0));
+            a.recycle();
+        } else {
+            strengthDiamond.setImageTintList(ColorStateList.valueOf(context.getColor(R.color.keyframe_active)));
+        }
+        strengthDiamond.setEnabled(enabled);
+        strengthDiamond.setAlpha(enabled ? 1f : 0.3f);
+    }
+
+    private void openGrid() {
+        final Context context = spinner.getContext();
+        final Handler main = new Handler(Looper.getMainLooper());
+        List<TileGridDialog.Tile> tiles = new ArrayList<>();
+        for (int i = 0; i < adapter.getCount(); i++) {
+            final Choice c = adapter.getItem(i);
+            final ClipAnimation def = "none".equals(c.id) ? null : ClipAnimationLoader.get(c.id);
+            if (def == null) {
+                tiles.add(new TileGridDialog.Tile(c.id, c.label, null, null, () -> AnimationTilePreview.frame(null, 0f), false));
+                continue;
+            }
+            tiles.add(new TileGridDialog.Tile(c.id, c.label, null, null, new TileGridDialog.AsyncPreview() {
+                @Override public void staticFrame(Consumer<Bitmap> onReady) {
+                    new Thread(() -> { Bitmap b = AnimationTilePreview.still(def); main.post(() -> onReady.accept(b)); }).start();
+                }
+
+                @Override public void loopFrames(BooleanSupplier wanted, Consumer<List<Bitmap>> onReady) {
+                    new Thread(() -> {
+                        if (!wanted.getAsBoolean()) { main.post(() -> onReady.accept(null)); return; }
+                        List<Bitmap> frames = AnimationTilePreview.loop(def);
+                        main.post(() -> onReady.accept(frames));
+                    }).start();
+                }
+            }, false));
+        }
+        Choice current = (Choice) spinner.getSelectedItem();
+        TileGridDialog.show(context, direction == ClipAnimation.Direction.IN ? "In animation" : "Out animation", tiles,
+                current == null ? "none" : current.id, new TileGridDialog.Listener() {
+            @Override public void onPick(TileGridDialog.Tile tile) {
+                int idx = indexOf(tile.id);
+                if (idx < 0) return;
+                if (current != null && current.id.equals(tile.id)) return;
+                userIsPicking = true;   // fills in the animation's own default duration, like a pick on the spinner
+                spinner.setSelection(idx);
+            }
+
+            @Override public void onDelete(TileGridDialog.Tile tile) { }
+        }, null, null);
     }
 
     private void rebuildChoices() {
@@ -113,6 +275,8 @@ public final class AnimationPicker {
         }
         spinner.setSelection(idx);
         durationField.setText(String.valueOf(anim == null ? 0.5f : anim.duration));
+        setStrengthValue(anim == null ? 1f : anim.strength);
+        updateStrengthVisibility();
     }
 
     /** Writes the chosen type and the typed duration (kept as before if the field isn't a positive number) into anim. */
