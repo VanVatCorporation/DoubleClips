@@ -9011,6 +9011,9 @@ public class EditingActivity extends AppCompatActivityImpl {
         // OpenGLEditNative). Old saved project JSON won't have this field; Gson
         // leaves it null, loadSettingsFromProject below falls back to "ffmpeg".
         String renderEngine;
+        // True once the user picked an engine. Until then every project exports with OpenGL (an old project's saved "ffmpeg"
+        // was only the old default, not a choice).
+        boolean renderEngineChosen;
         // Preview engine. false (default, and for old project.settings files that lack the field) =
         // GPU preview (PreviewEngine); true = the legacy per-clip-view preview.
         boolean legacyPreview;
@@ -9042,7 +9045,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             this.tune = tune;
             this.isStretchToFull = isStretchToFull;
             this.useHardwareAccel = true;
-            this.renderEngine = "ffmpeg";
+            this.renderEngine = "opengl";
             this.noProxyPreview = true;   // a new project: "Use proxy" off (an older build reads this key)
         }
 
@@ -9058,7 +9061,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             this.tune = tune;
             this.isStretchToFull = false;
             this.useHardwareAccel = true;
-            this.renderEngine = "ffmpeg";
+            this.renderEngine = "opengl";
             this.noProxyPreview = true;   // a new project: "Use proxy" off (an older build reads this key)
         }
 
@@ -9093,10 +9096,11 @@ public class EditingActivity extends AppCompatActivityImpl {
             return useHardwareAccel;
         }
         public String getRenderEngine() {
-            return renderEngine != null ? renderEngine : "ffmpeg";
+            return renderEngineChosen && renderEngine != null ? renderEngine : "opengl";
         }
         public void setRenderEngine(String renderEngine) {
             this.renderEngine = renderEngine;
+            this.renderEngineChosen = true;
         }
         public boolean isOpenGlRenderEngine() {
             return "opengl".equals(getRenderEngine());
@@ -9137,7 +9141,8 @@ public class EditingActivity extends AppCompatActivityImpl {
             this.tune = loadSettings.tune;
             this.isStretchToFull = loadSettings.isStretchToFull;
             this.useHardwareAccel = loadSettings.useHardwareAccel;
-            this.renderEngine = loadSettings.renderEngine != null ? loadSettings.renderEngine : "ffmpeg";
+            this.renderEngine = loadSettings.renderEngine != null ? loadSettings.renderEngine : "opengl";
+            this.renderEngineChosen = loadSettings.renderEngineChosen;
         }
         public static VideoSettings loadSettings(Context context, MainAreaScreen.ProjectData data) {
             return ProjectGson.forLoad().fromJson(IOHelper.readFromFile(context, IOHelper.CombinePath(data.getProjectPath(), Constants.DEFAULT_VIDEO_SETTINGS_FILENAME)), VideoSettings.class);
