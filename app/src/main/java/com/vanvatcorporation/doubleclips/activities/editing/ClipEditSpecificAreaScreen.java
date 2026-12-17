@@ -47,6 +47,8 @@ public class ClipEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     public android.view.View removeBackgroundBrushButton;
     /** "Processing 52.6%" under the Reverse switch while its copy is being made. */
     public android.widget.TextView reverseProcessingText;
+    /** "Crop / Zoom / Pan" (this clip's picture only); added under the Reverse row in code. */
+    public Button cropButton;
     public LinearLayout keyframeScrollFrame;
     public Button clearKeyframeButton;
     public Spinner inAnimationTypeSpinner, outAnimationTypeSpinner;
@@ -193,6 +195,17 @@ public class ClipEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         lockMediaForTemplateCheckbox = findViewById(R.id.lockMediaForTemplateCheckbox);
         reverseCheckbox = findViewById(R.id.reverseCheckbox);
         reverseProcessingText = findViewById(R.id.reverseProcessingText);
+        cropButton = new Button(getContext());
+        cropButton.setText(R.string.crop_zoom_pan);
+        cropButton.setAllCaps(false);
+        android.view.ViewParent cropParent = reverseProcessingText.getParent();
+        if (cropParent instanceof ViewGroup) {
+            ViewGroup col = (ViewGroup) cropParent;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            int m = (int) (16 * getResources().getDisplayMetrics().density);
+            lp.setMargins(m, 0, m, m / 2);
+            col.addView(cropButton, col.indexOfChild(reverseProcessingText) + 1, col instanceof LinearLayout ? lp : null);
+        }
         removeBackgroundCheckbox = findViewById(R.id.removeBackgroundCheckbox);
         removeBackgroundProgress = findViewById(R.id.removeBackgroundProgress);
         removeBackgroundEdgeBox = findViewById(R.id.removeBackgroundEdgeBox);

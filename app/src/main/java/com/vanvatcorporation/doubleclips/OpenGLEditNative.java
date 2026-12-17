@@ -1057,14 +1057,16 @@ public class OpenGLEditNative {
                 "attribute vec2 aTexCoord;\n" +
                 "uniform mat4 uMvpMatrix;\n" +
                 "uniform mat4 uTexMatrix;\n" +
+                "uniform vec3 uCrop;\n" +
                 "varying vec2 vTexCoord;\n" +
                 "varying vec2 vBaseUv;\n" +
                 UNFOLD_WARP_VERTEX_DECLS +
                 "void main() {\n" +
                 UNFOLD_WARP_VERTEX_BODY +
                 "    gl_Position = uMvpMatrix * aPosition;\n" +
-                "    vTexCoord = (uTexMatrix * vec4(aTexCoord, 0.0, 1.0)).xy;\n" +
-                "    vBaseUv = aTexCoord;\n" +
+                "    vec2 cropUv = uCrop.x > 1.0001 ? (aTexCoord - 0.5) / uCrop.x + 0.5 + uCrop.yz : aTexCoord;\n" +
+                "    vTexCoord = (uTexMatrix * vec4(cropUv, 0.0, 1.0)).xy;\n" +
+                "    vBaseUv = cropUv;\n" +
                 "}\n";
 
         private static final String FRAGMENT_SHADER =
@@ -1172,6 +1174,19 @@ public class OpenGLEditNative {
         private int uUnfoldTexMatrixLoc;
         private int uMvpMatrixLoc;
         private int uOpacityLoc;
+
+        // Internal crop of the clip being drawn (set by setCrop before the draw; 1,0,0 = none). The vertex shader zooms the
+        // quad's texture coordinates about the centre and slides them by the pan.
+        private int uCropLoc;
+        private float cropZoom = 1f, cropU = 0f, cropV = 0f;
+        /** @param videoV true for the video shader, whose v runs up (a pan down is then -v). */
+        public void setCrop(EditingActivity.VideoProperties vp, boolean videoV) {
+            if (vp == null || !vp.hasCrop()) { cropZoom = 1f; cropU = 0f; cropV = 0f; return; }
+            cropZoom = Math.min(vp.valueCropZoom, 20f);
+            float room = 0.5f * (1f - 1f / cropZoom);
+            cropU = Math.max(-1f, Math.min(1f, vp.valueCropPanX)) * room;
+            cropV = Math.max(-1f, Math.min(1f, vp.valueCropPanY)) * room * (videoV ? -1f : 1f);
+        }
         private int uHueLoc;
         private int uSaturationLoc;
         private int uBrightnessLoc;
@@ -1222,6 +1237,7 @@ public class OpenGLEditNative {
             uUnfoldTexMatrixLoc = GLES20.glGetUniformLocation(program, "uUnfoldTexMatrix");
             uMvpMatrixLoc = GLES20.glGetUniformLocation(program, "uMvpMatrix");
             uOpacityLoc = GLES20.glGetUniformLocation(program, "uOpacity");
+            uCropLoc = GLES20.glGetUniformLocation(program, "uCrop");
             uHueLoc = GLES20.glGetUniformLocation(program, "uHueDegrees");
             uSaturationLoc = GLES20.glGetUniformLocation(program, "uSaturation");
             uBrightnessLoc = GLES20.glGetUniformLocation(program, "uBrightness");
@@ -1280,6 +1296,7 @@ public class OpenGLEditNative {
             GLES20.glUniformMatrix4fv(uMvpMatrixLoc, 1, false, mvpMatrix, 0);
             GLES20.glUniformMatrix4fv(uTexMatrixLoc, 1, false, texMatrix, 0);
             GLES20.glUniform1f(uOpacityLoc, opacity);
+            GLES20.glUniform3f(uCropLoc, cropZoom, cropU, cropV);
             GLES20.glUniform1f(uHueLoc, hueDegrees);
             GLES20.glUniform1f(uSaturationLoc, saturation);
             GLES20.glUniform1f(uBrightnessLoc, brightness);
@@ -1383,12 +1400,13 @@ public class OpenGLEditNative {
                 "attribute vec4 aPosition;\n" +
                 "attribute vec2 aTexCoord;\n" +
                 "uniform mat4 uMvpMatrix;\n" +
+                "uniform vec3 uCrop;\n" +
                 "varying vec2 vTexCoord;\n" +
                 UNFOLD_WARP_VERTEX_DECLS +
                 "void main() {\n" +
                 UNFOLD_WARP_VERTEX_BODY +
                 "    gl_Position = uMvpMatrix * aPosition;\n" +
-                "    vTexCoord = aTexCoord;\n" +
+                "    vTexCoord = uCrop.x > 1.0001 ? (aTexCoord - 0.5) / uCrop.x + 0.5 + uCrop.yz : aTexCoord;\n" +
                 "}\n";
 
         private static final String FRAGMENT_SHADER =
@@ -1456,6 +1474,19 @@ public class OpenGLEditNative {
         private int uTextureLoc;
         private int uMvpMatrixLoc;
         private int uOpacityLoc;
+
+        // Internal crop of the clip being drawn (set by setCrop before the draw; 1,0,0 = none). The vertex shader zooms the
+        // quad's texture coordinates about the centre and slides them by the pan.
+        private int uCropLoc;
+        private float cropZoom = 1f, cropU = 0f, cropV = 0f;
+        /** @param videoV true for the video shader, whose v runs up (a pan down is then -v). */
+        public void setCrop(EditingActivity.VideoProperties vp, boolean videoV) {
+            if (vp == null || !vp.hasCrop()) { cropZoom = 1f; cropU = 0f; cropV = 0f; return; }
+            cropZoom = Math.min(vp.valueCropZoom, 20f);
+            float room = 0.5f * (1f - 1f / cropZoom);
+            cropU = Math.max(-1f, Math.min(1f, vp.valueCropPanX)) * room;
+            cropV = Math.max(-1f, Math.min(1f, vp.valueCropPanY)) * room * (videoV ? -1f : 1f);
+        }
         private int uHueLoc;
         private int uSaturationLoc;
         private int uBrightnessLoc;
@@ -1492,6 +1523,7 @@ public class OpenGLEditNative {
             uTextureLoc = GLES20.glGetUniformLocation(program, "uTexture");
             uMvpMatrixLoc = GLES20.glGetUniformLocation(program, "uMvpMatrix");
             uOpacityLoc = GLES20.glGetUniformLocation(program, "uOpacity");
+            uCropLoc = GLES20.glGetUniformLocation(program, "uCrop");
             uHueLoc = GLES20.glGetUniformLocation(program, "uHueDegrees");
             uSaturationLoc = GLES20.glGetUniformLocation(program, "uSaturation");
             uBrightnessLoc = GLES20.glGetUniformLocation(program, "uBrightness");
@@ -1537,6 +1569,7 @@ public class OpenGLEditNative {
 
             GLES20.glUniformMatrix4fv(uMvpMatrixLoc, 1, false, mvpMatrix, 0);
             GLES20.glUniform1f(uOpacityLoc, opacity);
+            GLES20.glUniform3f(uCropLoc, cropZoom, cropU, cropV);
             GLES20.glUniform1f(uHueLoc, hueDegrees);
             GLES20.glUniform1f(uSaturationLoc, saturation);
             GLES20.glUniform1f(uBrightnessLoc, brightness);
@@ -2608,6 +2641,8 @@ public class OpenGLEditNative {
                                        java.util.Set<EditingActivity.Clip> reportedNoFrame,
                                        java.util.Map<EditingActivity.Clip, String> reversedClipPaths,
                                        String projectPath, long timeoutUsPerStep, float outputTimeSeconds, ExportListener listener) {
+        shader.setCrop(cmd.clip.videoProperties, true);
+        imageShader.setCrop(cmd.clip.videoProperties, false);
         if (cmd.clip.type == EditingActivity.ClipType.TEXT) {
             if (textCache == null) textCache = new TextTextureCache();
             int textTexture = cmd.textUnit == null ? textCache.texture(cmd.clip) : textCache.unitTexture(cmd.clip, cmd.textUnit);

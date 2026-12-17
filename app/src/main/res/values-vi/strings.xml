@@ -620,4 +620,10 @@
     <string name="multi_mixed_hint">Dấu \"-\" nghĩa là các clip khác nhau. Đổi một trường sẽ áp dụng cho mọi clip đã chọn.</string>
     <string name="multi_state_on">Bật</string>
     <string name="multi_state_off">Tắt</string>
+    <string name="crop_zoom_pan">Cắt / Phóng to / Kéo</string>
+    <string name="crop_zoom">Phóng to</string>
+    <string name="crop_pan_x">Kéo ngang</string>
+    <string name="crop_pan_y">Kéo dọc</string>
+    <string name="crop_reset">Đặt lại</string>
+    <string name="crop_hint">Chỉ cắt clip này, không đổi tệp phương tiện. Khung của clip giữ nguyên.</string>
 </resources>

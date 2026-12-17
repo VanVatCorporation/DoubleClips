@@ -2577,6 +2577,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         // ===========================       CLIP ZONE       ====================================
         clipEditSpecificAreaScreen = (ClipEditSpecificAreaScreen) LayoutInflater.from(this).inflate(R.layout.view_edit_specific_clip, null);
         editingZone.addView(clipEditSpecificAreaScreen);
+        clipEditSpecificAreaScreen.cropButton.setOnClickListener(v -> showCropDialog(selectedClip));
         // ===========================       CLIP ZONE       ====================================
 
 
@@ -4953,6 +4954,76 @@ public class EditingActivity extends AppCompatActivityImpl {
                 () -> { for (Clip c : all) { String sp = c.speedSignature(); before.get(c).restoreInto(c); refitIfSpeedMoved(c, sp); keyframesRestored(c); } }));
         for (Clip c : all) { syncKeyframeKnots(c); refreshClipWaveform(c); }
         regeneratingTimelineRenderer();
+    }
+
+    /** Internal crop / zoom / pan of one clip: its own picture is magnified inside its frame (not the media file). One undo step. */
+    private void showCropDialog(final Clip clip) {
+        if (clip == null || clip.videoProperties == null) return;
+        final VideoProperties vp = clip.videoProperties;
+        final float oz = vp.valueCropZoom, ox = vp.valueCropPanX, oy = vp.valueCropPanY;
+        final int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(pad, pad, pad, 0);
+        final TextView zoomLabel = new TextView(this), panXLabel = new TextView(this), panYLabel = new TextView(this);
+        // Seek bars are integers: zoom 1.00..8.00 in 0.01 steps, pan -100..100 %.
+        final android.widget.SeekBar zoom = new android.widget.SeekBar(this), panX = new android.widget.SeekBar(this), panY = new android.widget.SeekBar(this);
+        zoom.setMax(700); zoom.setProgress(Math.round((oz - 1f) * 100f));
+        panX.setMax(200); panX.setProgress(Math.round(ox * 100f) + 100);
+        panY.setMax(200); panY.setProgress(Math.round(oy * 100f) + 100);
+        final Runnable apply = () -> {
+            vp.valueCropZoom = 1f + zoom.getProgress() / 100f;
+            vp.valueCropPanX = (panX.getProgress() - 100) / 100f;
+            vp.valueCropPanY = (panY.getProgress() - 100) / 100f;
+            zoomLabel.setText(getString(R.string.crop_zoom) + ": " + String.format(java.util.Locale.US, "%.2fx", vp.valueCropZoom));
+            panXLabel.setText(getString(R.string.crop_pan_x) + ": " + (panX.getProgress() - 100) + "%");
+            panYLabel.setText(getString(R.string.crop_pan_y) + ": " + (panY.getProgress() - 100) + "%");
+            panX.setEnabled(vp.hasCrop());
+            panY.setEnabled(vp.hasCrop());
+            if (timelineRenderer != null) timelineRenderer.renderNow(currentTime);
+        };
+        android.widget.SeekBar.OnSeekBarChangeListener live = new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar b, int p, boolean user) { apply.run(); }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar b) { }
+            @Override public void onStopTrackingTouch(android.widget.SeekBar b) { }
+        };
+        zoom.setOnSeekBarChangeListener(live); panX.setOnSeekBarChangeListener(live); panY.setOnSeekBarChangeListener(live);
+        TextView hint = new TextView(this);
+        hint.setText(R.string.crop_hint);
+        hint.setTextSize(12);
+        box.addView(zoomLabel); box.addView(zoom);
+        box.addView(panXLabel); box.addView(panX);
+        box.addView(panYLabel); box.addView(panY);
+        box.addView(hint);
+        apply.run();
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.crop_zoom_pan)
+                .setView(box)
+                .setPositiveButton(android.R.string.ok, (d, w) -> {
+                    final float nz = vp.valueCropZoom, nx = vp.valueCropPanX, ny = vp.valueCropPanY;
+                    if (nz == oz && nx == ox && ny == oy) return;
+                    executeCommand(new TransformGestureCommand("Crop / Zoom / Pan",
+                            () -> { vp.valueCropZoom = nz; vp.valueCropPanX = nx; vp.valueCropPanY = ny; if (timelineRenderer != null) timelineRenderer.renderNow(currentTime); },
+                            () -> { vp.valueCropZoom = oz; vp.valueCropPanX = ox; vp.valueCropPanY = oy; if (timelineRenderer != null) timelineRenderer.renderNow(currentTime); }));
+                    Timeline.saveTimeline(this, timeline, properties, settings);
+                })
+                .setNeutralButton(R.string.crop_reset, (d, w) -> {
+                    final float rz = oz, rx = ox, ry = oy;
+                    if (rz == 1f && rx == 0f && ry == 0f) { apply.run(); return; }
+                    executeCommand(new TransformGestureCommand("Crop / Zoom / Pan",
+                            () -> { vp.valueCropZoom = 1f; vp.valueCropPanX = 0f; vp.valueCropPanY = 0f; if (timelineRenderer != null) timelineRenderer.renderNow(currentTime); },
+                            () -> { vp.valueCropZoom = rz; vp.valueCropPanX = rx; vp.valueCropPanY = ry; if (timelineRenderer != null) timelineRenderer.renderNow(currentTime); }));
+                    Timeline.saveTimeline(this, timeline, properties, settings);
+                })
+                .setNegativeButton(android.R.string.cancel, (d, w) -> {
+                    vp.valueCropZoom = oz; vp.valueCropPanX = ox; vp.valueCropPanY = oy;
+                    if (timelineRenderer != null) timelineRenderer.renderNow(currentTime);
+                })
+                .setOnCancelListener(d -> {
+                    vp.valueCropZoom = oz; vp.valueCropPanX = ox; vp.valueCropPanY = oy;
+                    if (timelineRenderer != null) timelineRenderer.renderNow(currentTime);
+                })
+                .show();
     }
 
     /** Fills the sheet's properties, their diamonds and the easing from the clip at the playhead. */
@@ -9341,6 +9412,15 @@ frameRate = 60;
          *  compatibility for unrotated clips. */
         @Expose
         public float valuePivotX;
+        /** Internal crop of THIS clip's picture (not the media file): the content is magnified by valueCropZoom (>= 1) inside the
+         *  clip's own frame; valueCropPanX/Y (-1..1) slide the visible window (0 = centred). Not keyframed. */
+        @Expose
+        public float valueCropZoom = 1f;
+        @Expose
+        public float valueCropPanX = 0f;
+        @Expose
+        public float valueCropPanY = 0f;
+        public boolean hasCrop() { return valueCropZoom > 1.0001f; }
         @Expose
         public float valuePivotY;
         /**
@@ -9423,6 +9503,9 @@ frameRate = 60;
         {
             copyUnknownKeysFrom(properties);
             this.valuePosX = properties.valuePosX;
+            this.valueCropZoom = properties.valueCropZoom;
+            this.valueCropPanX = properties.valueCropPanX;
+            this.valueCropPanY = properties.valueCropPanY;
             this.valuePosY = properties.valuePosY;
             this.valueRot = properties.valueRot;
             this.valueScaleX = properties.valueScaleX;
