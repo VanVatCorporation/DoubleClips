@@ -288,6 +288,7 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
                         }
                     }
                     deleteTree(folderDir(folder.fileTitle));
+                    deleteTree(new File(com.vanvatcorporation.doubleclips.PreviewMedia.directory(properties.getProjectPath()), folder.fileTitle));   // the mirrored folder
                     reloadingProject();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
@@ -489,11 +490,11 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
         com.vanvatcorporation.doubleclips.MediaLinks links = com.vanvatcorporation.doubleclips.MediaLinks.of(properties.getProjectPath());
         if (links.isLink(fileName) && !new File(IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY, fileName)).exists()) {
             links.remove(fileName);
-            IOHelper.deleteFile(IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_PREVIEW_CLIP_DIRECTORY, fileName));
+            com.vanvatcorporation.doubleclips.PreviewMedia.deleteFilesOf(properties.getProjectPath(), fileName);
             return;
         }
         IOHelper.deleteFile(IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY, fileName));
-        IOHelper.deleteFile(IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_PREVIEW_CLIP_DIRECTORY, fileName));
+        com.vanvatcorporation.doubleclips.PreviewMedia.deleteFilesOf(properties.getProjectPath(), fileName);
     }
 
     public void fetchClipsFolder()

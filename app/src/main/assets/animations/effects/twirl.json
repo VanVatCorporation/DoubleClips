@@ -3,6 +3,7 @@
  "id": "twirl",
  "name": "Twirl",
  "description": "The centre of the picture swirls back and forth every 2 seconds. Strength scales the angle.",
+ "intensity": {"label": "Strength", "min": 0.2, "max": 3},
  "period": 2.0,
  "filters": [
   {

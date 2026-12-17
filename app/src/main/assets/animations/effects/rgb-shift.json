@@ -3,6 +3,7 @@
  "id": "rgb-shift",
  "name": "RGB Shift",
  "description": "Red and blue split sideways and the gap breathes (1.5 times a second). Strength scales the split.",
+ "intensity": {"label": "Strength", "min": 0.2, "max": 3},
  "period": 0.666667,
  "filters": [
   {

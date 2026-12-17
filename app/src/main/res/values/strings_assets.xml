@@ -280,4 +280,6 @@
     <string name="creator_cant_save">Couldn\'t save the project: %1$s</string>
     <string name="creator_discard">Discard</string>
     <string name="creator_bundle_installed">Installed "%1$s".</string>
+    <string name="section_transform">Transform</string>
+    <string name="section_color_effects">Color &amp; effects</string>
 </resources>

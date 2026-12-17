@@ -280,4 +280,6 @@
     <string name="creator_cant_save">Không thể lưu dự án: %1$s</string>
     <string name="creator_discard">Bỏ</string>
     <string name="creator_bundle_installed">Đã cài "%1$s".</string>
+    <string name="section_transform">Biến đổi</string>
+    <string name="section_color_effects">Màu sắc &amp; hiệu ứng</string>
 </resources>

@@ -3,6 +3,7 @@
  "id": "pixelate",
  "name": "Pixelate",
  "description": "Chunky pixels, sized from the canvas height. Strength scales the pixel size.",
+ "intensity": {"label": "Strength", "min": 0.2, "max": 3},
  "filters": [
   {
    "op": "pixellate",
