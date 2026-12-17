@@ -2768,6 +2768,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         clipsEditSpecificAreaScreen.onClose.add(() -> {
             if(!selectedClips.isEmpty())
             {
+                applyMultiProperties();
                 for (Clip clip : selectedClips) {
                     float defaultValue = clip.duration;
                     clip.setDuration(ParserHelper.TryParse(clipsEditSpecificAreaScreen.clipsDurationContent.getText().toString(), defaultValue));
@@ -2779,6 +2780,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         clipsEditSpecificAreaScreen.onOpen.add(() -> {
             // TODO: Didn't change following the endClipTrim/startClipTrim rule yet.
             clipsEditSpecificAreaScreen.clipsDurationContent.setText(String.valueOf(selectedClips.get(0).duration));
+            populateMultiProperties();
         });
 
 
@@ -4841,6 +4843,116 @@ public class EditingActivity extends AppCompatActivityImpl {
         if (speedChanged) refitForSpeed(clip);
         if (changed) { syncKeyframeKnots(clip); refreshClipWaveform(clip); }
         return changed;
+    }
+
+    // ---- several clips selected: one sheet edits them together ("-" where they differ) ------------------------------------
+
+    /** The selected clips a multi-sheet property applies to. */
+    private List<Clip> multiTargets(VideoProperties.ValueType type) {
+        List<Clip> out = new ArrayList<>();
+        for (Clip c : selectedClips) {
+            if (c == null) continue;
+            if (type == VideoProperties.ValueType.Volume) {
+                if (c.type == ClipType.AUDIO || (c.type == ClipType.VIDEO && c.isClipHasAudio())) out.add(c);
+            } else if (c.type != ClipType.EFFECT && c.type != ClipType.AUDIO && c.type != ClipType.TRANSITION) {
+                out.add(c);
+            }
+        }
+        return out;
+    }
+
+    private static String multiText(float v) {
+        if (v == (long) v) return String.valueOf((long) v);
+        return String.format(java.util.Locale.US, "%.2f", v).replaceAll("0*$", "").replaceAll("\\.$", "");
+    }
+
+    /** Fills the multi-clip sheet: the shared value of each property at the playhead, or "-" when the clips differ. */
+    private void populateMultiProperties() {
+        ClipsEditSpecificAreaScreen sheet = clipsEditSpecificAreaScreen;
+        for (Map.Entry<VideoProperties.ValueType, android.widget.EditText> e : sheet.multiFields.entrySet()) {
+            VideoProperties.ValueType type = e.getKey();
+            List<Clip> targets = multiTargets(type);
+            sheet.multiRows.get(type).setVisibility(targets.isEmpty() ? View.GONE : View.VISIBLE);
+            String shown = "";
+            if (!targets.isEmpty()) {
+                float first = clampSheetValue(type, targets.get(0).keyframes.getValueAtTime(targets.get(0), currentTime, type));
+                boolean same = true;
+                for (Clip c : targets) {
+                    float v = clampSheetValue(type, c.keyframes.getValueAtTime(c, currentTime, type));
+                    if (Math.abs(v - first) > KeyframeChannels.SAME_VALUE_TOLERANCE) { same = false; break; }
+                }
+                shown = same ? multiText(first) : "-";
+            }
+            e.getValue().setText(shown);
+            sheet.multiShown.put(type, shown);
+        }
+        sheet.muteShown = populateMultiToggle(sheet.muteSpinner, sheet.muteRow, true);
+        sheet.lockShown = populateMultiToggle(sheet.lockSpinner, sheet.lockRow, false);
+    }
+
+    private int populateMultiToggle(android.widget.Spinner spinner, View row, boolean mute) {
+        List<Clip> targets = new ArrayList<>();
+        for (Clip c : selectedClips) {
+            if (c == null) continue;
+            if (!mute || c.type == ClipType.VIDEO || c.type == ClipType.AUDIO) targets.add(c);
+        }
+        row.setVisibility(targets.isEmpty() ? View.GONE : View.VISIBLE);
+        int on = 0;
+        for (Clip c : targets) if (mute ? c.isMute() : c.isLockedForTemplate()) on++;
+        int state = targets.isEmpty() ? 1 : (on == 0 ? 1 : on == targets.size() ? 2 : 0);
+        spinner.setSelection(state);
+        return state;
+    }
+
+    /**
+     * Writes the multi-clip sheet back: every property the user changed (its text differs from what the sheet showed) is set on all
+     * the clips it applies to, a key at the playhead for the ones with keyframes. One undo step for all clips.
+     */
+    private void applyMultiProperties() {
+        ClipsEditSpecificAreaScreen sheet = clipsEditSpecificAreaScreen;
+        List<Clip> all = new ArrayList<>(selectedClips);
+        if (all.size() < 2) return;
+        Map<Clip, KeyframeSnapshot> before = new java.util.IdentityHashMap<>();
+        for (Clip c : all) before.put(c, KeyframeSnapshot.of(c));
+        final Map<Clip, Boolean> speedTouched = new java.util.IdentityHashMap<>();
+        boolean changed = false;
+        for (Map.Entry<VideoProperties.ValueType, android.widget.EditText> e : sheet.multiFields.entrySet()) {
+            VideoProperties.ValueType type = e.getKey();
+            String text = e.getValue().getText().toString().trim();
+            if (text.equals(sheet.multiShown.get(type)) || text.isEmpty() || text.equals("-")) continue;
+            float edited = clampSheetValue(type, ParserHelper.TryParse(text, Float.NaN));
+            if (Float.isNaN(edited)) continue;
+            for (Clip c : multiTargets(type)) {
+                float local = Math.min(Math.max(currentTime - c.startTime, 0f), c.duration);
+                boolean inside = currentTime >= c.startTime - 0.001f && currentTime <= c.startTime + c.duration + 0.001f;
+                if (c.keyframes.isAnimated(type)) {
+                    if (!inside) continue;
+                    c.keyframes.setKey(type, local, edited, c, settings.frameRate, KEYFRAME_DEFAULT_EASING);
+                } else {
+                    c.videoProperties.setValue(edited, type);
+                }
+                if (type == VideoProperties.ValueType.Speed) speedTouched.put(c, true);
+                changed = true;
+            }
+        }
+        int mute = sheet.muteSpinner.getSelectedItemPosition(), lock = sheet.lockSpinner.getSelectedItemPosition();
+        if (mute != sheet.muteShown && mute != 0) {
+            for (Clip c : all) if (c.type == ClipType.VIDEO || c.type == ClipType.AUDIO) c.setMute(mute == 2);
+            changed = true;
+        }
+        if (lock != sheet.lockShown && lock != 0) {
+            for (Clip c : all) c.setLockedForTemplate(lock == 2);
+            changed = true;
+        }
+        if (!changed) return;
+        for (Clip c : speedTouched.keySet()) refitForSpeed(c);
+        final Map<Clip, KeyframeSnapshot> after = new java.util.IdentityHashMap<>();
+        for (Clip c : all) after.put(c, KeyframeSnapshot.of(c));
+        executeCommand(new TransformGestureCommand("Change properties of " + all.size() + " clips",
+                () -> { for (Clip c : all) { String sp = c.speedSignature(); after.get(c).restoreInto(c); refitIfSpeedMoved(c, sp); keyframesRestored(c); } },
+                () -> { for (Clip c : all) { String sp = c.speedSignature(); before.get(c).restoreInto(c); refitIfSpeedMoved(c, sp); keyframesRestored(c); } }));
+        for (Clip c : all) { syncKeyframeKnots(c); refreshClipWaveform(c); }
+        regeneratingTimelineRenderer();
     }
 
     /** Fills the sheet's properties, their diamonds and the easing from the clip at the playhead. */

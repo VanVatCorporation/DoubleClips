@@ -611,4 +611,13 @@
     <string name="notify_channel_recommendations_description">Các mẫu được chọn riêng cho bạn</string>
     <string name="settings_notify_recommendations">Gợi ý dành cho bạn</string>
     <string name="settings_notify_recommendations_summary">Thỉnh thoảng gợi ý các mẫu phù hợp với tôi</string>
+    <string name="multi_position_x">Vị trí X</string>
+    <string name="multi_position_y">Vị trí Y</string>
+    <string name="multi_scale_x">Tỉ lệ X</string>
+    <string name="multi_scale_y">Tỉ lệ Y</string>
+    <string name="multi_pivot_x">Điểm neo X</string>
+    <string name="multi_pivot_y">Điểm neo Y</string>
+    <string name="multi_mixed_hint">Dấu \"-\" nghĩa là các clip khác nhau. Đổi một trường sẽ áp dụng cho mọi clip đã chọn.</string>
+    <string name="multi_state_on">Bật</string>
+    <string name="multi_state_off">Tắt</string>
 </resources>
