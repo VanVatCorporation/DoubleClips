@@ -637,4 +637,13 @@
     <string name="notify_channel_recommendations_description">Templates picked for you</string>
     <string name="settings_notify_recommendations">Recommendations</string>
     <string name="settings_notify_recommendations_summary">Occasional template suggestions picked for me</string>
+    <string name="multi_position_x">Position X</string>
+    <string name="multi_position_y">Position Y</string>
+    <string name="multi_scale_x">Scale X</string>
+    <string name="multi_scale_y">Scale Y</string>
+    <string name="multi_pivot_x">Pivot X</string>
+    <string name="multi_pivot_y">Pivot Y</string>
+    <string name="multi_mixed_hint">A \"-\" means the clips differ. Changing a field sets it on every selected clip.</string>
+    <string name="multi_state_on">On</string>
+    <string name="multi_state_off">Off</string>
 </resources>
