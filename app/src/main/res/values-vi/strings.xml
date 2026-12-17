@@ -631,4 +631,15 @@
     <string name="properties_simple">Đơn giản</string>
     <string name="properties_advanced">Nâng cao</string>
     <string name="uniform_scale">Co giãn đều</string>
+    <string name="crop_key_prev">Khung khóa trước</string>
+    <string name="crop_key_next">Khung khóa sau</string>
+    <string name="crop_key_add">Thêm khung khóa</string>
+    <string name="crop_key_remove">Xóa khung khóa</string>
+    <string name="quick_freeze">Đóng băng</string>
+    <string name="quick_reverse">Phát ngược</string>
+    <string name="quick_mirror">Lật</string>
+    <string name="quick_rotate">Xoay</string>
+    <string name="quick_mirror_h">Lật trái / phải</string>
+    <string name="quick_mirror_v">Lật trên / dưới</string>
+    <string name="quick_crop">Cắt</string>
 </resources>

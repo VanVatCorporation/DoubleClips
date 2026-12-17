@@ -28,10 +28,21 @@ public class ClipsEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     public final Map<ValueType, EditText> multiFields = new LinkedHashMap<>();
     public final Map<ValueType, View> multiRows = new LinkedHashMap<>();
     public final Map<ValueType, String> multiShown = new LinkedHashMap<>();
+    /** The first clip's value of each property: where a slider's thumb sits while the clips differ (shown as "-"). */
+    public final Map<ValueType, Float> multiFirst = new LinkedHashMap<>();
     /** Mute / Lock for Template: a three-way choice ("-" while the clips differ). Index 0 = mixed, 1 = off, 2 = on. */
     public Spinner muteSpinner, lockSpinner;
     public View muteRow, lockRow;
     public int muteShown, lockShown;
+    /** Simple (a slider per property, "-" while the clips differ) / Advanced (a text box per property); persisted with the clip sheet's choice. */
+    private boolean advanced;
+    private android.content.SharedPreferences modePrefs;
+    private final Map<ValueType, android.widget.SeekBar> multiSliders = new LinkedHashMap<>();
+    private final Map<ValueType, TextView> multiValueLabels = new LinkedHashMap<>();
+    private final Map<ValueType, float[]> multiRanges = new LinkedHashMap<>();
+    private boolean syncing;
+    /** Uniform scale: while on, editing Scale X / Y of several clips scales the other axis by the same factor (per clip). */
+    public boolean isUniformScale() { return modePrefs != null && modePrefs.getBoolean("uniform_scale", true); }
 
 
     public ClipsEditSpecificAreaScreen(Context context) {
@@ -93,6 +104,9 @@ public class ClipsEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         hint.setTextSize(12);
         hint.setAlpha(0.7f);
         hint.setPadding(dp(34), dp(10), dp(16), dp(6));
+        modePrefs = getContext().getSharedPreferences("properties_mode", Context.MODE_PRIVATE);
+        advanced = modePrefs.getBoolean("advanced", false);
+        list.addView(modeSwitch());
         list.addView(hint);
         for (Object[] row : rows) {
             ValueType type = (ValueType) row[0];
@@ -115,12 +129,156 @@ public class ClipsEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             fp.addRule(RelativeLayout.ALIGN_PARENT_END);
             fp.addRule(RelativeLayout.CENTER_VERTICAL);
             line.addView(field, fp);
+            addSlider(line, type, field, label);
             list.addView(line);
             multiFields.put(type, field);
             multiRows.put(type, line);
+            if (type == ValueType.ScaleY) list.addView(uniformSwitch());
         }
+        applyMode();
         muteRow = toggleRow(list, R.string.mute_audio, true);
         lockRow = toggleRow(list, R.string.lock_for_template, false);
+    }
+
+    private static float[] rangeOf(ValueType type) {
+        switch (type) {
+            case PosX: case PosY: return new float[]{-4000f, 4000f, 0};
+            case Rot: return new float[]{-360f, 360f, 1};
+            case ScaleX: case ScaleY: return new float[]{0f, 5f, 2};
+            case PivotX: case PivotY: return new float[]{0f, 1f, 2};
+            case Speed: return new float[]{0.1f, 5f, 2};
+            case Hue: return new float[]{-180f, 180f, 0};
+            case Saturation: return new float[]{0f, 3f, 2};
+            case Brightness: return new float[]{-1f, 1f, 2};
+            case Temperature: return new float[]{1000f, 12000f, 0};
+            case Volume: return new float[]{0f, 2f, 2};
+            default: return new float[]{0f, 1f, 2};
+        }
+    }
+
+    private static String shortText(float v, int decimals) {
+        String t = String.format(java.util.Locale.US, "%." + decimals + "f", v);
+        if (t.contains(".")) t = t.replaceAll("0+$", "").replaceAll("\\.$", "");
+        return t.isEmpty() || t.equals("-0") ? "0" : t;
+    }
+
+    /** The slider of Simple mode: it writes into the property's text box, which the sheet reads when it closes (so the apply logic is one). */
+    private void addSlider(RelativeLayout line, ValueType type, EditText field, TextView label) {
+        final float[] range = rangeOf(type);
+        final android.widget.SeekBar seek = new android.widget.SeekBar(getContext());
+        seek.setMax(1000);
+        seek.setId(View.generateViewId());
+        RelativeLayout.LayoutParams sp = new RelativeLayout.LayoutParams(dp(150), RelativeLayout.LayoutParams.WRAP_CONTENT);
+        sp.addRule(RelativeLayout.ALIGN_PARENT_END);
+        sp.addRule(RelativeLayout.CENTER_VERTICAL);
+        line.addView(seek, sp);
+        final TextView value = new TextView(getContext());
+        value.setTextSize(13);
+        value.setGravity(android.view.Gravity.END);
+        RelativeLayout.LayoutParams vp = new RelativeLayout.LayoutParams(dp(56), RelativeLayout.LayoutParams.WRAP_CONTENT);
+        vp.addRule(RelativeLayout.START_OF, seek.getId());
+        vp.addRule(RelativeLayout.CENTER_VERTICAL);
+        line.addView(value, vp);
+        seek.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar b, int progress, boolean fromUser) {
+                if (!fromUser || syncing) return;
+                float v = range[0] + (range[1] - range[0]) * progress / 1000f;
+                String text = shortText(v, (int) range[2]);
+                field.setText(text);
+                value.setText(text);
+                followScale(type, Float.parseFloat(text));
+            }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar b) { }
+            @Override public void onStopTrackingTouch(android.widget.SeekBar b) { }
+        });
+        multiSliders.put(type, seek);
+        multiValueLabels.put(type, value);
+        multiRanges.put(type, range);
+    }
+
+    /** Uniform scale for a slider drag: the other axis's box follows by the same factor of the first value it showed. */
+    private void followScale(ValueType type, float v) {
+        // The per-clip proportion is applied when the sheet closes (EditingActivity.applyMultiProperties); here only the other
+        // slider's shown value keeps up when both boxes held the same number.
+        if (!isUniformScale() || (type != ValueType.ScaleX && type != ValueType.ScaleY)) return;
+        ValueType other = type == ValueType.ScaleX ? ValueType.ScaleY : ValueType.ScaleX;
+        String shown = multiShown.get(other), mine = multiShown.get(type);
+        if (shown == null || mine == null || shown.equals("-") || mine.equals("-")) return;
+        float old = parse(mine, Float.NaN), oldOther = parse(shown, Float.NaN);
+        if (Float.isNaN(old) || Float.isNaN(oldOther)) return;
+        float followed = Math.abs(old) < 1e-6f ? v : oldOther * (v / old);
+        EditText box = multiFields.get(other);
+        if (box != null) box.setText(shortText(followed, 2));
+        syncSliders();
+    }
+
+    private static float parse(String t, float fallback) {
+        try { return Float.parseFloat(t.trim().replace(',', '.')); } catch (RuntimeException e) { return fallback; }
+    }
+
+    private View modeSwitch() {
+        android.widget.RadioGroup group = new android.widget.RadioGroup(getContext());
+        group.setOrientation(android.widget.RadioGroup.HORIZONTAL);
+        group.setGravity(android.view.Gravity.CENTER);
+        group.setPadding(dp(16), dp(6), dp(16), dp(2));
+        android.widget.RadioButton simple = new android.widget.RadioButton(getContext()), adv = new android.widget.RadioButton(getContext());
+        simple.setId(View.generateViewId());
+        adv.setId(View.generateViewId());
+        simple.setText(R.string.properties_simple);
+        adv.setText(R.string.properties_advanced);
+        group.addView(simple);
+        group.addView(adv);
+        group.check(advanced ? adv.getId() : simple.getId());
+        group.setOnCheckedChangeListener((g, id) -> {
+            advanced = id == adv.getId();
+            modePrefs.edit().putBoolean("advanced", advanced).apply();
+            applyMode();
+            syncSliders();
+        });
+        return group;
+    }
+
+    private View uniformSwitch() {
+        com.google.android.material.switchmaterial.SwitchMaterial sw = new com.google.android.material.switchmaterial.SwitchMaterial(getContext());
+        sw.setText(R.string.uniform_scale);
+        sw.setChecked(isUniformScale());
+        sw.setPadding(dp(34), dp(4), dp(16), dp(4));
+        sw.setOnCheckedChangeListener((b, on) -> modePrefs.edit().putBoolean("uniform_scale", on).apply());
+        return sw;
+    }
+
+    /** Simple: sliders (a mixed value shows "-" and the thumb sits at the middle); Advanced: text boxes (a mixed value shows "-"). */
+    private void applyMode() {
+        for (Map.Entry<ValueType, EditText> e : multiFields.entrySet()) e.getValue().setVisibility(advanced ? View.VISIBLE : View.GONE);
+        for (android.widget.SeekBar b : multiSliders.values()) b.setVisibility(advanced ? View.GONE : View.VISIBLE);
+        for (TextView t : multiValueLabels.values()) t.setVisibility(advanced ? View.GONE : View.VISIBLE);
+    }
+
+    /** Re-reads every text box into its slider (call after the sheet filled them). */
+    public void syncSliders() {
+        syncing = true;
+        try {
+            for (Map.Entry<ValueType, EditText> e : multiFields.entrySet()) {
+                android.widget.SeekBar seek = multiSliders.get(e.getKey());
+                TextView value = multiValueLabels.get(e.getKey());
+                float[] range = multiRanges.get(e.getKey());
+                if (seek == null || range == null) continue;
+                String text = e.getValue().getText().toString().trim();
+                float v = parse(text, Float.NaN);
+                if (Float.isNaN(v)) {   // "-": the clips differ; the thumb waits at the first clip's value
+                    Float first = multiFirst.get(e.getKey());
+                    float t0 = first == null ? 0.5f : (first - range[0]) / (range[1] - range[0]);
+                    seek.setProgress(Math.round(Math.max(0f, Math.min(1f, t0)) * 1000f));
+                    value.setText("-");
+                } else {
+                    float t = (v - range[0]) / (range[1] - range[0]);
+                    seek.setProgress(Math.round(Math.max(0f, Math.min(1f, t)) * 1000f));
+                    value.setText(shortText(v, (int) range[2]));
+                }
+            }
+        } finally {
+            syncing = false;
+        }
     }
 
     private View toggleRow(LinearLayout list, int labelRes, boolean mute) {

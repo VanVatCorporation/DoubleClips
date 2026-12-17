@@ -1180,12 +1180,12 @@ public class OpenGLEditNative {
         private int uCropLoc;
         private float cropZoom = 1f, cropU = 0f, cropV = 0f;
         /** @param videoV true for the video shader, whose v runs up (a pan down is then -v). */
-        public void setCrop(EditingActivity.VideoProperties vp, boolean videoV) {
-            if (vp == null || !vp.hasCrop()) { cropZoom = 1f; cropU = 0f; cropV = 0f; return; }
-            cropZoom = Math.min(vp.valueCropZoom, 20f);
+        public void setCrop(float zoom, float panX, float panY, boolean videoV) {
+            if (!(zoom > 1.0001f)) { cropZoom = 1f; cropU = 0f; cropV = 0f; return; }
+            cropZoom = Math.min(zoom, 20f);
             float room = 0.5f * (1f - 1f / cropZoom);
-            cropU = Math.max(-1f, Math.min(1f, vp.valueCropPanX)) * room;
-            cropV = Math.max(-1f, Math.min(1f, vp.valueCropPanY)) * room * (videoV ? -1f : 1f);
+            cropU = Math.max(-1f, Math.min(1f, panX)) * room;
+            cropV = Math.max(-1f, Math.min(1f, panY)) * room * (videoV ? -1f : 1f);
         }
         private int uHueLoc;
         private int uSaturationLoc;
@@ -1480,12 +1480,12 @@ public class OpenGLEditNative {
         private int uCropLoc;
         private float cropZoom = 1f, cropU = 0f, cropV = 0f;
         /** @param videoV true for the video shader, whose v runs up (a pan down is then -v). */
-        public void setCrop(EditingActivity.VideoProperties vp, boolean videoV) {
-            if (vp == null || !vp.hasCrop()) { cropZoom = 1f; cropU = 0f; cropV = 0f; return; }
-            cropZoom = Math.min(vp.valueCropZoom, 20f);
+        public void setCrop(float zoom, float panX, float panY, boolean videoV) {
+            if (!(zoom > 1.0001f)) { cropZoom = 1f; cropU = 0f; cropV = 0f; return; }
+            cropZoom = Math.min(zoom, 20f);
             float room = 0.5f * (1f - 1f / cropZoom);
-            cropU = Math.max(-1f, Math.min(1f, vp.valueCropPanX)) * room;
-            cropV = Math.max(-1f, Math.min(1f, vp.valueCropPanY)) * room * (videoV ? -1f : 1f);
+            cropU = Math.max(-1f, Math.min(1f, panX)) * room;
+            cropV = Math.max(-1f, Math.min(1f, panY)) * room * (videoV ? -1f : 1f);
         }
         private int uHueLoc;
         private int uSaturationLoc;
@@ -2641,8 +2641,8 @@ public class OpenGLEditNative {
                                        java.util.Set<EditingActivity.Clip> reportedNoFrame,
                                        java.util.Map<EditingActivity.Clip, String> reversedClipPaths,
                                        String projectPath, long timeoutUsPerStep, float outputTimeSeconds, ExportListener listener) {
-        shader.setCrop(cmd.clip.videoProperties, true);
-        imageShader.setCrop(cmd.clip.videoProperties, false);
+        shader.setCrop(cmd.cropZoom, cmd.cropPanX, cmd.cropPanY, true);
+        imageShader.setCrop(cmd.cropZoom, cmd.cropPanX, cmd.cropPanY, false);
         if (cmd.clip.type == EditingActivity.ClipType.TEXT) {
             if (textCache == null) textCache = new TextTextureCache();
             int textTexture = cmd.textUnit == null ? textCache.texture(cmd.clip) : textCache.unitTexture(cmd.clip, cmd.textUnit);
