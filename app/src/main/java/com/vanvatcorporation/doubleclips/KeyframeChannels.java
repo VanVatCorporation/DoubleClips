@@ -52,6 +52,8 @@ public final class KeyframeChannels {
     public static final String AUDIO_PREFIX = "audio";
     /** The In / Out animation strength ("animInStrength", "animOutStrength"): held only by a keyframe that names it. */
     public static final String ANIM_PREFIX = "anim";
+    /** The crop / zoom / pan channels (explicit-only, like the animation strengths). */
+    public static final String CROP_PREFIX = "crop";
 
     /** Values closer than this are "the same" when a whole look is written back (the sheet's sliders round to 2 decimals). */
     public static final float SAME_VALUE_TOLERANCE = 0.0051f;
@@ -65,7 +67,7 @@ public final class KeyframeChannels {
 
     /** A property that no "all properties" keyframe holds: only a keyframe that lists it does. */
     private static boolean isExplicitOnly(String name) {
-        return STRENGTH.equals(name) || MOTION_BLUR.equals(name) || MOTION_BLEND.equals(name) || (name != null && (name.startsWith(CHROMA_PREFIX) || name.startsWith(AUDIO_PREFIX) || name.startsWith(ANIM_PREFIX)));
+        return STRENGTH.equals(name) || MOTION_BLUR.equals(name) || MOTION_BLEND.equals(name) || (name != null && (name.startsWith(CHROMA_PREFIX) || name.startsWith(AUDIO_PREFIX) || name.startsWith(ANIM_PREFIX) || name.startsWith(CROP_PREFIX)));
     }
 
     /**

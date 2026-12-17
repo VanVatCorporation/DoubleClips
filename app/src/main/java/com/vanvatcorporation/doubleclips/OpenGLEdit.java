@@ -285,6 +285,8 @@ public class OpenGLEdit {
         public final EditingActivity.Clip clip;
         /** The clip's blend mode as the shader's id ({@link ClipBlendMode#glId}); 0 = normal "over" (Desktop's DrawCommand.blendMode). */
         public int blendMode;
+        /** Internal crop at this frame (keyframes read): zoom >= 1, pans -1 ... 1; see OpenGLEditNative.setCrop. */
+        public float cropZoom = 1f, cropPanX, cropPanY;
         /** Where to seek/advance this clip's decoder to, in the clip's OWN source time. */
         public final float localSourceTimeSeconds;
         /** Column-major 4x4, ready for glUniformMatrix4fv(..., false, mvpMatrix, ...). */
@@ -1131,6 +1133,10 @@ public class OpenGLEdit {
 
         float[] box = new float[2]; // the clip as drawn (scaled, not yet rotated), in canvas pixels: the mask works in it
         float[] mvp = buildClipMvp(clip, outputTimeSeconds, projection, canvasWidth, canvasHeight, stretchToFull, anim, textW, textH, box);
+        if (!isText && clip.videoProperties != null && (clip.videoProperties.flipH || clip.videoProperties.flipV)) {   // mirror: negate the quad's own x / y axis (about its centre)
+            if (clip.videoProperties.flipH) for (int k = 0; k < 4; k++) mvp[k] = -mvp[k];
+            if (clip.videoProperties.flipV) for (int k = 4; k < 8; k++) mvp[k] = -mvp[k];
+        }
         float opacity = readAtTime(clip, outputTimeSeconds, EditingActivity.VideoProperties.ValueType.Opacity)
                 * anim.opacity();
         float hue = readAtTime(clip, outputTimeSeconds, EditingActivity.VideoProperties.ValueType.Hue)
@@ -1147,6 +1153,11 @@ public class OpenGLEdit {
                 anim.warpTopWidth(), anim.warpBottomWidth(), anim.warpHeight(), anim.contrast());
         command.post = PostFx.from(anim, mvp, canvasWidth, canvasHeight);
         command.blendMode = ClipBlendMode.glId(clip.blendMode);
+        if (!isText) {
+            command.cropZoom = readAtTime(clip, outputTimeSeconds, EditingActivity.VideoProperties.ValueType.CropZoom);
+            command.cropPanX = readAtTime(clip, outputTimeSeconds, EditingActivity.VideoProperties.ValueType.CropPanX);
+            command.cropPanY = readAtTime(clip, outputTimeSeconds, EditingActivity.VideoProperties.ValueType.CropPanY);
+        }
         command.mask = maskFrameOf(clip, outputTimeSeconds, box[0], box[1]);
         if (clip.hasChromaKeys() && (clip.type == EditingActivity.ClipType.VIDEO || clip.type == EditingActivity.ClipType.IMAGE)) {
             command.chromaKeys = ChromaKeyframes.pack(clip, outputTimeSeconds, box[0], box[1]);

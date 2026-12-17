@@ -102,6 +102,7 @@ import com.vanvatcorporation.doubleclips.activities.editing.ClipEffectPicker;
 import com.vanvatcorporation.doubleclips.activities.editing.MaskEditController;
 import com.vanvatcorporation.doubleclips.activities.editing.MaskEditSpecificAreaScreen;
 import com.vanvatcorporation.doubleclips.activities.editing.ClipsEditSpecificAreaScreen;
+import com.vanvatcorporation.doubleclips.activities.editing.ClipCropWindow;
 import com.vanvatcorporation.doubleclips.activities.editing.EffectEditSpecificAreaScreen;
 import com.vanvatcorporation.doubleclips.activities.editing.ProjectFilesEditSpecificAreaScreen;
 import com.vanvatcorporation.doubleclips.activities.editing.TextEditSpecificAreaScreen;
@@ -150,6 +151,7 @@ import com.vanvatcorporation.doubleclips.commands.MoveTrackCommand;
 import com.vanvatcorporation.doubleclips.commands.MoveClipsCommand;
 import com.vanvatcorporation.doubleclips.commands.DeleteClipCommand;
 import com.vanvatcorporation.doubleclips.commands.SplitClipCommand;
+import com.vanvatcorporation.doubleclips.commands.FreezeFrameCommand;
 import com.vanvatcorporation.doubleclips.commands.BatchCommand;
 import com.vanvatcorporation.doubleclips.commands.base.CommandUtils;
 import com.vanvatcorporation.doubleclips.constants.Constants;
@@ -2287,6 +2289,14 @@ public class EditingActivity extends AppCompatActivityImpl {
         toolbarClip.findViewById(R.id.maskMediaButton).setOnClickListener(v -> {
             if (maskController != null) maskController.open();
         });
+        toolbarClip.findViewById(R.id.cropMediaButton).setOnClickListener(v -> showCropDialog(selectedClip));
+        toolbarClip.findViewById(R.id.freezeMediaButton).setOnClickListener(v -> freezeFrameAtPlayhead());
+        toolbarClip.findViewById(R.id.reverseMediaButton).setOnClickListener(v -> {
+            if (selectedClip == null) { new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_a_clip_first).show(); return; }
+            onReverseSwitched(!selectedClip.isReverse());
+        });
+        toolbarClip.findViewById(R.id.mirrorMediaButton).setOnClickListener(v -> showMirrorChoice());
+        toolbarClip.findViewById(R.id.rotateMediaButton).setOnClickListener(v -> rotateSelection90());
         toolbarClip.findViewById(R.id.chromaMediaButton).setOnClickListener(v -> {
             if (chromaController != null) chromaController.open();
         });
@@ -4591,7 +4601,8 @@ public class EditingActivity extends AppCompatActivityImpl {
             for (VideoProperties.ValueType type : VideoProperties.ValueType.CHANNELS) {
                 if (a.getValue(type) != b.getValue(type)) return false;
             }
-            return true;
+            if (a.valueCropZoom != b.valueCropZoom || a.valueCropPanX != b.valueCropPanX || a.valueCropPanY != b.valueCropPanY) return false;
+            return a.flipH == b.flipH && a.flipV == b.flipV;
         }
 
         boolean sameAs(KeyframeSnapshot other) {
@@ -4896,10 +4907,12 @@ public class EditingActivity extends AppCompatActivityImpl {
                     if (Math.abs(v - first) > KeyframeChannels.SAME_VALUE_TOLERANCE) { same = false; break; }
                 }
                 shown = same ? multiText(first) : "-";
+                sheet.multiFirst.put(type, first);
             }
             e.getValue().setText(shown);
             sheet.multiShown.put(type, shown);
         }
+        sheet.syncSliders();
         sheet.muteShown = populateMultiToggle(sheet.muteSpinner, sheet.muteRow, true);
         sheet.lockShown = populateMultiToggle(sheet.lockSpinner, sheet.lockRow, false);
     }
@@ -4936,7 +4949,25 @@ public class EditingActivity extends AppCompatActivityImpl {
             if (text.equals(sheet.multiShown.get(type)) || text.isEmpty() || text.equals("-")) continue;
             float edited = clampSheetValue(type, ParserHelper.TryParse(text, Float.NaN));
             if (Float.isNaN(edited)) continue;
+            // Uniform scale: the other axis moves by the same factor on each clip (unless its own box was edited too).
+            VideoProperties.ValueType partner = null;
+            if (sheet.isUniformScale() && (type == VideoProperties.ValueType.ScaleX || type == VideoProperties.ValueType.ScaleY)) {
+                partner = type == VideoProperties.ValueType.ScaleX ? VideoProperties.ValueType.ScaleY : VideoProperties.ValueType.ScaleX;
+                String partnerText = sheet.multiFields.get(partner).getText().toString().trim();
+                if (!partnerText.equals(sheet.multiShown.get(partner)) && !partnerText.isEmpty() && !partnerText.equals("-")) partner = null;
+            }
             for (Clip c : multiTargets(type)) {
+                if (partner != null) {
+                    float local0 = Math.min(Math.max(currentTime - c.startTime, 0f), c.duration);
+                    boolean inside0 = currentTime >= c.startTime - 0.001f && currentTime <= c.startTime + c.duration + 0.001f;
+                    float old = c.keyframes.getValueAtTime(c, currentTime, type), oldOther = c.keyframes.getValueAtTime(c, currentTime, partner);
+                    float followed = clampSheetValue(partner, Math.abs(old) < 1e-4f ? edited : oldOther * (edited / old));
+                    if (c.keyframes.isAnimated(partner)) {
+                        if (inside0) c.keyframes.setKey(partner, local0, followed, c, settings.frameRate, KEYFRAME_DEFAULT_EASING);
+                    } else {
+                        c.videoProperties.setValue(followed, partner);
+                    }
+                }
                 float local = Math.min(Math.max(currentTime - c.startTime, 0f), c.duration);
                 boolean inside = currentTime >= c.startTime - 0.001f && currentTime <= c.startTime + c.duration + 0.001f;
                 if (c.keyframes.isAnimated(type)) {
@@ -4969,74 +5000,102 @@ public class EditingActivity extends AppCompatActivityImpl {
         regeneratingTimelineRenderer();
     }
 
-    /** Internal crop / zoom / pan of one clip: its own picture is magnified inside its frame (not the media file). One undo step. */
-    private void showCropDialog(final Clip clip) {
-        if (clip == null || clip.videoProperties == null) return;
-        final VideoProperties vp = clip.videoProperties;
-        final float oz = vp.valueCropZoom, ox = vp.valueCropPanX, oy = vp.valueCropPanY;
-        final int pad = (int) (16 * getResources().getDisplayMetrics().density);
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(pad, pad, pad, 0);
-        final TextView zoomLabel = new TextView(this), panXLabel = new TextView(this), panYLabel = new TextView(this);
-        // Seek bars are integers: zoom 1.00..8.00 in 0.01 steps, pan -100..100 %.
-        final android.widget.SeekBar zoom = new android.widget.SeekBar(this), panX = new android.widget.SeekBar(this), panY = new android.widget.SeekBar(this);
-        zoom.setMax(700); zoom.setProgress(Math.round((oz - 1f) * 100f));
-        panX.setMax(200); panX.setProgress(Math.round(ox * 100f) + 100);
-        panY.setMax(200); panY.setProgress(Math.round(oy * 100f) + 100);
-        final Runnable apply = () -> {
-            vp.valueCropZoom = 1f + zoom.getProgress() / 100f;
-            vp.valueCropPanX = (panX.getProgress() - 100) / 100f;
-            vp.valueCropPanY = (panY.getProgress() - 100) / 100f;
-            zoomLabel.setText(getString(R.string.crop_zoom) + ": " + String.format(java.util.Locale.US, "%.2fx", vp.valueCropZoom));
-            panXLabel.setText(getString(R.string.crop_pan_x) + ": " + (panX.getProgress() - 100) + "%");
-            panYLabel.setText(getString(R.string.crop_pan_y) + ": " + (panY.getProgress() - 100) + "%");
-            panX.setEnabled(vp.hasCrop());
-            panY.setEnabled(vp.hasCrop());
-            if (timelineRenderer != null) timelineRenderer.renderNow(currentTime);
-        };
-        android.widget.SeekBar.OnSeekBarChangeListener live = new android.widget.SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(android.widget.SeekBar b, int p, boolean user) { apply.run(); }
-            @Override public void onStartTrackingTouch(android.widget.SeekBar b) { }
-            @Override public void onStopTrackingTouch(android.widget.SeekBar b) { }
-        };
-        zoom.setOnSeekBarChangeListener(live); panX.setOnSeekBarChangeListener(live); panY.setOnSeekBarChangeListener(live);
-        TextView hint = new TextView(this);
-        hint.setText(R.string.crop_hint);
-        hint.setTextSize(12);
-        box.addView(zoomLabel); box.addView(zoom);
-        box.addView(panXLabel); box.addView(panX);
-        box.addView(panYLabel); box.addView(panY);
-        box.addView(hint);
-        apply.run();
-        new android.app.AlertDialog.Builder(this)
-                .setTitle(R.string.crop_zoom_pan)
-                .setView(box)
-                .setPositiveButton(android.R.string.ok, (d, w) -> {
-                    final float nz = vp.valueCropZoom, nx = vp.valueCropPanX, ny = vp.valueCropPanY;
-                    if (nz == oz && nx == ox && ny == oy) return;
-                    executeCommand(new TransformGestureCommand("Crop / Zoom / Pan",
-                            () -> { vp.valueCropZoom = nz; vp.valueCropPanX = nx; vp.valueCropPanY = ny; if (timelineRenderer != null) timelineRenderer.renderNow(currentTime); },
-                            () -> { vp.valueCropZoom = oz; vp.valueCropPanX = ox; vp.valueCropPanY = oy; if (timelineRenderer != null) timelineRenderer.renderNow(currentTime); }));
-                    Timeline.saveTimeline(this, timeline, properties, settings);
-                })
-                .setNeutralButton(R.string.crop_reset, (d, w) -> {
-                    final float rz = oz, rx = ox, ry = oy;
-                    if (rz == 1f && rx == 0f && ry == 0f) { apply.run(); return; }
-                    executeCommand(new TransformGestureCommand("Crop / Zoom / Pan",
-                            () -> { vp.valueCropZoom = 1f; vp.valueCropPanX = 0f; vp.valueCropPanY = 0f; if (timelineRenderer != null) timelineRenderer.renderNow(currentTime); },
-                            () -> { vp.valueCropZoom = rz; vp.valueCropPanX = rx; vp.valueCropPanY = ry; if (timelineRenderer != null) timelineRenderer.renderNow(currentTime); }));
-                    Timeline.saveTimeline(this, timeline, properties, settings);
-                })
-                .setNegativeButton(android.R.string.cancel, (d, w) -> {
-                    vp.valueCropZoom = oz; vp.valueCropPanX = ox; vp.valueCropPanY = oy;
-                    if (timelineRenderer != null) timelineRenderer.renderNow(currentTime);
-                })
-                .setOnCancelListener(d -> {
-                    vp.valueCropZoom = oz; vp.valueCropPanX = ox; vp.valueCropPanY = oy;
-                    if (timelineRenderer != null) timelineRenderer.renderNow(currentTime);
+    // ---- quick picture actions (Freeze frame, Mirror, Rotate 90) ----------------------------------------------------
+
+    /** The clips the quick actions work on: the multi-selection, else the selected clip; pictures only (video, image). */
+    private List<Clip> pictureTargets() {
+        List<Clip> out = new ArrayList<>();
+        if (selectedClips != null && selectedClips.size() > 1) {
+            for (Clip c : selectedClips) if (c != null && (c.type == ClipType.VIDEO || c.type == ClipType.IMAGE)) out.add(c);
+        } else if (selectedClip != null && (selectedClip.type == ClipType.VIDEO || selectedClip.type == ClipType.IMAGE)) {
+            out.add(selectedClip);
+        }
+        return out;
+    }
+
+    /** One undo step over the properties and keyframes of {@code clips}. */
+    private void editPictures(String name, List<Clip> clips, java.util.function.Consumer<Clip> edit) {
+        if (clips.isEmpty()) {
+            new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_a_clip_first).show();
+            return;
+        }
+        final Map<Clip, KeyframeSnapshot> before = new java.util.IdentityHashMap<>();
+        for (Clip c : clips) before.put(c, KeyframeSnapshot.of(c));
+        for (Clip c : clips) edit.accept(c);
+        final Map<Clip, KeyframeSnapshot> after = new java.util.IdentityHashMap<>();
+        boolean changed = false;
+        for (Clip c : clips) {
+            after.put(c, KeyframeSnapshot.of(c));
+            if (!before.get(c).sameAs(after.get(c))) changed = true;
+        }
+        if (!changed) return;
+        executeCommand(new TransformGestureCommand(name,
+                () -> { for (Clip c : clips) { after.get(c).restoreInto(c); keyframesRestored(c); } },
+                () -> { for (Clip c : clips) { before.get(c).restoreInto(c); keyframesRestored(c); } }));
+        Timeline.saveTimeline(this, timeline, properties, settings);
+    }
+
+    private void showMirrorChoice() {
+        final List<Clip> clips = pictureTargets();
+        if (clips.isEmpty()) {
+            new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_a_clip_first).show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setItems(new CharSequence[]{getString(R.string.quick_mirror_h), getString(R.string.quick_mirror_v)}, (d, which) -> {
+                    final boolean horizontal = which == 0;
+                    final boolean target = !(horizontal ? clips.get(0).videoProperties.flipH : clips.get(0).videoProperties.flipV);
+                    editPictures(getString(horizontal ? R.string.quick_mirror_h : R.string.quick_mirror_v), clips, c -> {
+                        if (horizontal) c.videoProperties.flipH = target; else c.videoProperties.flipV = target;
+                    });
                 })
                 .show();
+    }
+
+    /** Turns the picture a quarter turn clockwise (keyframes of the rotation turn with it). */
+    private void rotateSelection90() {
+        editPictures("Rotate 90", pictureTargets(), c -> {
+            VideoProperties.ValueType rot = VideoProperties.ValueType.Rot;
+            c.videoProperties.setValue(c.videoProperties.getValue(rot) + 90f, rot);
+            for (Keyframe k : c.keyframes.keyframes) {
+                if (k.animates(rot) && k.value != null) k.value.setValue(k.value.getValue(rot) + 90f, rot);
+            }
+        });
+    }
+
+    /** Freeze frame: holds the picture at the playhead for 3 s (the clip is cut there and the track ripples). */
+    private void freezeFrameAtPlayhead() {
+        Clip clip = selectedClip;
+        if (!FreezeFrameCommand.canFreeze(clip, currentTime)) {
+            new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_a_clip_first).show();
+            return;
+        }
+        executeCommand(new FreezeFrameCommand(this, clip, currentTime, FreezeFrameCommand.DEFAULT_HOLD));
+        scheduleGroupMarkRefresh();
+        Timeline.saveTimeline(this, timeline, properties, settings);
+    }
+
+    /**
+     * Internal crop / zoom / pan of one clip, in a window of its own with keyframes (see ClipCropWindow): its own picture is magnified
+     * inside its frame (not the media file). Cancel puts everything back; OK is one undo step.
+     */
+    private void showCropDialog(final Clip clip) {
+        if (clip == null || (clip.type != ClipType.VIDEO && clip.type != ClipType.IMAGE)) return;
+        final KeyframeSnapshot before = KeyframeSnapshot.of(clip);
+        new ClipCropWindow(this, clip, properties.getProjectPath(), currentTime, new ClipCropWindow.Host() {
+            @Override public void changed() { if (timelineRenderer != null) timelineRenderer.renderNow(currentTime); }
+            @Override public void closed(boolean ok) {
+                if (ok) {
+                    commitKeyframeEdit("Crop / Zoom / Pan", clip, before);
+                    Timeline.saveTimeline(EditingActivity.this, timeline, properties, settings);
+                } else {
+                    before.restoreInto(clip);
+                    keyframesRestored(clip);
+                }
+            }
+            @Override public int frameRate() { return settings.frameRate; }
+            @Override public EasingType easing() { return KEYFRAME_DEFAULT_EASING; }
+        }).show();
     }
 
     // ---- In / Out animation strength (0 ... 2x, with a keyframe diamond) ----------------------------------------
@@ -9510,6 +9569,11 @@ frameRate = 60;
         public float valueCropPanX = 0f;
         @Expose
         public float valueCropPanY = 0f;
+        /** Mirror of THIS clip's picture (left/right, top/bottom); not keyframed. */
+        @Expose
+        public boolean flipH = false;
+        @Expose
+        public boolean flipV = false;
         public boolean hasCrop() { return valueCropZoom > 1.0001f; }
         @Expose
         public float valuePivotY;
@@ -9599,6 +9663,8 @@ frameRate = 60;
             this.valueCropZoom = properties.valueCropZoom;
             this.valueCropPanX = properties.valueCropPanX;
             this.valueCropPanY = properties.valueCropPanY;
+            this.flipH = properties.flipH;
+            this.flipV = properties.flipV;
             this.valuePosY = properties.valuePosY;
             this.valueRot = properties.valueRot;
             this.valueScaleX = properties.valueScaleX;
@@ -9679,6 +9745,12 @@ frameRate = 60;
                     return valueAnimInStrength;
                 case AnimOutStrength:
                     return valueAnimOutStrength;
+                case CropZoom:
+                    return valueCropZoom;
+                case CropPanX:
+                    return valueCropPanX;
+                case CropPanY:
+                    return valueCropPanY;
                 default:
                     if (valueType.isChroma()) return valueChroma == null ? 0f : valueChroma[valueType.chromaIndex()];
                     return 1;
@@ -9762,6 +9834,15 @@ frameRate = 60;
                 case AnimOutStrength:
                     valueAnimOutStrength = v;
                     break;
+                case CropZoom:
+                    valueCropZoom = v;
+                    break;
+                case CropPanX:
+                    valueCropPanX = v;
+                    break;
+                case CropPanY:
+                    valueCropPanY = v;
+                    break;
                 default:
                     if (valueType.isChroma()) {
                         if (valueChroma == null) {
@@ -9802,6 +9883,8 @@ frameRate = 60;
             AudioGain, AudioPan, AudioLeft, AudioRight, AudioPitch,
             /** The strength of the In / Out animation: like Strength, not in CHANNELS; only a keyframe that names one holds it. */
             AnimInStrength, AnimOutStrength,
+            /** The internal crop (zoom, pan X, pan Y): like the strengths, not in CHANNELS; only a keyframe that names one holds it. */
+            CropZoom, CropPanX, CropPanY,
             // The chroma-key sliders (see ChromaKey), one per key per slider: the LAST constants, in this order, which isChroma() and
             // chromaIndex() rely on. Not in CHANNELS either: only a keyframe that names one holds it. Raising ChromaKey.MAX_KEYS
             // needs a group more here.
@@ -9864,6 +9947,9 @@ frameRate = 60;
                 for (ValueType type : AUDIO_TYPES) if (type.channelName().equals(channelName)) return type;
                 if (AnimInStrength.channelName().equals(channelName)) return AnimInStrength;
                 if (AnimOutStrength.channelName().equals(channelName)) return AnimOutStrength;
+                if (CropZoom.channelName().equals(channelName)) return CropZoom;
+                if (CropPanX.channelName().equals(channelName)) return CropPanX;
+                if (CropPanY.channelName().equals(channelName)) return CropPanY;
                 if (channelName != null && channelName.startsWith(KeyframeChannels.CHROMA_PREFIX)) {
                     for (ValueType type : values()) if (type.isChroma() && type.channelName().equals(channelName)) return type;
                 }
@@ -9889,6 +9975,9 @@ frameRate = 60;
                     case AudioPitch: return "Audio pitch";
                     case AnimInStrength: return "In animation strength";
                     case AnimOutStrength: return "Out animation strength";
+                    case CropZoom: return "Crop zoom";
+                    case CropPanX: return "Crop pan X";
+                    case CropPanY: return "Crop pan Y";
                     default:
                         if (isChroma()) {
                             String[] params = {"intensity", "shadow", "feather edge", "clean up edge"};

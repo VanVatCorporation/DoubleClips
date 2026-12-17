@@ -657,4 +657,15 @@
     <string name="properties_simple">Simple</string>
     <string name="properties_advanced">Advanced</string>
     <string name="uniform_scale">Uniform scale</string>
+    <string name="crop_key_prev">Previous keyframe</string>
+    <string name="crop_key_next">Next keyframe</string>
+    <string name="crop_key_add">Add keyframe</string>
+    <string name="crop_key_remove">Remove keyframe</string>
+    <string name="quick_freeze">Freeze</string>
+    <string name="quick_reverse">Reverse</string>
+    <string name="quick_mirror">Mirror</string>
+    <string name="quick_rotate">Rotate</string>
+    <string name="quick_mirror_h">Mirror left / right</string>
+    <string name="quick_mirror_v">Mirror top / bottom</string>
+    <string name="quick_crop">Crop</string>
 </resources>
