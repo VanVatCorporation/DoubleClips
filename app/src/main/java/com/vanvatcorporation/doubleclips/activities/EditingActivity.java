@@ -96,6 +96,7 @@ import com.vanvatcorporation.doubleclips.ClipMask;
 import com.vanvatcorporation.doubleclips.ClipMaskResolver;
 import com.vanvatcorporation.doubleclips.OpenGLEdit;
 import com.vanvatcorporation.doubleclips.activities.editing.AnimationPackDialog;
+import com.vanvatcorporation.doubleclips.activities.editing.AnimationPicker;
 import com.vanvatcorporation.doubleclips.activities.editing.BaseEditSpecificAreaScreen;
 import com.vanvatcorporation.doubleclips.activities.editing.ClipEditSpecificAreaScreen;
 import com.vanvatcorporation.doubleclips.activities.editing.ClipEffectPicker;
@@ -6543,6 +6544,25 @@ public class EditingActivity extends AppCompatActivityImpl {
         return best[0];
     }
 
+    /**
+     * Where a trim handle lands: {@code time}, or the playhead / the edge of a clip near it on this track and its neighbours (the
+     * same threshold as a clip drag). Their edges are on frames, so the release, which settles on frames, leaves it there.
+     */
+    float snapTrimEdge(Clip clip, float time) {
+        float threshold = Constants.TRACK_CLIPS_SNAP_THRESHOLD_PIXEL / pixelsPerSecond;
+        float[] best = {0f, Float.MAX_VALUE};
+        considerSnap(best, currentTime - time, threshold);
+        int first = Math.max(0, clip.trackIndex - 1), last = Math.min(timeline.tracks.size() - 1, clip.trackIndex + 1);
+        for (int j = first; j <= last; j++) {
+            for (Clip other : timeline.tracks.get(j).clips) {
+                if (other == clip) continue;
+                considerSnap(best, other.startTime - time, threshold);
+                considerSnap(best, other.startTime + other.duration - time, threshold);
+            }
+        }
+        return time + best[0];
+    }
+
     private static void considerSnap(float[] best, float adjustment, float threshold) {
         float size = Math.abs(adjustment);
         if (size < threshold && size < best[1]) {
@@ -8310,7 +8330,6 @@ public class EditingActivity extends AppCompatActivityImpl {
 
             leftHandle.setOnTouchListener(
                     new View.OnTouchListener() {
-                        float dX;
                         // Where the drag started: a speed curve is integrated from the START of the drag (one number per press, not a sum of
                         // small steps), with the map frozen then. Same as Desktop's trim handles.
                         float downX, startTime0, duration0, startTrim0, endTrim0;
@@ -8322,7 +8341,6 @@ public class EditingActivity extends AppCompatActivityImpl {
                             int maxWidth = (int) (clip.fullSpeedDuration() * pixelsPerSecond);
                             switch (event.getAction()) {
                                 case MotionEvent.ACTION_DOWN:
-                                    dX = event.getRawX();
                                     downX = event.getRawX();
                                     startTime0 = clip.startTime;
                                     duration0 = clip.duration;
@@ -8333,13 +8351,14 @@ public class EditingActivity extends AppCompatActivityImpl {
                                 case MotionEvent.ACTION_MOVE:
                                     timelineScroll.requestDisallowInterceptTouchEvent(true);
 
-                                    float deltaX = event.getRawX() - dX;
-                                    dX = event.getRawX();
+                                    // Where the edge goes: the finger's way from where it landed, caught by the playhead or a clip.
+                                    float edge = activity.snapTrimEdge(clip, startTime0 + (event.getRawX() - downX) / pixelsPerSecond);
+                                    float deltaX = (edge - clip.startTime) * pixelsPerSecond;
 
                                     if ((type == ClipType.VIDEO || type == ClipType.AUDIO) && map0 != null) {
                                         // The handle moves in TIMELINE seconds; the trim is in SOURCE seconds (they differ when the speed
                                         // is not 1, and a curve needs the integral). Measured from where the drag began.
-                                        float delta = (event.getRawX() - downX) / pixelsPerSecond;
+                                        float delta = edge - startTime0;
                                         delta = Math.min(duration0 - MIN_CLIP_DURATION, delta);
                                         delta = Math.max(-startTime0, delta); // the clip never starts before 0 on the timeline (Desktop)
                                         double source = map0.sourceOffset(delta);
@@ -8431,7 +8450,6 @@ public class EditingActivity extends AppCompatActivityImpl {
 
             rightHandle.setOnTouchListener(
                     new View.OnTouchListener() {
-                        float dX;
                         // Where the drag started: a speed curve is integrated from the START of the drag (one number per press, not a sum of
                         // small steps), with the map frozen then. Same as Desktop's trim handles.
                         float downX, startTime0, duration0, startTrim0, endTrim0;
@@ -8444,7 +8462,6 @@ public class EditingActivity extends AppCompatActivityImpl {
                             switch (event.getAction())
                             {
                                 case MotionEvent.ACTION_DOWN:
-                                    dX = event.getRawX();
                                     downX = event.getRawX();
                                     startTime0 = clip.startTime;
                                     duration0 = clip.duration;
@@ -8455,11 +8472,12 @@ public class EditingActivity extends AppCompatActivityImpl {
                                 case MotionEvent.ACTION_MOVE:
                                     timelineScroll.requestDisallowInterceptTouchEvent(true);
 
-                                    float deltaX = event.getRawX() - dX;
-                                    dX = event.getRawX();
+                                    // Where the edge goes: the finger's way from where it landed, caught by the playhead or a clip.
+                                    float edge = activity.snapTrimEdge(clip, startTime0 + duration0 + (event.getRawX() - downX) / pixelsPerSecond);
+                                    float deltaX = (edge - (clip.startTime + clip.duration)) * pixelsPerSecond;
 
                                     if ((type == ClipType.VIDEO || type == ClipType.AUDIO) && map0 != null) {
-                                        float delta = (event.getRawX() - downX) / pixelsPerSecond;
+                                        float delta = edge - (startTime0 + duration0);
                                         delta = Math.max(-(duration0 - MIN_CLIP_DURATION), delta);
                                         double base = map0.sourceOffset(duration0);
                                         double source = map0.sourceOffset(duration0 + delta) - base; // source the drag adds (+) or gives back (-)

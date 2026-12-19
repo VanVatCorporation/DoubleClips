@@ -15,6 +15,7 @@ import com.vanvatcorporation.doubleclips.AppLanguage;
 import com.vanvatcorporation.doubleclips.R;
 import com.vanvatcorporation.doubleclips.assets.HiddenContentSheet;
 import com.vanvatcorporation.doubleclips.dynamiclibs.auth.RetrofitClient;
+import com.vanvatcorporation.doubleclips.helper.FastSpeedup;
 import com.vanvatcorporation.doubleclips.manager.LoggingManager;
 import com.vanvatcorporation.drivekit.DriveClient;
 import com.vanvatcorporation.drivekit.Models;
@@ -36,6 +37,25 @@ public class SettingsFragment extends PreferenceFragmentCompat {
         pref.setOnPreferenceClickListener(p -> {
             startActivity(new android.content.Intent(requireContext(), com.vanvatcorporation.doubleclips.activities.LicensesActivity.class));
             return true;
+        });
+    }
+
+    /** "Fast speedup" (FastSpeedup): a number typed in a dialog; anything that isn't one is not kept. */
+    private void setUpFastSpeedup() {
+        androidx.preference.EditTextPreference pref = findPreference(FastSpeedup.KEY);
+        if (pref == null) return;
+        pref.setOnBindEditTextListener(field -> {
+            field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+            field.setSelectAllOnFocus(true);
+        });
+        pref.setSummaryProvider(p -> {
+            float speed = FastSpeedup.speed(requireContext());
+            return speed <= 0 ? getString(R.string.fast_speedup_off) : getString(R.string.fast_speedup_summary, FastSpeedup.format(speed));
+        });
+        pref.setOnPreferenceChangeListener((p, typed) -> {
+            float speed = FastSpeedup.parse(String.valueOf(typed));
+            if (speed >= 0) pref.setText(FastSpeedup.format(speed));
+            return false;                               // saved by setText, tidied up
         });
     }
 
@@ -63,6 +83,7 @@ public class SettingsFragment extends PreferenceFragmentCompat {
         setUpHiddenContent();
         setUpLicenses();
         setUpTerms();
+        setUpFastSpeedup();
 
         ListPreference themePref = findPreference("theme_mode");
         if (themePref != null) {

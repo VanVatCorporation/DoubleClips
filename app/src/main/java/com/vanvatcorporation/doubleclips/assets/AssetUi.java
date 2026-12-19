@@ -53,14 +53,15 @@ public final class AssetUi {
         }
     }
 
-    /** 1.4 MB, 820 KB, 312 B. */
+    /** 2.4 GB, 1.4 MB, 820 KB, 312 B (also the project cards). */
     public static String size(long bytes) {
         if (bytes < 1024) return bytes + " B";
         double kb = bytes / 1024.0;
         if (kb < 1024) return String.format(Locale.ROOT, kb < 10 ? "%.1f KB" : "%.0f KB", kb);
         double mb = kb / 1024.0;
         if (mb < 1024) return String.format(Locale.ROOT, mb < 10 ? "%.1f MB" : "%.0f MB", mb);
-        return String.format(Locale.ROOT, "%.1f GB", mb / 1024.0);
+        double gb = mb / 1024.0;
+        return gb < 1024 ? String.format(Locale.ROOT, "%.1f GB", gb) : String.format(Locale.ROOT, "%.1f TB", gb / 1024.0);
     }
 
     /** 980, 1.2K, 3.4M. */

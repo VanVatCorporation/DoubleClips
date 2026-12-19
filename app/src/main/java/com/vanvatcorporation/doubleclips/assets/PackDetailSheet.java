@@ -38,7 +38,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * One pack: its assets, heart / bookmark / comments, Report, and "Add to project" which puts every asset into
+ * One pack: its assets, heart / bookmark / comments, Share, Report, and "Add to project" which puts every asset into
  * Clips/&lt;pack name&gt;/&lt;asset name_author&gt;/ of the open project (or of a project the user picks, on the Assets tab).
  */
 final class PackDetailSheet {
@@ -53,7 +53,7 @@ final class PackDetailSheet {
 
     private static final class Screen {
         final Activity activity;
-        final boolean mine;
+        boolean mine;
         final AssetTarget target;
         final AssetDetailSheet.ProjectsProvider projects;
         final Runnable onChanged;
@@ -64,7 +64,7 @@ final class PackDetailSheet {
         final ProgressBar progress;
         CommunityPack pack;
         MaterialButton heart, bookmark, comments, addButton;
-        boolean hearted, bookmarked, busy;
+        boolean hearted, bookmarked, busy, loaded;
         int heartCount, bookmarkCount;
         AtomicBoolean cancel = new AtomicBoolean(false);
 
@@ -103,10 +103,11 @@ final class PackDetailSheet {
             // the card has no assets: ask for the whole pack
             final AssetsClient client = AssetsSession.get(activity);
             final String id = pack.id;
+            final boolean signedIn = AssetsSession.hasSession(activity);
             IO.execute(() -> {
                 try {
-                    CommunityPack full = client.pack(id);
-                    ui.post(() -> { pack = full; draw(); loadStates(); });
+                    CommunityPack full = client.openPack(id, signedIn);
+                    ui.post(() -> { pack = full; mine |= full.mine; loaded = true; draw(); loadStates(); });
                 } catch (Exception e) {
                     final String m = e.getMessage() == null ? e.toString() : e.getMessage();
                     ui.post(() -> showNotice(m, true));
@@ -143,8 +144,8 @@ final class PackDetailSheet {
             title.setTypeface(title.getTypeface(), android.graphics.Typeface.BOLD);
             body.addView(title);
             TextView by = new TextView(c);
-            by.setText((pack.ownerName == null || pack.ownerName.isEmpty() ? "" : c.getString(R.string.packs_by, pack.ownerName) + " · ")
-                    + c.getString(R.string.packs_meta, "↓ " + AssetUi.count(pack.downloads), pack.itemCount));
+            by.setText((mine ? PackUi.visibilityName(c, pack.visibility) + " · " : "") + (pack.ownerName == null || pack.ownerName.isEmpty() ? "" : c.getString(R.string.packs_by, pack.ownerName) + " · ")
+                    + "↓ " + AssetUi.count(pack.downloads) + " · " + PackUi.countText(c, pack.itemCount));
             by.setAlpha(0.7f);
             body.addView(by);
             if (pack.description != null && !pack.description.trim().isEmpty()) {
@@ -179,7 +180,8 @@ final class PackDetailSheet {
                 c.startActivity(AssetCommentsActivity.intentForPack(c, pack));
             });
             drawSocial();
-            body.addView(social);
+            // nobody else can see a private collection: nothing to like, save or discuss
+            if (!CommunityPack.PRIVATE.equals(pack.visibility)) body.addView(social);
 
             addButton = new MaterialButton(c);
             addButton.setText(R.string.packs_add);
@@ -190,11 +192,20 @@ final class PackDetailSheet {
             body.addView(notice);
             notice.setVisibility(View.GONE);
 
+            if (mine || pack.shareUrl != null) {
+                MaterialButton share = new MaterialButton(c, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+                share.setText(R.string.packs_share);
+                share.setIconResource(R.drawable.baseline_link_24);
+                share.setEnabled(loaded);
+                share.setOnClickListener(v -> share());
+                body.addView(share);
+            }
             if (mine) {
                 LinearLayout owner = new LinearLayout(c);
                 owner.setOrientation(LinearLayout.HORIZONTAL);
                 MaterialButton edit = new MaterialButton(c, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
                 edit.setText(R.string.packs_edit);
+                edit.setEnabled(loaded);        // the editor needs every asset id, or saving would drop the missing ones
                 edit.setOnClickListener(v -> PackEditorSheet.show(activity, pack, () -> { dialog.dismiss(); if (onChanged != null) onChanged.run(); }));
                 MaterialButton delete = new MaterialButton(c, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
                 delete.setText(R.string.packs_delete);
@@ -209,9 +220,10 @@ final class PackDetailSheet {
                 body.addView(report);
             }
 
-            if (pack.items.isEmpty() && pack.itemCount == 0) {
+            if (loaded && pack.items.isEmpty()) {
                 TextView none = new TextView(c);
-                none.setText("review".equals(pack.state) ? c.getString(R.string.packs_review) : c.getString(R.string.packs_nothing_shown));
+                none.setText("review".equals(pack.state) ? c.getString(R.string.packs_review) 
+                        : c.getString(mine && pack.assetIds.isEmpty() ? R.string.packs_empty_mine : R.string.packs_nothing_shown));
                 none.setPadding(0, PackUi.dp(c, 12), 0, 0);
                 body.addView(none);
             }
@@ -258,6 +270,39 @@ final class PackDetailSheet {
                     });
                 }
             });
+        }
+
+        /** The system share sheet with the link; a private collection first has to be opened to people with the link. */
+        void share() {
+            if (pack.shareUrl != null) { sendLink(pack.shareUrl); return; }
+            new AlertDialog.Builder(activity)
+                    .setMessage(R.string.packs_share_private)
+                    .setPositiveButton(android.R.string.ok, (d, w) -> {
+                        final AssetsClient client = AssetsSession.get(activity);
+                        IO.execute(() -> {
+                            try {
+                                client.setPackVisibility(pack.id, CommunityPack.UNLISTED);
+                                CommunityPack now = client.openPack(pack.id, true);
+                                ui.post(() -> {
+                                    pack = now;
+                                    draw();
+                                    if (now.shareUrl != null && dialog.isShowing()) sendLink(now.shareUrl);
+                                    if (onChanged != null) onChanged.run();
+                                });
+                            } catch (Exception e) {
+                                final String m = e.getMessage() == null ? e.toString() : e.getMessage();
+                                ui.post(() -> showNotice(m, true));
+                            }
+                        });
+                    })
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+        }
+
+        void sendLink(String url) {
+            android.content.Intent send = new android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(android.content.Intent.EXTRA_SUBJECT, pack.title).putExtra(android.content.Intent.EXTRA_TEXT, url);
+            activity.startActivity(android.content.Intent.createChooser(send, pack.title));
         }
 
         void confirmDelete() {

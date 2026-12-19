@@ -29,7 +29,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Packs: curated lists of community assets. Browse (search, newest / most added), Liked, Saved and Mine (with "New pack"). A row opens
+ * Packs ("collections" on the screens): curated lists of community assets. Browse (search, newest / most added), Liked, Saved and Mine (with "New collection"). A row opens
  * {@link PackDetailSheet}. Opened from the Packs chip of the Assets browser, in the tab and in the editor (with the open project as
  * {@link AssetTarget}).
  */
@@ -94,7 +94,11 @@ public final class PacksSheet {
             search.setHint(R.string.packs_search_hint);
             search.setSingleLine(true);
             search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-            search.setOnEditorActionListener((v, action, e) -> { start(); return true; });
+            search.setOnEditorActionListener((v, action, e) -> {
+                String id = CommunityPack.idFromLink(search.getText().toString());
+                if (id == null) start(); else openLink(id);
+                return true;
+            });
             root.addView(search);
 
             newButton = new MaterialButton(activity);
@@ -140,6 +144,28 @@ public final class PacksSheet {
         void setStatus(String text) {
             status.setText(text == null ? "" : text);
             status.setVisibility(text == null || text.isEmpty() ? View.GONE : View.VISIBLE);
+        }
+
+        /** A pasted link opens its collection instead of searching for the text. */
+        void openLink(String id) {
+            setStatus(activity.getString(R.string.packs_loading));
+            final AssetsClient client = AssetsSession.get(activity);
+            final boolean signedIn = AssetsSession.hasSession(activity);
+            IO.execute(() -> {
+                try {
+                    CommunityPack p = client.openPack(id, signedIn);
+                    ui.post(() -> {
+                        if (!dialog.isShowing()) return;
+                        setStatus(null);
+                        search.setText("");
+                        PackDetailSheet.show(activity, p, p.mine, target, projects, () -> start());
+                    });
+                } catch (Exception e) {
+                    final String message = e instanceof com.vanvatcorporation.drivekit.DriveException && ((com.vanvatcorporation.drivekit.DriveException) e).status == 404
+                            ? activity.getString(R.string.packs_link_gone) : e.getMessage() == null ? e.toString() : e.getMessage();
+                    ui.post(() -> setStatus(message));
+                }
+            });
         }
 
         void start() {

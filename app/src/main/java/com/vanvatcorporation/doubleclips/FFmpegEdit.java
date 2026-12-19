@@ -193,6 +193,7 @@ public class FFmpegEdit {
                             && !templateSettings.isTemplateCommand;
                     cmd.append(templateSettings.isTemplateCommand ? "" : frameFilter)
                             .append(addHwAccel ? "-hwaccel " + hardwareAcceleratedName + " " : "")
+                            .append(templateSettings.isTemplateCommand ? "" : keyframesOnlyOption(context, clip, inputPath, (int) templateSettings.settings.getFrameRate()))
                             .append("-i \"").append(inputPath).append("\" ");
 
                     if (clip.type == EditingActivity.ClipType.VIDEO && clip.removeBackground) {
@@ -336,6 +337,8 @@ public class FFmpegEdit {
                                      .append("[v-raw-").append(clipIndex).append("][v-mask-").append(clipIndex).append("]alphamerge,");
                     } else {
                         filterComplex.append("[").append(sourceInputIndex).append(":v]").append(trimFilter).append(",");
+                        if (!templateSettings.isTemplateCommand && !templateSettings.isTrimAllowed)
+                            filterComplex.append(fastClipSelect(clip, (int) templateSettings.settings.getFrameRate()));
                     }
 
 
@@ -803,6 +806,11 @@ public class FFmpegEdit {
         } else {
             cmd.append("-map \"").append((mapTag != null ? mapTag.tag : "[base]")).append("\" ")
                     .append(audioMaps);
+            // A sped up clip's stream still "ends" at its source's time, and the fps filter repeats the last picture up to there
+            // (a 480x clip of 9.5 s would go on for 4560 s), so the length is said here.
+            if (!templateSettings.isTemplateCommand) {
+                cmd.append(" -t ").append(String.format(java.util.Locale.US, "%.6f", templateSettings.timeline.duration));
+            }
         }
         cmd.append(" -threads 0");
 
@@ -874,6 +882,82 @@ public class FFmpegEdit {
     private static final int BLUR_SUBFRAMES = 4;
     /** FFmpeg repeats the blend at most this many times for the clip's Speed setting. */
     private static final int BLUR_MAX_REPEATS = 4;
+
+    /** From this speed on the frames no output frame shows are dropped before the filters ({@link #fastClipSelect}). */
+    private static final double FAST_CLIP_SPEED = 4.0;
+
+    /**
+     * How many source seconds one output frame moves on in a fast clip (the slowest part of a speed curve counts), or 0 when the
+     * clip needs all of its frames: it isn't fast, or its in-between frames are used (optical flow, motion blur, a background mask).
+     */
+    private static double fastClipStep(EditingActivity.Clip clip, int projectFps) {
+        if (clip.type != EditingActivity.ClipType.VIDEO || projectFps <= 0 || clip.removeBackground || clip.hasOpticalFlow()
+                || !motionBlurFilters(clip, projectFps).isEmpty()) return 0;
+        ClipTimeMap map = clip.timeMapSnapshot();
+        double slowest = map.speedAt(0);
+        if (!map.isConstant()) for (int i = 1; i <= 200; i++) slowest = Math.min(slowest, map.speedAt(clip.duration * i / 200.0));
+        return slowest < FAST_CLIP_SPEED ? 0 : slowest / projectFps;
+    }
+
+    /**
+     * {@code select=...,} for a fast clip, else "". At 480x one source frame in 480 is shown; without this every one of them went
+     * through the scale, rotate and color filters first. Constant speed: the first frame of each step stays and is stamped with the
+     * step's own time, because the overlay shows the last frame stamped at or before the output frame's time (a keyframe a little
+     * after it would come one output frame late). A speed curve keeps four frames per step of its slowest part, as they are.
+     */
+    private static String fastClipSelect(EditingActivity.Clip clip, int projectFps) {
+        double step = fastClipStep(clip, projectFps);
+        if (step <= 0) return "";
+        boolean constant = clip.timeMapSnapshot().isConstant();
+        if (!constant) step /= 4;
+        String length = String.format(java.util.Locale.US, "%.9f", step);
+        // 2 ms of slack: an mkv's times are rounded to milliseconds
+        String at = "floor((%s-" + clip.startClipTrim + "+0.002)/" + length + ")";
+        String select = "select='isnan(prev_selected_t)+gt(" + at.replace("%s", "t") + "," + at.replace("%s", "prev_selected_t") + ")',";
+        return constant ? select + "setpts='(" + clip.startClipTrim + "+" + at.replace("%s", "T") + "*" + length + ")/TB'," : select;
+    }
+
+    /**
+     * The input option that decodes keyframes only, for a clip so fast that they are dense enough: an output frame moves on a
+     * second or more and a keyframe comes at least four times as often, so it is a quarter of an output frame off at most (the
+     * OpenGL engine's rule too, see OpenGLEditNative). "" when the clip needs the frames in between.
+     */
+    private static String keyframesOnlyOption(Context context, EditingActivity.Clip clip, String path, int projectFps) {
+        double step = fastClipStep(clip, projectFps);
+        if (step <= 0 || step < com.vanvatcorporation.doubleclips.helper.FastSpeedup.minStep(context, projectFps) - 1e-6) return "";
+        double from = clip.startClipTrim, to = from + clip.timeMapSnapshot().sourceOffset(clip.duration);
+        return longestKeyframeGap(path, from, to) <= step / 4 ? "-skip_frame:v nokey " : "";
+    }
+
+    /**
+     * The longest stretch without a keyframe found between two times of a video, in seconds. Only looked at in 24 places: reading a
+     * long recording's whole index through MediaExtractor would take too long. Infinity when it can't be told.
+     */
+    private static double longestKeyframeGap(String path, double from, double to) {
+        android.media.MediaExtractor extractor = new android.media.MediaExtractor();
+        try {
+            extractor.setDataSource(path);
+            int track = com.vanvatcorporation.doubleclips.utils.MediaCompat.selectVideoTrack(extractor);
+            if (track < 0) return Double.POSITIVE_INFINITY;
+            extractor.selectTrack(track);
+            double longest = 0;
+            for (int i = 0; i < 24; i++) {
+                long at = (long) ((from + (to - from) * i / 24.0) * 1_000_000.0);
+                extractor.seekTo(at, android.media.MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+                long before = extractor.getSampleTime();
+                extractor.seekTo(at + 1, android.media.MediaExtractor.SEEK_TO_NEXT_SYNC);
+                long after = extractor.getSampleTime();
+                if (before < 0) return Double.POSITIVE_INFINITY;
+                // none after: the gap runs to the end of what is used
+                longest = Math.max(longest, after > before ? (after - before) / 1_000_000.0 : to - before / 1_000_000.0);
+            }
+            return longest;
+        } catch (java.io.IOException | RuntimeException e) {
+            return Double.POSITIVE_INFINITY;
+        } finally {
+            extractor.release();
+        }
+    }
 
     /**
      * The speed + "start on the timeline" step of a video clip's filter chain (the animated-speed branch). Normally one setpts;

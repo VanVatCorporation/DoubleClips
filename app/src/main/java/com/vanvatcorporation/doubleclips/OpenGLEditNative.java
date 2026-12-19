@@ -42,6 +42,8 @@ public class OpenGLEditNative {
     // take Context per-call — this class is already instance-based (owns the
     // EGL context/GL thread), so a field is the natural fit here.
     private final Context context;
+    /** The export's "Fast speedup" step, see ClipFrameSource.nearKeyframeFromUs. */
+    private double nearKeyframeFromUs = Double.POSITIVE_INFINITY;
 
     public OpenGLEditNative(Context context) {
         this.context = context;
@@ -310,6 +312,13 @@ public class OpenGLEditNative {
         private boolean hasLatchedFrame = false;
         private boolean seekedToStart = false;
 
+        // ---- High speed: a second extractor that only looks up keyframes (the first one can't go back to where it was).
+        private MediaExtractor scout;
+        private boolean scoutFailed = false;
+        private long lastTargetUs = 0;
+        /** The latest sample given to the decoder since it was last flushed. */
+        private long fedUntilUs = Long.MIN_VALUE;
+
         // ---- Optical flow / motion blur: the last two decoded frames, kept as plain textures (see enableFrames).
         private boolean keepFrames = false;
         private final int[] pairTex = {0, 0}, pairFbo = {0, 0};
@@ -329,6 +338,9 @@ public class OpenGLEditNative {
         boolean diagFirstFrameLogged = false;
         /** Video length (seconds) of the reversed copy this source reads, or -1 when it isn't one (see the time mapping in drawClip). */
         double reverseCopyLength = -1;
+
+        /** Steps of this many microseconds and more may show a keyframe close by instead of the exact frame (FastSpeedup). */
+        double nearKeyframeFromUs = Double.POSITIVE_INFINITY;
 
         public ClipFrameSource(String clipPath) {
             this.clipPath = clipPath;
@@ -433,6 +445,8 @@ public class OpenGLEditNative {
                 }
             }
 
+            targetTimeUs = jumpTowards(targetTimeUs);
+
             // Keep the decoder's input queue full before and while we wait on it (see feedInput).
             feedInput(MAX_FEED_PER_CALL);
 
@@ -481,6 +495,55 @@ public class OpenGLEditNative {
             return hasLatchedFrame;
         }
 
+        /**
+         * A fast clip shows one source frame in many (at 480x one every 16 seconds), and decoding all of them in between took
+         * longer than the recording. When the file has a keyframe between what was decoded and the target, the decoder starts
+         * again there. A clip at the "Fast speedup" setting or above (FastSpeedup) shows a keyframe within a quarter of a step instead of the exact
+         * frame: a quarter of an output frame off at most, and it is the only one to decode (the desktop's rule, LibavFrameSource).
+         *
+         * @return the time to show: the target, or that keyframe's
+         */
+        private long jumpTowards(long targetUs) {
+            final long step = targetUs - lastTargetUs;
+            lastTargetUs = targetUs;
+            // (the decoder must have given a picture before it may be flushed, or it can lose its setup data)
+            if (!hasLatchedFrame || scoutFailed || step < 8 * defaultFrameUs) return targetUs;
+            try {
+                if (scout == null) {
+                    scout = new MediaExtractor();
+                    scout.setDataSource(clipPath);
+                    scout.selectTrack(selectVideoTrack(scout));
+                }
+                // Optical flow / motion blur also need the frames just before the target.
+                scout.seekTo(keepFrames ? targetUs - 2 * defaultFrameUs : targetUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+                long sync = scout.getSampleTime();
+                long show = targetUs;
+                if (!keepFrames && step + 1_000 >= nearKeyframeFromUs) {
+                    if (sync >= 0 && sync <= targetUs && targetUs - sync <= step / 4) {
+                        show = sync;
+                    } else {
+                        scout.seekTo(targetUs, MediaExtractor.SEEK_TO_NEXT_SYNC);
+                        long next = scout.getSampleTime();
+                        if (next >= targetUs && next - targetUs <= step / 4) show = sync = next;
+                    }
+                }
+                // Starting again costs the decoder's filled pipeline: not for a few frames.
+                if (sync < 0 || sync > show || sync <= fedUntilUs + 250_000L) return show;
+
+                extractor.seekTo(sync, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+                decoder.flush();               // every output buffer held is gone with it
+                pendingIndex = -1;
+                sawInputEos = false;
+                sawOutputEos = false;
+                fedUntilUs = Long.MIN_VALUE;
+                return show;
+            } catch (IOException | RuntimeException e) {
+                scoutFailed = true;            // plain decoding still works
+                LoggingManager.LogToPersistentDataPath(context, "OpenGLEditNative: can't look up keyframes of " + clipPath + ": " + e.getMessage());
+                return targetUs;
+            }
+        }
+
         /** Input buffers fed per call. A hardware decoder wants several frames in flight (it reorders and pipelines). */
         private static final int MAX_FEED_PER_CALL = 8;
 
@@ -500,6 +563,7 @@ public class OpenGLEditNative {
                     sawInputEos = true;
                     return;
                 }
+                fedUntilUs = Math.max(fedUntilUs, extractor.getSampleTime());
                 decoder.queueInputBuffer(inputIndex, 0, sampleSize, extractor.getSampleTime(), 0);
                 extractor.advance();
             }
@@ -654,6 +718,7 @@ public class OpenGLEditNative {
             if (surfaceTexture != null) surfaceTexture.release();
             if (decoderSurface != null) decoderSurface.release();
             extractor.release();
+            if (scout != null) scout.release();
             if (textureId != -1) {
                 GLES20.glDeleteTextures(1, new int[]{textureId}, 0);
             }
@@ -2321,6 +2386,7 @@ public class OpenGLEditNative {
             try {
                 shader.init();
                 imageShader.init();
+                nearKeyframeFromUs = com.vanvatcorporation.doubleclips.helper.FastSpeedup.minStep(context, frameRate) * 1_000_000.0;
                 encoder.open(width, height, bitrate, frameRate, /*iFrameIntervalSeconds*/ 1, outputPath);
 
                 long timeoutUsPerStep = 100_000;
@@ -2682,6 +2748,7 @@ public class OpenGLEditNative {
             String overridePath = reversedClipPaths != null ? reversedClipPaths.get(cmd.clip) : null;
             String sourcePath = overridePath != null ? overridePath : cmd.clip.getAbsolutePath(projectPath);
             source = new ClipFrameSource(sourcePath);
+            source.nearKeyframeFromUs = nearKeyframeFromUs;
             // A reversed clip is read from the project's reversed copy of its source (ReverseMap); remember how long the copy is
             // for the time mapping below.
             if (cmd.clip.type == EditingActivity.ClipType.VIDEO && cmd.clip.isReverse() && overridePath != null

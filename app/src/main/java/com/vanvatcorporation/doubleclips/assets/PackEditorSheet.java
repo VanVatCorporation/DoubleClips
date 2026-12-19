@@ -29,7 +29,7 @@ import java.util.concurrent.Executors;
 
 /**
  * Makes or edits a pack: a name, a description, tags, the comments switch, and the assets (picked from the ones I liked, saved or
- * posted). A pack holds 1-30 videos, images, audio files or folders.
+ * posted). A pack holds up to 30 videos, images, audio files or folders.
  */
 final class PackEditorSheet {
     private PackEditorSheet() { }
@@ -66,6 +66,7 @@ final class PackEditorSheet {
         final CheckBox allowComments = new CheckBox(activity);
         allowComments.setText(R.string.assets_post_allow_comments);
         allowComments.setChecked(existing == null || existing.commentsEnabled);
+        final android.widget.Spinner who = PackUi.visibilitySpinner(activity, existing == null ? CommunityPack.PRIVATE : existing.visibility);
         final TextView hint = new TextView(activity);
         hint.setText(R.string.packs_choose_hint);
         hint.setAlpha(0.7f);
@@ -73,6 +74,7 @@ final class PackEditorSheet {
                 activity, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
         final TextView error = new TextView(activity);
         box.addView(name);
+        box.addView(who);
         box.addView(tags);
         box.addView(description);
         box.addView(allowComments);
@@ -120,18 +122,18 @@ final class PackEditorSheet {
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             final String title = name.getText().toString().trim();
             if (title.length() < 2) { error.setText(R.string.packs_name_short); return; }
-            if (chosen.isEmpty()) { error.setText(R.string.packs_need_one); return; }
             if (chosen.size() > MAX_ITEMS) { error.setText(R.string.packs_too_many); return; }
             final String text = description.getText().toString().trim();
             final List<String> tagList = AssetsClient.splitTags(tags.getText().toString());
             final List<String> ids = new ArrayList<>(chosen);
             final boolean comments = allowComments.isChecked();
+            final String visibility = PackUi.VISIBILITIES[Math.max(0, who.getSelectedItemPosition())];
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
             final AssetsClient client = AssetsSession.get(activity);
             IO.execute(() -> {
                 try {
-                    if (existing == null) client.createPack(title, text, tagList, ids, comments);
-                    else client.updatePack(existing.id, title, text, tagList, ids, comments);
+                    if (existing == null) client.createPack(title, text, tagList, ids, comments, visibility);
+                    else client.updatePack(existing.id, title, text, tagList, ids, comments, visibility);
                     ui.post(() -> { dialog.dismiss(); if (onSaved != null) onSaved.run(); });
                 } catch (Exception e) {
                     final String m = e.getMessage() == null ? e.toString() : e.getMessage();
@@ -147,7 +149,7 @@ final class PackEditorSheet {
     }
 
     private static boolean fits(AssetKind kind) {
-        return kind == AssetKind.VIDEO || kind == AssetKind.IMAGE || kind == AssetKind.AUDIO || kind == AssetKind.FOLDER;
+        return CommunityPack.holds(kind);
     }
 
     /** Fills {@code pool} with what I liked, saved and posted (a few pages each), then runs {@code done} on the main thread. */

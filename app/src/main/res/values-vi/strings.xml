@@ -603,6 +603,10 @@
     <string name="notify_reminder_body_2">Chỉ còn một lần xuất nữa là \"%1$s\" hoàn thành.</string>
     <string name="notify_reminder_title_3">Hoàn thành nhé?</string>
     <string name="notify_reminder_body_3">Quay lại với \"%1$s\".</string>
+    <string name="fast_speedup">Tăng tốc nhanh</string>
+    <string name="fast_speedup_hint">Clip từ tốc độ này trở lên xuất nhanh hơn nhiều nhờ dùng khung hình chính gần nhất, lệch tối đa một phần tư khung hình. 0 = luôn dùng đúng khung hình</string>
+    <string name="fast_speedup_summary">Từ %1$sx trở lên dùng khung hình chính gần nhất</string>
+    <string name="fast_speedup_off">Tắt: luôn dùng đúng khung hình</string>
     <string name="settings_notify_export_done">Xuất xong</string>
     <string name="settings_notify_export_done_summary">Thông báo khi video xuất xong lúc tôi đang ở ứng dụng khác</string>
     <string name="settings_notify_project_reminders">Nhắc nhở dự án</string>

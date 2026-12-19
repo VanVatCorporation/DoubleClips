@@ -258,7 +258,7 @@ public final class SharedPackage {
     }
 
     @SuppressWarnings("unchecked")
-    private static List<Map<String, Object>> section(Map<String, Object> top, String key) throws ClipAnimationLoader.FormatException {
+    static List<Map<String, Object>> section(Map<String, Object> top, String key) throws ClipAnimationLoader.FormatException {
         Object o = top.get(key);
         if (o == null) return new ArrayList<>();
         if (!(o instanceof List)) throw new ClipAnimationLoader.FormatException("$." + key + ": must be an array");
@@ -329,7 +329,7 @@ public final class SharedPackage {
         }
     }
 
-    private static TextAnimation parseText(Map<String, Object> m, String path, Map<String, ClipAnimation> mine) throws ClipAnimationLoader.FormatException {
+    static TextAnimation parseText(Map<String, Object> m, String path, Map<String, ClipAnimation> mine) throws ClipAnimationLoader.FormatException {
         ClipAnimationLoader.allowKeys(m, path, "id", "name", "author", "look", "unit", "stagger", "order", "in", "out");
         String id = ClipAnimationLoader.reqString(m, "id", path, 64);
         if (!ID.matcher(id).matches()) throw new ClipAnimationLoader.FormatException(path + ".id: use a-z, 0-9, '-' and '_' (1 to 64 characters)");

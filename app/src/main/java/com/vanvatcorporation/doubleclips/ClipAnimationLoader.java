@@ -76,6 +76,16 @@ public final class ClipAnimationLoader {
     private static final Map<String, ClipAnimation> REGISTRY = new ConcurrentHashMap<>();
     private static final Set<String> BUILT_IN_IDS = Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
 
+    /** Where the package editor keeps the animation it is previewing: no file can have these ids, and {@link #list} leaves them out. */
+    static final String DRAFT_IN = "~draft-in", DRAFT_OUT = "~draft-out";
+
+    /** Puts the previewed animation in its direction's draft slot and returns the slot's id. */
+    static String putDraft(ClipAnimation a) {
+        String slot = a.getDirection() == ClipAnimation.Direction.IN ? DRAFT_IN : DRAFT_OUT;
+        REGISTRY.put(slot, a);
+        return slot;
+    }
+
     /** The animation registered under id, or null (also for null / "none"). */
     public static ClipAnimation get(String id) {
         return id == null ? null : REGISTRY.get(id);
@@ -93,7 +103,9 @@ public final class ClipAnimationLoader {
     /** All registered animations of one direction, sorted by id. */
     public static List<ClipAnimation> list(ClipAnimation.Direction direction) {
         List<ClipAnimation> out = new ArrayList<>();
-        for (ClipAnimation a : REGISTRY.values()) if (a.getDirection() == direction) out.add(a);
+        for (Map.Entry<String, ClipAnimation> e : REGISTRY.entrySet()) {
+            if (e.getValue().getDirection() == direction && !e.getKey().startsWith("~")) out.add(e.getValue());
+        }
         Collections.sort(out, new Comparator<ClipAnimation>() {
             @Override public int compare(ClipAnimation a, ClipAnimation b) { return a.getId().compareTo(b.getId()); }
         });

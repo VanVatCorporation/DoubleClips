@@ -44,7 +44,6 @@ import com.vanvatcorporation.doubleclips.helper.DateHelper;
 import com.vanvatcorporation.doubleclips.helper.IOHelper;
 import com.vanvatcorporation.doubleclips.helper.IOImageHelper;
 import com.vanvatcorporation.doubleclips.helper.ImageHelper;
-import com.vanvatcorporation.doubleclips.helper.StringFormatHelper;
 import com.vanvatcorporation.doubleclips.manager.LoggingManager;
 
 import java.io.File;
@@ -601,7 +600,7 @@ public class MainAreaScreen extends BaseAreaScreen {
             holder.projectDatetime
                     .setText(DateHelper.convertTimestampToDateTimeStringFormat(projectItem.getProjectTimestamp()));
             holder.projectSize.setText(
-                    StringFormatHelper.smartRound((projectItem.getProjectSize() / 1024d / 1024d), 2, true) + "MB");
+                    com.vanvatcorporation.doubleclips.assets.AssetUi.size(projectItem.getProjectSize()));
             holder.projectDuration.setText(projectItem.isCreator() ? context.getString(R.string.creator_project_label)
                     : DateHelper.convertTimestampToHHMMSSFormat(projectItem.getProjectDuration()));
 

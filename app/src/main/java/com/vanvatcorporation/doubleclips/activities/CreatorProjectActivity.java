@@ -32,6 +32,7 @@ import com.vanvatcorporation.doubleclips.ClipAnimationAssets;
 import com.vanvatcorporation.doubleclips.ClipAnimationLoader;
 import com.vanvatcorporation.doubleclips.CreatorProject;
 import com.vanvatcorporation.doubleclips.R;
+import com.vanvatcorporation.doubleclips.ui.PackagePreviewView;
 import com.vanvatcorporation.doubleclips.SharedPackage;
 import com.vanvatcorporation.doubleclips.activities.main.MainAreaScreen;
 import com.vanvatcorporation.doubleclips.assets.AssetPreviewMaker;
@@ -66,6 +67,9 @@ public class CreatorProjectActivity extends AppCompatActivityImpl {
     private ArrayAdapter<String> listAdapter;
     private final List<CreatorProject.Item> items = new ArrayList<>();
     private EditText editor;
+    private PackagePreviewView preview;
+    /** The preview follows the typing, a moment after the last key. */
+    private final Runnable showPreview = this::showPreview;
     private Button applyButton;
     private TextView itemStatus, status;
     private CreatorProject.Item current;
@@ -139,7 +143,11 @@ public class CreatorProjectActivity extends AppCompatActivityImpl {
         top.addView(details);
         root.addView(top);
 
+        preview = new PackagePreviewView(this);
+        root.addView(preview);
+
         list = new ListView(this);
+        list.setNestedScrollingEnabled(true);
         list.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
         listAdapter = new ArrayAdapter<>(this, android.R.layout.simple_list_item_activated_1, new ArrayList<String>());
         list.setAdapter(listAdapter);
@@ -154,7 +162,7 @@ public class CreatorProjectActivity extends AppCompatActivityImpl {
             }
             showItem(picked);
         });
-        root.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(150)));
+        root.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(110)));
 
         LinearLayout addRow = new LinearLayout(this);
         Button add = new Button(this);
@@ -188,8 +196,11 @@ public class CreatorProjectActivity extends AppCompatActivityImpl {
                 if (loadingEditor) return;
                 dirty = true;
                 applyButton.setEnabled(true);
+                editor.removeCallbacks(showPreview);
+                editor.postDelayed(showPreview, 350);
             }
         });
+        editor.setMinHeight(dp(200));
         root.addView(editor, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
         LinearLayout applyRow = new LinearLayout(this);
@@ -277,6 +288,35 @@ public class CreatorProjectActivity extends AppCompatActivityImpl {
         dirty = false;
         applyButton.setEnabled(false);
         itemStatus.setText("");
+        showPreview();
+    }
+
+    /** Plays what the editor holds now, applied or not; text that can't be read keeps the last picture and says why. */
+    private void showPreview() {
+        editor.removeCallbacks(showPreview);
+        if (current == null) { preview.clear(); return; }
+        try {
+            preview.show(draft, current.section, editor.getText().toString());
+            if (dirty) itemStatus.setText("");
+        } catch (ClipAnimationLoader.FormatException e) {
+            itemStatus.setText(e.getMessage());
+        }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (preview != null) preview.setRunning(true);
+    }
+
+    @Override protected void onPause() {
+        if (preview != null) preview.setRunning(false);
+        super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        if (editor != null) editor.removeCallbacks(showPreview);
+        if (preview != null) preview.close();
+        super.onDestroy();
     }
 
     // ---- editing ---------------------------------------------------------------------------------------------
