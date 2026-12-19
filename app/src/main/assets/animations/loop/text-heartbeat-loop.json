@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-heartbeat-loop","name":"Heartbeat","direction":"loop","defaultDuration":1.1,"channels":{"scale":{"kind":"knots","interp":"smooth","points":[[0,1],[0.12,1.14],[0.26,1],[0.38,1.09],[0.56,1],[1,1]]}}}

@@ -1,0 +1,1 @@
+{"schema":1,"id":"insert-strips-out","name":"Pull Strips","description":"Insert Strips, played backwards.","direction":"out","defaultDuration":0.9,"mirrorOf":"insert-strips-in"}

@@ -1100,6 +1100,7 @@ public class FFmpegEdit {
                 }
                 if (clip.type == EditingActivity.ClipType.TEXT) {
                     collectUnsupportedTextStyle(clip, found);
+                    collectTextAnimations(clip, found);
                     // drawtext can't animate at all: text in / out animations (and per-character ones) are OpenGL-only.
                     if (clip.textStyle != null && clip.textStyle.animatesPerUnit() && hasAnimation(clip)) {
                         found.add("Text animated per " + clip.textStyle.unitMode.toLowerCase() + " (" + (clip.textStyle.name == null ? "custom" : clip.textStyle.name) + ")");
@@ -1127,6 +1128,14 @@ public class FFmpegEdit {
         if (style.bold && TextRasterizer.resolveFont(style) != null) found.add("Bold text in an imported or system font (only the default font has a bold face)");
         if (!TextStyle.ALIGN_LEFT.equals(style.alignmentOrDefault()) && clip.textContent != null && clip.textContent.contains("\n")) {
             found.add("Centre / right aligned text on several lines");
+        }
+    }
+
+    /** A text clip's own In / Out / Loop animations: drawtext can't play any of them. */
+    private static void collectTextAnimations(EditingActivity.Clip clip, java.util.Set<String> found) {
+        for (EditingActivity.AnimationClip slot : new EditingActivity.AnimationClip[]{clip.textInAnimation, clip.textOutAnimation, clip.textLoopAnimation}) {
+            if (slot == null || SharedPackage.textAnimation(slot.type) == null) continue;
+            found.add("Text animations are skipped (only the OpenGL export draws them)");
         }
     }
 

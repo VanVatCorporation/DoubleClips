@@ -1,0 +1,1 @@
+{"schema":1,"id":"dissolve-in","name":"Dissolve","description":"After CapCut's \"Hiện dần\".","direction":"in","defaultDuration":1,"channels":{"reveal.noise":{"kind":"knots","interp":"smooth","points":[[0,0],[1,1]]},"reveal.count":{"kind":"constant","value":9},"reveal.softness":{"kind":"constant","value":0.12}}}

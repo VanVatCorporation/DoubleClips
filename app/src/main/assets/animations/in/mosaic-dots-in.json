@@ -1,0 +1,1 @@
+{"schema":1,"id":"mosaic-dots-in","name":"Scatter","description":"After CapCut's \"Vỡ vụn\".","direction":"in","defaultDuration":0.9,"channels":{"reveal.tiles":{"kind":"knots","interp":"smooth","points":[[0,0],[1,1]]},"reveal.count":{"kind":"constant","value":34},"reveal.softness":{"kind":"constant","value":0.25}}}

@@ -1,0 +1,1 @@
+{"schema":1,"id":"fx-swirl-close","name":"Swirl Close","description":"After CapCut's \"Xoáy đóng\".","intensity":{"label":"Strength","min":0.2,"max":2},"channels":{"twirl":{"kind":"knots","interp":"smooth","points":[[0,0],[0.5,0],[1,900]]},"scale":{"kind":"knots","interp":"smooth","points":[[0,1],[0.5,1],[1,0.02]]}}}

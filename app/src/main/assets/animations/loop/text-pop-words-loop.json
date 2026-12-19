@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-pop-words-loop","name":"Pop Along Words","direction":"loop","defaultDuration":2,"channels":{"scale":{"kind":"knots","interp":"smooth","points":[[0,1],[0.001,1],[0.2,1.22],[0.4,1],[1,1]]}}}

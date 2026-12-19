@@ -1,0 +1,1 @@
+{"schema":1,"id":"tunnel-blur","name":"Tunnel Blur","description":"After CapCut's \"Mờ phóng\".","intensity":{"label":"Strength","min":0.2,"max":2.5},"channels":{"zoomBlur":{"kind":"constant","value":0.22}}}

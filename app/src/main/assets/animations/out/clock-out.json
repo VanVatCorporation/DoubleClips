@@ -1,0 +1,1 @@
+{"schema":1,"id":"clock-out","name":"Clock","description":"Clock, played backwards.","direction":"out","defaultDuration":0.9,"mirrorOf":"clock-in"}

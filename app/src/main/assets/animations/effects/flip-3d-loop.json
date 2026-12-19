@@ -1,0 +1,1 @@
+{"schema":1,"id":"flip-3d-loop","name":"3D Spin","description":"After CapCut's \"Lật 3D\".","period":2.4,"channels":{"turnY":{"kind":"knots","interp":"smooth","points":[[0,0],[0.35,0],[0.85,360],[1,360]]}}}

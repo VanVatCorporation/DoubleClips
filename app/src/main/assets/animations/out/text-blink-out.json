@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-blink-out","name":"Letter Blink","description":"Letter Blink, played backwards.","direction":"out","defaultDuration":0.6,"mirrorOf":"text-blink-in"}

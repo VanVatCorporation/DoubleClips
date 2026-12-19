@@ -12,6 +12,7 @@ import android.widget.TextView;
 import com.vanvatcorporation.doubleclips.R;
 import com.vanvatcorporation.doubleclips.TextFonts;
 import com.vanvatcorporation.doubleclips.TextRasterizer;
+import com.vanvatcorporation.doubleclips.StyleTileRenderer;
 import com.vanvatcorporation.doubleclips.TextStyle;
 import com.vanvatcorporation.doubleclips.TextStyleLibrary;
 import com.vanvatcorporation.doubleclips.impl.TileGridDialog;
@@ -42,6 +43,10 @@ public class TextEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     private String inAnimationId, outAnimationId;
     /** Set when the user picks a style that carries in / out animations; the editor puts them on the clip once, on close. */
     private TextStyle pendingAnimationStyle;
+
+    /** The clip's own In / Out animation, and under it the text's In / Out / Loop. */
+    public AnimationPicker inAnimationPicker, outAnimationPicker;
+    public TextAnimationRows textAnimationRows;
 
     /** Project folder, for imported fonts. Set by the editor. */
     public String projectPath;
@@ -98,6 +103,11 @@ public class TextEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         backgroundColorContent = findViewById(R.id.backgroundColorContent);
         backgroundPaddingContent = findViewById(R.id.backgroundPaddingContent);
         backgroundRadiusContent = findViewById(R.id.backgroundRadiusContent);
+        inAnimationPicker = new AnimationPicker(getContext(), findViewById(R.id.inAnimationTypeContent), findViewById(R.id.inAnimationDurationContent),
+                com.vanvatcorporation.doubleclips.ClipAnimation.Direction.IN);
+        outAnimationPicker = new AnimationPicker(getContext(), findViewById(R.id.outAnimationTypeContent), findViewById(R.id.outAnimationDurationContent),
+                com.vanvatcorporation.doubleclips.ClipAnimation.Direction.OUT);
+        textAnimationRows = findViewById(R.id.textAnimationRows);
         emphasisRow = findViewById(R.id.emphasisRow);
         emphasisValue = findViewById(R.id.emphasisValue);
         alignRow = findViewById(R.id.alignRow);
@@ -407,11 +417,13 @@ public class TextEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         bold = style.bold;
         italic = style.italic;
         alignment = style.alignmentOrDefault();
-        unitMode = style.unitMode == null ? "NONE" : style.unitMode;
-        unitOrder = style.order == null ? "FORWARD" : style.order;
-        staggerContent.setText(String.valueOf(Math.round(style.stagger * 100f)));
-        inAnimationId = style.inAnimationId;
-        outAnimationId = style.outAnimationId;
+        if (style.animatesPerUnit()) { // a saved style that also says how the clip's In / Out animation is split; a look says nothing about it
+            unitMode = style.unitMode;
+            unitOrder = style.order == null ? "FORWARD" : style.order;
+            staggerContent.setText(String.valueOf(Math.round(style.stagger * 100f)));
+            inAnimationId = style.inAnimationId;
+            outAnimationId = style.outAnimationId;
+        }
         pendingAnimationStyle = (style.inAnimationId != null || style.outAnimationId != null) ? style : null;
         dropForeignFields = true;
         styleId = style.id;

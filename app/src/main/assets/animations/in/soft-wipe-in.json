@@ -1,0 +1,1 @@
+{"schema":1,"id":"soft-wipe-in","name":"Soft Wipe","description":"After CapCut's \"Chuyển\".","direction":"in","defaultDuration":0.8,"channels":{"reveal.wipe":{"kind":"knots","interp":"smooth","points":[[0,0],[1,1]]},"reveal.softness":{"kind":"constant","value":0.4}}}

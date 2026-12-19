@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-drop-words","name":"Drop Words","unit":"word","stagger":0.6,"order":"forward","in":"drop-in","out":"rise-out"}

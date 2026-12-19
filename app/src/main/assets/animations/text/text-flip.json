@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-flip","name":"Flip Letters","unit":"character","stagger":0.7,"order":"forward","in":"text-flip-y-in","out":"text-flip-y-out"}

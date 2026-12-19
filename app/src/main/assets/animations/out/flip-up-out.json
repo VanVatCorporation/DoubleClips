@@ -1,0 +1,1 @@
+{"schema":1,"id":"flip-up-out","name":"Flip Down","description":"Flip Up, played backwards.","direction":"out","defaultDuration":0.7,"mirrorOf":"flip-up-in"}

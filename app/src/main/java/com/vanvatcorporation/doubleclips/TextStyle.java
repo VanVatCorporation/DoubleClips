@@ -27,6 +27,7 @@ public class TextStyle implements Serializable, UnknownKeysHolder {
     /** Unknown keys of this style's JSON object (another platform's fields), kept across a save. See {@link UnknownKeysHolder}. */
     private transient JsonObject unknownKeys;
 
+
     @Override public JsonObject getUnknownKeys() { return unknownKeys; }
     @Override public void setUnknownKeys(JsonObject keys) { unknownKeys = keys; }
 
@@ -253,19 +254,6 @@ public class TextStyle implements Serializable, UnknownKeysHolder {
         return s;
     }
 
-    private static TextStyle animated(String id, String name, int color, int outlineColor, float outlineWidth,
-                                      String unitMode, float stagger, String order, String in, String out) {
-        TextStyle s = builtIn(id, name, color, outlineColor, outlineWidth);
-        s.unitMode = unitMode;
-        s.stagger = stagger;
-        s.order = order;
-        s.inAnimationId = in;
-        s.outAnimationId = out;
-        s.supportedEngines = new ArrayList<>();
-        s.supportedEngines.add(ENGINE_OPENGL);
-        return s;
-    }
-
     /** The styles that ship with the app. Fresh copies each call. */
     public static List<TextStyle> builtIns() {
         List<TextStyle> list = new ArrayList<>();
@@ -274,26 +262,16 @@ public class TextStyle implements Serializable, UnknownKeysHolder {
         list.add(builtIn("caption-yellow", "Caption Yellow", 0xFFFFD60A, 0xFF000000, 3f));
         list.add(builtIn("neon-pink", "Neon Pink", 0xFFFF4FD8, 0xFF6A0057, 3f));
         list.add(builtIn("sticker", "Sticker", 0xFF111111, 0xFFFFFFFF, 6f));
-        // Per-unit animated styles (OpenGL only). Each puts its animation on the clip's in / out slots.
-        list.add(animated("pop-letters", "Pop Letters", 0xFFFFFFFF, 0xFF000000, 3f, "CHARACTER", 0.7f, "FORWARD", "pop-in", "fade-out"));
-        list.add(animated("typewriter", "Typewriter", 0xFFE8F5E9, 0xFF1B5E20, 2f, "CHARACTER", 0.9f, "FORWARD", "fade-in", null));
-        list.add(animated("drop-words", "Drop Words", 0xFFFFD60A, 0xFF000000, 3f, "WORD", 0.6f, "FORWARD", "drop-in", "rise-out"));
-        list.add(animated("rise-lines", "Rise Lines", 0xFFFFFFFF, 0xFF000000, 0f, "LINE", 0.6f, "FORWARD", "rise-in", "fade-out"));
-        list.add(animated("spin-letters", "Spin Letters", 0xFFFF4FD8, 0xFF6A0057, 3f, "CHARACTER", 0.6f, "CENTER_OUT", "spin-in", "fade-out"));
-        list.add(animated("shuffle", "Shuffle", 0xFF7CE0FF, 0xFF00334D, 3f, "CHARACTER", 0.8f, "RANDOM", "tilt-in", "fade-out"));
-        // Text animations that came in an installed package (read-only, like the built-ins).
+        // The looks of text animations from installed packages that have one. How a text moves is not part of a look (see TextMotion).
         for (SharedPackage.TextAnimation t : SharedPackage.textAnimations()) {
-            list.add(ofPackage(t));
+            if (!t.motionOnly()) list.add(ofPackage(t));
         }
         return list;
     }
 
-    /** A package's text animation as a style. */
+    /** The look of a package's text animation as a style (white when it has none). */
     public static TextStyle ofPackage(SharedPackage.TextAnimation t) {
-        boolean perUnit = !"none".equals(t.unit);
-        TextStyle s = animated(t.id, t.name, parseHex(t.colorHex, 0xFFFFFFFF), parseHex(t.outlineColorHex, 0xFF000000),
-                t.outlineWidth >= 0 ? t.outlineWidth : 0f, perUnit ? t.unit.toUpperCase(java.util.Locale.ROOT) : null, t.stagger,
-                "centerOut".equals(t.order) ? "CENTER_OUT" : t.order.toUpperCase(java.util.Locale.ROOT), t.inId, t.outId);
+        TextStyle s = builtIn(t.id, t.name, parseHex(t.colorHex, 0xFFFFFFFF), parseHex(t.outlineColorHex, 0xFF000000), t.outlineWidth >= 0 ? t.outlineWidth : 0f);
         s.author = t.author;
         return s;
     }

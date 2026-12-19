@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-big-words","name":"Word Stamp","unit":"word","stagger":0.7,"order":"forward","in":"drop-scale-in","out":"drop-scale-out"}

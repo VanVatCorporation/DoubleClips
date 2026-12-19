@@ -124,8 +124,34 @@ public final class ClipAnimationAssets {
             pending = stillPending;
         }
         for (Pending p : pending) errors.add(p.label + ": its \"mirrorOf\" animation was never loaded");
+        errors.addAll(loadTextAnimations(assets)); // after the animations they use
 
         builtInsLoaded = true;
+        return errors;
+    }
+
+    /** The bundled text animations ({@code assets/animations/text/*.json}); a bad file is reported and skipped. */
+    private static List<String> loadTextAnimations(AssetManager assets) {
+        List<String> errors = new ArrayList<>();
+        String folder = ASSET_DIR + "/" + SharedPackage.TEXT_FOLDER;
+        try {
+            String[] names = assets.list(folder);
+            if (names == null) return errors;
+            Arrays.sort(names);
+            for (String n : names) {
+                if (!n.endsWith(".json")) continue;
+                String label = SharedPackage.TEXT_FOLDER + "/" + n;
+                try {
+                    SharedPackage.registerBuiltInText(readAsset(assets, folder + "/" + n), label);
+                } catch (ClipAnimationLoader.FormatException e) {
+                    errors.add(e.getMessage());
+                } catch (IOException e) {
+                    errors.add(label + ": can't read file: " + e.getMessage());
+                }
+            }
+        } catch (IOException e) {
+            errors.add("can't list assets/" + folder + ": " + e.getMessage());
+        }
         return errors;
     }
 

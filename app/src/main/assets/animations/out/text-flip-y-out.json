@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-flip-y-out","name":"Letter Flip","description":"Letter Flip, played backwards.","direction":"out","defaultDuration":0.8,"mirrorOf":"text-flip-y-in"}

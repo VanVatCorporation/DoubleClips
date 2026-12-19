@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-float-up-out","name":"Sink","description":"Float Up, played backwards.","direction":"out","defaultDuration":0.8,"mirrorOf":"text-float-up-in"}

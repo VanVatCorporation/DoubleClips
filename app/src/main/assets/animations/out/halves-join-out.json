@@ -1,0 +1,1 @@
+{"schema":1,"id":"halves-join-out","name":"Halves Split","description":"Halves Join, played backwards.","direction":"out","defaultDuration":0.8,"mirrorOf":"halves-join-in"}

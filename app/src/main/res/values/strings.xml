@@ -672,4 +672,11 @@
     <string name="quick_mirror_h">Mirror left / right</string>
     <string name="quick_mirror_v">Mirror top / bottom</string>
     <string name="quick_crop">Crop</string>
+    <string name="text_animations">Text animations</string>
+    <string name="text_in">Text In</string>
+    <string name="text_out">Text Out</string>
+    <string name="text_loop">Text Loop</string>
+    <string name="text_loop_round">One round</string>
+    <string name="text_animation_duration">Duration</string>
+    <string name="text_animation_strength">Strength</string>
 </resources>

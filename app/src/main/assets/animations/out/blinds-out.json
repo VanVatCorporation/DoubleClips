@@ -1,0 +1,1 @@
+{"schema":1,"id":"blinds-out","name":"Blinds","description":"Blinds, played backwards.","direction":"out","defaultDuration":0.9,"mirrorOf":"blinds-in"}

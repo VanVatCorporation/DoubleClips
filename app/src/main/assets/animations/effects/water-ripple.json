@@ -1,0 +1,1 @@
+{"schema":1,"id":"water-ripple","name":"Water","description":"After CapCut's \"Gợn nước\".","intensity":{"label":"Strength","min":0.2,"max":3},"period":2,"channels":{"wave":{"kind":"constant","value":0.012},"wave.count":{"kind":"constant","value":4},"wave.phase":{"kind":"knots","interp":"linear","points":[[0,0],[1,1]]},"scale":{"kind":"constant","value":1.03}}}

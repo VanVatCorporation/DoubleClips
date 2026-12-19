@@ -1,0 +1,1 @@
+{"schema":1,"id":"tv-static-out","name":"TV Static","description":"TV Static, played backwards.","direction":"out","defaultDuration":0.7,"mirrorOf":"tv-static-in"}

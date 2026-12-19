@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The clip's In / Out animation: shared by the clip screen and the text screen. -->
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <!-- In Animation Row -->
+    <RelativeLayout
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:paddingHorizontal="16dp">
+
+        <ImageView
+            android:id="@+id/inAnimationIcon"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_centerVertical="true"
+            android:src="@drawable/baseline_auto_fix_high_24"
+            app:tint="@color/ios_blue" />
+
+        <TextView
+            android:id="@+id/inAnimationText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_centerVertical="true"
+            android:layout_toEndOf="@id/inAnimationIcon"
+            android:layout_marginStart="12dp"
+            android:text="@string/in_animation"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="15sp" />
+
+        <Spinner
+            android:id="@+id/inAnimationTypeContent"
+            android:layout_width="120dp"
+            android:layout_height="wrap_content"
+            android:layout_alignParentEnd="true"
+            android:layout_centerVertical="true"
+            android:background="@null" />
+
+    </RelativeLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="0.5dp"
+        android:layout_marginStart="50dp"
+        android:background="?attr/colorOutlineVariant" />
+
+    <!-- In Animation Duration Row -->
+    <RelativeLayout
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:paddingHorizontal="16dp">
+
+        <ImageView
+            android:id="@+id/inAnimationDurationIcon"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_centerVertical="true"
+            android:src="@drawable/baseline_timer_24"
+            app:tint="@color/ios_blue" />
+
+        <TextView
+            android:id="@+id/inAnimationDurationText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_centerVertical="true"
+            android:layout_toEndOf="@id/inAnimationDurationIcon"
+            android:layout_marginStart="12dp"
+            android:text="@string/in_duration_s"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="15sp" />
+
+        <EditText
+            android:id="@+id/inAnimationDurationContent"
+            android:layout_width="80dp"
+            android:layout_height="wrap_content"
+            android:layout_alignParentEnd="true"
+            android:layout_centerVertical="true"
+            android:background="@null"
+            android:gravity="end"
+            android:hint="0.5"
+            android:inputType="numberDecimal"
+            android:textColor="?android:attr/textColorSecondary"
+            android:textSize="15sp" />
+
+    </RelativeLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="0.5dp"
+        android:layout_marginStart="50dp"
+        android:background="?attr/colorOutlineVariant" />
+
+    <!-- Out Animation Row -->
+    <RelativeLayout
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:paddingHorizontal="16dp">
+
+        <ImageView
+            android:id="@+id/outAnimationIcon"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_centerVertical="true"
+            android:src="@drawable/baseline_auto_fix_high_24"
+            app:tint="@color/ios_blue" />
+
+        <TextView
+            android:id="@+id/outAnimationText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_centerVertical="true"
+            android:layout_toEndOf="@id/outAnimationIcon"
+            android:layout_marginStart="12dp"
+            android:text="@string/out_animation"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="15sp" />
+
+        <Spinner
+            android:id="@+id/outAnimationTypeContent"
+            android:layout_width="120dp"
+            android:layout_height="wrap_content"
+            android:layout_alignParentEnd="true"
+            android:layout_centerVertical="true"
+            android:background="@null" />
+
+    </RelativeLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="0.5dp"
+        android:layout_marginStart="50dp"
+        android:background="?attr/colorOutlineVariant" />
+
+    <!-- Out Animation Duration Row -->
+    <RelativeLayout
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:paddingHorizontal="16dp">
+
+        <ImageView
+            android:id="@+id/outAnimationDurationIcon"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_centerVertical="true"
+            android:src="@drawable/baseline_timer_24"
+            app:tint="@color/ios_blue" />
+
+        <TextView
+            android:id="@+id/outAnimationDurationText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_centerVertical="true"
+            android:layout_toEndOf="@id/outAnimationDurationIcon"
+            android:layout_marginStart="12dp"
+            android:text="@string/out_duration_s"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="15sp" />
+
+        <EditText
+            android:id="@+id/outAnimationDurationContent"
+            android:layout_width="80dp"
+            android:layout_height="wrap_content"
+            android:layout_alignParentEnd="true"
+            android:layout_centerVertical="true"
+            android:background="@null"
+            android:gravity="end"
+            android:hint="0.5"
+            android:inputType="numberDecimal"
+            android:textColor="?android:attr/textColorSecondary"
+            android:textSize="15sp" />
+
+    </RelativeLayout>
+
+</merge>

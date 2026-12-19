@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-ripple-loop","name":"Ripple","direction":"loop","defaultDuration":2,"channels":{"wave":{"kind":"knots","interp":"smooth","points":[[0,0],[0.25,0.02],[0.75,0.02],[1,0]]},"wave.count":{"kind":"constant","value":2},"wave.phase":{"kind":"knots","interp":"linear","points":[[0,0],[1,2]]}}}

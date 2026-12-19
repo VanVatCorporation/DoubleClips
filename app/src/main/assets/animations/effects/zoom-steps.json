@@ -1,0 +1,1 @@
+{"schema":1,"id":"zoom-steps","name":"Step Zoom","description":"After CapCut's \"Phóng theo nhịp\".","intensity":{"label":"Strength","min":0.2,"max":2},"period":2,"channels":{"scale":{"kind":"knots","interp":"linear","points":[[0,1],[0.2492,1],[0.25,1.15],[0.4992,1.15],[0.5,1.32],[0.7492,1.32],[0.75,1.52],[1,1.52]]}}}

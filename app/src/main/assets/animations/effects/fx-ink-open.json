@@ -1,0 +1,1 @@
+{"schema":1,"id":"fx-ink-open","name":"Ink Open","description":"After CapCut's \"Mở đầu mực loang\".","span":2,"channels":{"reveal.noise":{"kind":"knots","interp":"smooth","points":[[0,0],[1,1]]},"reveal.count":{"kind":"constant","value":5},"reveal.softness":{"kind":"constant","value":0.06},"saturation":{"kind":"knots","interp":"smooth","points":[[0,0],[0.5,0.1],[1,1]]}}}

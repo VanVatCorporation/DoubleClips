@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-slices","name":"Slices","unit":"none","stagger":0,"order":"forward","in":"slice-together-in","out":"slice-together-out"}

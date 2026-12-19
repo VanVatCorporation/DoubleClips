@@ -1,0 +1,1 @@
+{"schema":1,"id":"flip-card-out","name":"Flip Away","description":"Flip Card, played backwards.","direction":"out","defaultDuration":0.7,"mirrorOf":"flip-card-in"}

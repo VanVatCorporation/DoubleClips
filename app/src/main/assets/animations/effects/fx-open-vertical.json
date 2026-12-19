@@ -1,0 +1,1 @@
+{"schema":1,"id":"fx-open-vertical","name":"Curtain Open","description":"After CapCut's \"Mở theo chiều dọc\".","span":1.4,"channels":{"reveal.open":{"kind":"knots","interp":"smooth","points":[[0,0],[0.25,0.03],[1,1]]},"reveal.softness":{"kind":"constant","value":0.01}}}

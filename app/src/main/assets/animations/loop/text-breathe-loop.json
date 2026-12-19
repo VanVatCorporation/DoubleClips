@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-breathe-loop","name":"Breathe","direction":"loop","defaultDuration":2.4,"channels":{"scale":{"kind":"knots","interp":"smooth","points":[[0,1],[0.5,1.08],[1,1]]},"opacity":{"kind":"knots","interp":"smooth","points":[[0,1],[0.5,0.72],[1,1]]}}}

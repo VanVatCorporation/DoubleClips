@@ -1,0 +1,1 @@
+{"schema":1,"id":"diagonal-wipe-in","name":"Diagonal Wipe","description":"After CapCut's \"Chéo\".","direction":"in","defaultDuration":0.7,"channels":{"reveal.wipe":{"kind":"knots","interp":"smooth","points":[[0,0],[1,1]]},"reveal.angle":{"kind":"constant","value":-45},"reveal.softness":{"kind":"constant","value":0.02}}}

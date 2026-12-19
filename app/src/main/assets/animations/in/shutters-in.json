@@ -1,0 +1,1 @@
+{"schema":1,"id":"shutters-in","name":"Shutters","description":"After CapCut's \"Màn trập\".","direction":"in","defaultDuration":0.8,"channels":{"reveal.blinds":{"kind":"knots","interp":"smooth","points":[[0,0],[1,1]]},"reveal.count":{"kind":"constant","value":6},"reveal.angle":{"kind":"constant","value":-90},"reveal.softness":{"kind":"constant","value":0.04}}}

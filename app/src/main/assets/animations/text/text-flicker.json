@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-flicker","name":"Neon Flicker","unit":"character","stagger":0.5,"order":"random","in":"text-blink-in","out":"text-blink-out"}

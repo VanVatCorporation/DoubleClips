@@ -843,6 +843,12 @@
                 android:layout_height="wrap_content"
                 app:sectionTitle="Animation">
 
+                <!-- In / Out: shared with the clip screen -->
+                <include layout="@layout/view_clip_animation_rows" />
+
+                <View android:layout_width="match_parent" android:layout_height="0.5dp"
+                    android:layout_marginStart="50dp" android:background="?attr/colorOutlineVariant"/>
+
                 <RelativeLayout
                     android:id="@+id/unitModeRow"
                     android:layout_width="match_parent"
@@ -967,6 +973,12 @@
                     android:text="@string/animate_by_character_word_or_line"
                     android:textColor="?android:attr/textColorSecondary"
                     android:textSize="12sp" />
+
+                <!-- The text's own In / Out / Loop (TextAnimationRows) -->
+                <com.vanvatcorporation.doubleclips.activities.editing.TextAnimationRows
+                    android:id="@+id/textAnimationRows"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
 
             </com.vanvatcorporation.doubleclips.impl.SectionView>
 

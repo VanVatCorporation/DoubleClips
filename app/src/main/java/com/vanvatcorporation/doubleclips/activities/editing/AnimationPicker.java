@@ -18,9 +18,8 @@ import android.content.res.TypedArray;
 import com.vanvatcorporation.doubleclips.R;
 import java.util.Locale;
 import android.graphics.Bitmap;
-import android.os.Handler;
-import android.os.Looper;
 import com.vanvatcorporation.doubleclips.AnimationTilePreview;
+import com.vanvatcorporation.doubleclips.StyleTileRenderer;
 import com.vanvatcorporation.doubleclips.impl.TileGridDialog;
 import java.util.ArrayList;
 import java.util.List;
@@ -198,27 +197,25 @@ public final class AnimationPicker {
 
     private void openGrid() {
         final Context context = spinner.getContext();
-        final Handler main = new Handler(Looper.getMainLooper());
+        final StyleTileRenderer renderer = StyleTileRenderer.get(context);
         List<TileGridDialog.Tile> tiles = new ArrayList<>();
         for (int i = 0; i < adapter.getCount(); i++) {
             final Choice c = adapter.getItem(i);
             final ClipAnimation def = "none".equals(c.id) ? null : ClipAnimationLoader.get(c.id);
-            if (def == null) {
-                tiles.add(new TileGridDialog.Tile(c.id, c.label, null, null, () -> AnimationTilePreview.frame(null, 0f), false));
-                continue;
-            }
+            // Drawn by the real renderer, so reveals, 3D turns, blurs and light show as they will on the clip. The simple drawing
+            // (AnimationTilePreview) is only for a device whose GPU can't draw tiles.
             tiles.add(new TileGridDialog.Tile(c.id, c.label, null, null, new TileGridDialog.AsyncPreview() {
                 @Override public void staticFrame(Consumer<Bitmap> onReady) {
-                    new Thread(() -> { Bitmap b = AnimationTilePreview.still(def); main.post(() -> onReady.accept(b)); }).start();
+                    renderer.staticTile(StyleTileRenderer.Kind.ANIMATION, c.id,
+                            made -> onReady.accept(made != null ? made : def == null ? AnimationTilePreview.frame(null, 0f) : AnimationTilePreview.still(def)));
                 }
 
                 @Override public void loopFrames(BooleanSupplier wanted, Consumer<List<Bitmap>> onReady) {
-                    new Thread(() -> {
-                        if (!wanted.getAsBoolean()) { main.post(() -> onReady.accept(null)); return; }
-                        List<Bitmap> frames = AnimationTilePreview.loop(def);
-                        main.post(() -> onReady.accept(frames));
-                    }).start();
+                    if (def == null) { onReady.accept(null); return; }
+                    renderer.loopFrames(StyleTileRenderer.Kind.ANIMATION, c.id, wanted, onReady::accept);
                 }
+
+                @Override public int framesPerSecond() { return StyleTileRenderer.ANIMATION_FPS; }
             }, false));
         }
         Choice current = (Choice) spinner.getSelectedItem();
@@ -239,7 +236,13 @@ public final class AnimationPicker {
     private void rebuildChoices() {
         adapter.clear();
         adapter.add(new Choice("none", "None"));
-        for (ClipAnimation a : ClipAnimationLoader.list(direction)) adapter.add(new Choice(a.getId(), a.getName()));
+        for (ClipAnimation a : ClipAnimationLoader.listForClips(direction)) adapter.add(new Choice(a.getId(), a.getName()));
+    }
+
+    /** A saved animation the list doesn't offer: one made for letters (it still plays), or one that isn't installed. */
+    private static Choice missing(String id) {
+        ClipAnimation a = ClipAnimationLoader.get(id);
+        return new Choice(id, a != null ? a.getName() : id + " (not installed)");
     }
 
     private int indexOf(String id) {
@@ -257,7 +260,7 @@ public final class AnimationPicker {
         rebuildChoices();
         int idx = indexOf(id);
         if (idx < 0) {
-            adapter.add(new Choice(id, id + " (not installed)"));
+            adapter.add(missing(id));
             idx = adapter.getCount() - 1;
         }
         spinner.setSelection(idx);
@@ -270,7 +273,7 @@ public final class AnimationPicker {
         String type = (anim == null || anim.type == null || anim.type.isEmpty()) ? "none" : anim.type;
         int idx = indexOf(type);
         if (idx < 0) {
-            adapter.add(new Choice(type, type + " (not installed)"));
+            adapter.add(missing(type));
             idx = adapter.getCount() - 1;
         }
         spinner.setSelection(idx);

@@ -1,0 +1,1 @@
+{"schema":1,"id":"clock-in","name":"Clock","description":"After CapCut's \"Đồng hồ\".","direction":"in","defaultDuration":0.9,"channels":{"reveal.clock":{"kind":"knots","interp":"smooth","points":[[0,0],[1,1]]},"reveal.softness":{"kind":"constant","value":0.015}}}

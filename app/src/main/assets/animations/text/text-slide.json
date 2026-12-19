@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-slide","name":"Slide Letters","unit":"character","stagger":0.7,"order":"forward","in":"text-slide-in","out":"text-slide-out"}

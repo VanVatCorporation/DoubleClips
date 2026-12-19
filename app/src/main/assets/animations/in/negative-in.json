@@ -1,0 +1,1 @@
+{"schema":1,"id":"negative-in","name":"Negative","description":"After CapCut's \"Âm bản\".","direction":"in","defaultDuration":0.6,"channels":{"invert":{"kind":"knots","interp":"linear","points":[[0,1],[0.2992,1],[0.3,0],[0.4492,0],[0.45,1],[0.6492,1],[0.65,0],[1,0]]},"opacity":{"kind":"knots","interp":"linear","points":[[0,0],[0.0792,0],[0.08,1],[1,1]]}}}

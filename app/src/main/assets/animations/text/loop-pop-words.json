@@ -1,0 +1,1 @@
+{"schema":1,"id":"loop-pop-words","name":"Pop Along Words","unit":"word","stagger":0.8,"order":"forward","loop":"text-pop-words-loop"}

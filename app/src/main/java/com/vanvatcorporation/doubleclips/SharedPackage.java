@@ -40,7 +40,7 @@ import java.util.regex.Pattern;
  *       "unit":  "character",           // none (default) | character | word | line
  *       "stagger": 0.6,                 // 0 .. 0.95: how much of the animation window the units are spread over
  *       "order": "forward",             // forward (default) | reverse | centerOut | random
- *       "in": "pop-in", "out": "fade-out"   // optional animation ids: built-in, installed, or inside this package
+ *       "in": "pop-in", "out": "fade-out", "loop": "wave-loop"   // optional animation ids: built-in, installed, or inside this package
  *   }, ... ]                            // up to 32
  * }
  * </pre>
@@ -82,25 +82,81 @@ public final class SharedPackage {
         public final float stagger;
         /** forward | reverse | centerOut | random */
         public final String order;
-        /** Animation ids for the clip's In / Out slot, or null. */
-        public final String inId, outId;
+        /** The movement of its In, its Out and its Loop, or null when it has none. */
+        public final String inId, outId, loopId;
+
+        /** The length a clip gets when this is picked (a loop's is one period): letters one after another need longer than one block. */
+        public float defaultSeconds(ClipAnimation.Direction d) {
+            ClipAnimation a = part(d);
+            float own = a == null ? 1f : Math.max(0.1f, a.getDefaultDuration());
+            return d == ClipAnimation.Direction.LOOP || unit.equals("none") ? own : Math.max(1f, own);
+        }
+
+        /** The animation it plays in a direction, or null. */
+        public ClipAnimation part(ClipAnimation.Direction d) {
+            return ClipAnimationLoader.get(d == ClipAnimation.Direction.IN ? inId : d == ClipAnimation.Direction.OUT ? outId : loopId, d);
+        }
+
+        /** It says nothing about colours: picking it changes how the text moves and leaves the clip's own look. */
+        public boolean motionOnly() { return colorHex == null && outlineColorHex == null && outlineWidth < 0; }
 
         TextAnimation(String id, String name, String author, String colorHex, float outlineWidth, String outlineColorHex,
-                      String unit, float stagger, String order, String inId, String outId) {
+                      String unit, float stagger, String order, String inId, String outId, String loopId) {
             this.id = id; this.name = name; this.author = author; this.colorHex = colorHex; this.outlineWidth = outlineWidth;
             this.outlineColorHex = outlineColorHex; this.unit = unit; this.stagger = stagger; this.order = order;
-            this.inId = inId; this.outId = outId;
+            this.inId = inId; this.outId = outId; this.loopId = loopId;
         }
     }
 
     private static final Map<String, TextAnimation> TEXT = new ConcurrentHashMap<>();
 
-    /** The installed text animations, by name. */
+    /** The folder of the bundled text animations, next to in/, out/, effects/ and transitions/. */
+    public static final String TEXT_FOLDER = "text";
+
+    /**
+     * Registers one bundled text animation ({@code animations/text/*.json}): an item of a package's "textAnimations" as a file
+     * of its own, with "schema". The animations it names must be registered already.
+     */
+    public static TextAnimation registerBuiltInText(String json, String source) throws ClipAnimationLoader.FormatException {
+        try {
+            Map<String, Object> top = new LinkedHashMap<>(ClipAnimationLoader.parseObject(json, MAX_CHARS));
+            Object schema = top.remove("schema");
+            if (!(schema instanceof Double) || (Double) schema != SUPPORTED_SCHEMA) {
+                throw new ClipAnimationLoader.FormatException("$.schema: this app reads schema " + SUPPORTED_SCHEMA);
+            }
+            TextAnimation t = parseText(top, "$", new LinkedHashMap<String, ClipAnimation>());
+            TEXT.put(t.id, t);
+            return t;
+        } catch (ClipAnimationLoader.FormatException e) {
+            throw new ClipAnimationLoader.FormatException(source + ": " + e.getMessage());
+        }
+    }
+
+    /** The bundled and installed text animations, by name. */
     public static List<TextAnimation> textAnimations() {
-        List<TextAnimation> out = new ArrayList<>(TEXT.values());
+        List<TextAnimation> out = new ArrayList<>();
+        for (TextAnimation t : TEXT.values()) if (!t.id.startsWith("~")) out.add(t);
         Collections.sort(out, new Comparator<TextAnimation>() {
             @Override public int compare(TextAnimation a, TextAnimation b) { return a.name.compareToIgnoreCase(b.name); }
         });
+        return out;
+    }
+
+    /** The text animation the package editor is previewing: no file can have this id, and {@link #textAnimations} leaves it out. */
+    public static final String DRAFT_TEXT = "~draft-text";
+
+    /** Registers {@code t} as the previewed one, its parts being the (draft) animations with these ids. */
+    static TextAnimation putDraft(TextAnimation t, String inId, String outId, String loopId) {
+        TextAnimation draft = new TextAnimation(DRAFT_TEXT, t.name, t.author, t.colorHex, t.outlineWidth, t.outlineColorHex, t.unit, t.stagger, t.order,
+                inId, outId, loopId);
+        TEXT.put(DRAFT_TEXT, draft);
+        return draft;
+    }
+
+    /** The ones that have an In, an Out or a Loop: what that picker of a text clip offers. */
+    public static List<TextAnimation> textAnimations(ClipAnimation.Direction direction) {
+        List<TextAnimation> out = new ArrayList<>();
+        for (TextAnimation t : textAnimations()) if (t.part(direction) != null) out.add(t);
         return out;
     }
 
@@ -330,7 +386,7 @@ public final class SharedPackage {
     }
 
     static TextAnimation parseText(Map<String, Object> m, String path, Map<String, ClipAnimation> mine) throws ClipAnimationLoader.FormatException {
-        ClipAnimationLoader.allowKeys(m, path, "id", "name", "author", "look", "unit", "stagger", "order", "in", "out");
+        ClipAnimationLoader.allowKeys(m, path, "id", "name", "author", "look", "unit", "stagger", "order", "in", "out", "loop");
         String id = ClipAnimationLoader.reqString(m, "id", path, 64);
         if (!ID.matcher(id).matches()) throw new ClipAnimationLoader.FormatException(path + ".id: use a-z, 0-9, '-' and '_' (1 to 64 characters)");
         String name = ClipAnimationLoader.reqString(m, "name", path, 64);
@@ -360,7 +416,8 @@ public final class SharedPackage {
         if (!ORDERS.contains(order)) throw new ClipAnimationLoader.FormatException(path + ".order: forward, reverse, centerOut or random");
         String in = animationRef(m, "in", ClipAnimation.Direction.IN, path, mine);
         String out = animationRef(m, "out", ClipAnimation.Direction.OUT, path, mine);
-        return new TextAnimation(id, name.trim(), author, color, outlineWidth, outlineColor, unit, (float) stagger, order, in, out);
+        String loop = animationRef(m, "loop", ClipAnimation.Direction.LOOP, path, mine);
+        return new TextAnimation(id, name.trim(), author, color, outlineWidth, outlineColor, unit, (float) stagger, order, in, out, loop);
     }
 
     private static String hex(Map<String, Object> m, String key, String path) throws ClipAnimationLoader.FormatException {
