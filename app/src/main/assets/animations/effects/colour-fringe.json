@@ -1,0 +1,1 @@
+{"schema":1,"id":"colour-fringe","name":"Colour Fringe","description":"After CapCut's \"Viền lệch màu\".","intensity":{"label":"Strength","min":0.2,"max":3},"channels":{"rgbShift":{"kind":"constant","value":0.012}}}

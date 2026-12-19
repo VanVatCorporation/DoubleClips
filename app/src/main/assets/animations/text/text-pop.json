@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-pop","name":"Pop Letters","unit":"character","stagger":0.7,"order":"forward","in":"pop-in","out":"fade-out"}

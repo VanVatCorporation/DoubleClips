@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-shine","name":"Colour Run","unit":"character","stagger":0.8,"order":"forward","in":"text-hue-in","out":"text-hue-out"}

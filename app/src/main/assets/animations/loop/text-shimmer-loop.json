@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-shimmer-loop","name":"Shimmer","direction":"loop","defaultDuration":1.8,"channels":{"opacity":{"kind":"knots","interp":"smooth","points":[[0,1],[0.2,0.3],[0.4,1],[1,1]]}}}

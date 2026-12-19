@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-shuffle-fade","name":"Random Fade","unit":"character","stagger":0.85,"order":"random","in":"fade-in","out":"fade-out"}

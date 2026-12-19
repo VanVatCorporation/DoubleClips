@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-slide-back","name":"Slide From End","unit":"character","stagger":0.7,"order":"reverse","in":"text-slide-in","out":"text-slide-out"}

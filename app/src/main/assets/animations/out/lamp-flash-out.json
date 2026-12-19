@@ -1,0 +1,1 @@
+{"schema":1,"id":"lamp-flash-out","name":"Lamp Flash","description":"Lamp Flash, played backwards.","direction":"out","defaultDuration":0.6,"mirrorOf":"lamp-flash-in"}

@@ -1,0 +1,1 @@
+{"schema":1,"id":"negative-out","name":"Negative","description":"Negative, played backwards.","direction":"out","defaultDuration":0.6,"mirrorOf":"negative-in"}

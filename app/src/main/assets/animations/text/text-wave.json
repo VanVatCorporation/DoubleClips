@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-wave","name":"Wave","unit":"character","stagger":0.6,"order":"forward","in":"text-wave-in","out":"text-wave-out"}

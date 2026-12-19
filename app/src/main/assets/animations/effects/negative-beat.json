@@ -1,0 +1,1 @@
+{"schema":1,"id":"negative-beat","name":"Negative Beat","description":"After CapCut's \"Chớp âm bản\".","period":1,"channels":{"invert":{"kind":"knots","interp":"linear","points":[[0,1],[0.1192,1],[0.12,0],[0.4992,0],[0.5,1],[0.5592,1],[0.56,0],[1,0]]}}}

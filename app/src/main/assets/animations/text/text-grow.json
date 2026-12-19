@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-grow","name":"Grow","unit":"character","stagger":0.7,"order":"forward","in":"text-grow-in","out":"text-grow-out"}

@@ -2105,7 +2105,8 @@ public class OpenGLEditNative {
                 "    vTexCoord = aTexCoord;\n" +
                 "}\n";
 
-        private static final String FRAGMENT_SHADER =
+        // pictureAt(uv): the layer with every effect above applied; main() is added below, with or without the shape stage.
+        private static final String PICTURE =
                 "#ifdef GL_FRAGMENT_PRECISION_HIGH\n" +
                 "precision highp float;\n" +
                 "#else\n" +
@@ -2127,11 +2128,10 @@ public class OpenGLEditNative {
                 "uniform vec2 uPixel;\n" +      // pixelate: block size in u / v, 0 = none
                 "uniform vec2 uPixelOrigin;\n" + // where the block grid starts: the picture's box corner
                 "vec2 clampTo(vec2 p, vec4 box) { return clamp(p, box.xy, box.zw); }\n" +
-                "void main() {\n" +
+                "vec4 pictureAt(vec2 p) {\n" +
                 "    vec4 box1 = uEdgeFill > 0.5 ? vec4(0.0, 0.0, 1.0, 1.0) : uBox;\n" +
-                "    vec2 p = vTexCoord;\n" +
                 // cropped(to: box): nothing outside the picture's box (the whole canvas with edge fill)
-                "    if (p.x < box1.x || p.y < box1.y || p.x > box1.z || p.y > box1.w) { gl_FragColor = vec4(0.0); return; }\n" +
+                "    if (p.x < box1.x || p.y < box1.y || p.x > box1.z || p.y > box1.w) return vec4(0.0);\n" +
                 "    float anchorU = box1.x + uAnchor * (box1.z - box1.x);\n" +
                 "    float n = max(uTaps, 1.0);\n" +
                 "    vec4 sum = vec4(0.0);\n" +
@@ -2150,8 +2150,11 @@ public class OpenGLEditNative {
                 // iOS ClipCompositor.colorAdjusted: exposure x (1 + 0.15 tint | 1 - 0.6 tint), then toward white by the alpha.
                 "    vec3 rgbOut = sum.rgb * uExposure * vec3(1.0 + 0.15 * uRedTint, 1.0 - 0.6 * uRedTint, 1.0 - 0.6 * uRedTint);\n" +
                 "    rgbOut = rgbOut * (1.0 - uWhiteMix) + vec3(uWhiteMix) * sum.a;\n" +
-                "    gl_FragColor = vec4(rgbOut, sum.a);\n" +
+                "    return vec4(rgbOut, sum.a);\n" +
                 "}\n";
+        private static final String FRAGMENT_SHADER = PICTURE + "void main() { gl_FragColor = pictureAt(vTexCoord); }\n";
+        /** The same with the shape stage (ShapeFx) around it: its own program, built the first time a style needs it. */
+        private static final String SHAPE_FRAGMENT_SHADER = PICTURE + ShapeFx.GLSL + "void main() { gl_FragColor = shapeAt(vTexCoord); }\n";
 
         private static final float[] QUAD_VERTICES = {
                 -1f, -1f,     0f, 0f,
@@ -2160,13 +2163,18 @@ public class OpenGLEditNative {
                  1f,  1f,     1f, 1f,
         };
 
-        private int program;
+        private int program, uShapeLoc = -1;
+        private PostFxShader shaped;        // the shape variant; null until needed
+        private boolean shapeBroken;        // it would not compile on this GPU: shapes are left out, everything else still draws
         private int aPositionLoc, aTexCoordLoc, uTextureLoc, uExposureLoc, uBoxLoc, uEdgeFillLoc, uSlideLoc,
                 uSqueezeLoc, uAnchorLoc, uStreakLoc, uTapsLoc, uHalfTexelLoc, uRedTintLoc, uWhiteMixLoc, uPixelLoc, uPixelOriginLoc;
         private java.nio.FloatBuffer vertexBuffer;
 
-        public void init() {
-            program = buildSharedProgram(VERTEX_SHADER, FRAGMENT_SHADER);
+        public void init() { init(FRAGMENT_SHADER); }
+
+        private void init(String fragmentShader) {
+            program = buildSharedProgram(VERTEX_SHADER, fragmentShader);
+            uShapeLoc = GLES20.glGetUniformLocation(program, "uShape[0]");
             aPositionLoc = GLES20.glGetAttribLocation(program, "aPosition");
             aTexCoordLoc = GLES20.glGetAttribLocation(program, "aTexCoord");
             uTextureLoc = GLES20.glGetUniformLocation(program, "uTexture");
@@ -2193,7 +2201,22 @@ public class OpenGLEditNative {
 
         /** Draws the layer into whatever framebuffer is currently bound. {@code fx} null = plain copy. */
         public void draw(int textureId, OpenGLEdit.PostFx fx, int targetWidth, int targetHeight) {
+            if (fx != null && fx.shape != null && uShapeLoc < 0 && !shapeBroken) {
+                try {
+                    if (shaped == null) {
+                        PostFxShader made = new PostFxShader();
+                        made.init(SHAPE_FRAGMENT_SHADER);
+                        shaped = made;
+                    }
+                    shaped.draw(textureId, fx, targetWidth, targetHeight);
+                    return;
+                } catch (RuntimeException e) {
+                    shapeBroken = true;
+                    android.util.Log.w("PostFxShader", "Shape effects are switched off on this GPU: " + e.getMessage());
+                }
+            }
             GLES20.glUseProgram(program);
+            if (uShapeLoc >= 0 && fx != null && fx.shape != null) GLES20.glUniform4fv(uShapeLoc, ShapeFx.VECTORS, fx.shape, 0);
 
             vertexBuffer.position(0);
             GLES20.glVertexAttribPointer(aPositionLoc, 2, GLES20.GL_FLOAT, false, 16, vertexBuffer);
@@ -2889,6 +2912,10 @@ public class OpenGLEditNative {
                 if (clip == null) continue;
                 warnIfUnusable(clip.inAnimation, ClipAnimation.Direction.IN, warned, listener);
                 warnIfUnusable(clip.outAnimation, ClipAnimation.Direction.OUT, warned, listener);
+                for (EditingActivity.AnimationClip text : new EditingActivity.AnimationClip[]{clip.textInAnimation, clip.textOutAnimation, clip.textLoopAnimation}) {
+                    if (text == null || text.type == null || SharedPackage.textAnimation(text.type) != null || !warned.add("text:" + text.type)) continue;
+                    report(listener, "OpenGL: text animation '" + text.type + "' is not installed - clips using it export without it");
+                }
             }
         }
     }

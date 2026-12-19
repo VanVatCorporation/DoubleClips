@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-type-blink","name":"Type & Blink","unit":"character","stagger":0.9,"order":"forward","in":"text-blink-in","out":"text-blink-out"}

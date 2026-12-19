@@ -22,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   "schema": 1,
  *   "id": "unfold",                 // [a-z0-9_-]{1,64}, not "none"; what Clip.inAnimation.type stores
  *   "name": "Unfold",               // optional, shown in pickers
- *   "direction": "in",              // "in" | "out"
+ *   "direction": "in",              // "in" | "out" | "loop" (one period of a text loop; its duration is the period)
  *   "defaultDuration": 1.5,         // optional, seconds, (0, 30]; default 0.5
  *   "referenceFrames": 45,          // only needed by "frames" knots below
  *   "channels": {                   // OR "mirrorOf": "&lt;id of an already-registered animation&gt;"
@@ -77,11 +77,12 @@ public final class ClipAnimationLoader {
     private static final Set<String> BUILT_IN_IDS = Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
 
     /** Where the package editor keeps the animation it is previewing: no file can have these ids, and {@link #list} leaves them out. */
-    static final String DRAFT_IN = "~draft-in", DRAFT_OUT = "~draft-out";
+    static final String DRAFT_IN = "~draft-in", DRAFT_OUT = "~draft-out", DRAFT_LOOP = "~draft-loop";
 
     /** Puts the previewed animation in its direction's draft slot and returns the slot's id. */
     static String putDraft(ClipAnimation a) {
-        String slot = a.getDirection() == ClipAnimation.Direction.IN ? DRAFT_IN : DRAFT_OUT;
+        String slot = a.getDirection() == ClipAnimation.Direction.IN ? DRAFT_IN
+                : a.getDirection() == ClipAnimation.Direction.OUT ? DRAFT_OUT : DRAFT_LOOP;
         REGISTRY.put(slot, a);
         return slot;
     }
@@ -109,6 +110,13 @@ public final class ClipAnimationLoader {
         Collections.sort(out, new Comparator<ClipAnimation>() {
             @Override public int compare(ClipAnimation a, ClipAnimation b) { return a.getId().compareTo(b.getId()); }
         });
+        return out;
+    }
+
+    /** The animations a clip's own In / Out picker offers: "text-..." ones are small moves for single letters, used by text animations. */
+    public static List<ClipAnimation> listForClips(ClipAnimation.Direction direction) {
+        List<ClipAnimation> out = new ArrayList<>();
+        for (ClipAnimation a : list(direction)) if (!a.getId().startsWith("text-")) out.add(a);
         return out;
     }
 
@@ -222,7 +230,7 @@ public final class ClipAnimationLoader {
 
         String dirStr = reqString(top, "direction", "$", 8);
         ClipAnimation.Direction direction = ClipAnimation.Direction.fromJson(dirStr);
-        if (direction == null) throw new FormatException("$.direction: must be \"in\" or \"out\"");
+        if (direction == null) throw new FormatException("$.direction: must be \"in\", \"out\" or \"loop\"");
         if (expectedDirection != null && direction != expectedDirection) {
             throw new FormatException("$.direction: this file is in the \"" + expectedDirection.json
                     + "\" folder but declares direction \"" + direction.json + "\"");

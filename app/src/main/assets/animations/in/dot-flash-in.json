@@ -1,0 +1,1 @@
+{"schema":1,"id":"dot-flash-in","name":"Dot Flash","description":"After CapCut's \"Chấm lóe\".","direction":"in","defaultDuration":0.9,"channels":{"reveal.circle":{"kind":"knots","interp":"smooth","points":[[0,0],[0.25,0.06],[0.35,0.06],[1,1]]},"whiteMix":{"kind":"knots","interp":"smooth","points":[[0,1],[0.35,1],[0.9,0]]},"reveal.softness":{"kind":"constant","value":0.02}}}

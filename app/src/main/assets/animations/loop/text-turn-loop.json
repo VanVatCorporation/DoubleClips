@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-turn-loop","name":"Turn Around","direction":"loop","defaultDuration":3,"channels":{"turnY":{"kind":"knots","interp":"smooth","points":[[0,0],[0.5,360],[1,360]]}}}

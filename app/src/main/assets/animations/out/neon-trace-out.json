@@ -1,0 +1,1 @@
+{"schema":1,"id":"neon-trace-out","name":"Neon Trace","description":"Neon Trace, played backwards.","direction":"out","defaultDuration":1,"mirrorOf":"neon-trace-in"}

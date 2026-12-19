@@ -54,6 +54,9 @@ public final class TileGridDialog {
          * false first (asked from the drawing thread: the tile scrolled out of view or the dialog closed).
          */
         void loopFrames(BooleanSupplier wanted, Consumer<List<Bitmap>> onReady);
+
+        /** How fast the loop plays, frames per second. */
+        default int framesPerSecond() { return StyleTileRenderer.LOOP_FPS; }
     }
 
     public static final class Tile {
@@ -176,12 +179,17 @@ public final class TileGridDialog {
                 bg.setColor(0xFF26262B);
                 bg.setCornerRadius(dp(context, 12));
                 boolean selected = tile.id != null && tile.id.equals(selectedId);
-                if (selected) bg.setStroke(dp(context, 2), accent);
                 frame.setBackground(bg);
+                frame.setClipToOutline(true); // the picture fills the tile, up to its rounded corners
+                if (selected) {
+                    GradientDrawable ring = new GradientDrawable();
+                    ring.setCornerRadius(dp(context, 12));
+                    ring.setStroke(dp(context, 3), accent);
+                    frame.setForeground(ring);
+                }
 
                 ImageView image = new ImageView(context);
-                image.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-                image.setPadding(dp(context, 8), dp(context, 8), dp(context, 8), dp(context, 8));
+                image.setScaleType(ImageView.ScaleType.CENTER_CROP);
                 Bitmap bmp = previews.get(position);
                 if (bmp == null && tile.preview != null) {
                     try {
@@ -280,7 +288,7 @@ public final class TileGridDialog {
         final Map<Integer, List<Bitmap>> loops = new LinkedHashMap<>();
         final Set<Integer> loopRequested = new HashSet<>(), loopFailed = new HashSet<>();
         final int margin = 2, maxLoops = 15;
-        final int[] tick = {0};
+        final long opened = android.os.SystemClock.uptimeMillis();
 
         final java.util.function.IntPredicate nearScreen = pos ->
                 pos >= firstVisible.get() - margin && pos < firstVisible.get() + visibleCount.get() + margin;
@@ -330,13 +338,16 @@ public final class TileGridDialog {
         final Runnable ticker = new Runnable() {
             @Override public void run() {
                 if (stopped[0]) return;
-                tick[0]++;
+                long time = android.os.SystemClock.uptimeMillis() - opened;
                 for (Map.Entry<Integer, List<Bitmap>> entry : loops.entrySet()) {
                     ImageView shown = imageViews.get(entry.getKey());
                     List<Bitmap> frames = entry.getValue();
-                    if (shown != null) shown.setImageBitmap(frames.get(tick[0] % frames.size()));
+                    if (shown != null) {
+                        int frame = (int) (time * tiles.get(entry.getKey()).async.framesPerSecond() / 1000L);
+                        shown.setImageBitmap(frames.get(frame % frames.size()));
+                    }
                 }
-                handler.postDelayed(this, 1000L / StyleTileRenderer.LOOP_FPS);
+                handler.postDelayed(this, 1000L / StyleTileRenderer.ANIMATION_FPS);
             }
         };
         dialog.setOnDismissListener(d -> {

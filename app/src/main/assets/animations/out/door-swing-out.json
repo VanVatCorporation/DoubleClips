@@ -1,0 +1,1 @@
+{"schema":1,"id":"door-swing-out","name":"Shut Door","description":"Swing Door, played backwards.","direction":"out","defaultDuration":0.8,"mirrorOf":"door-swing-in"}

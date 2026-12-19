@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-spin-loop","name":"Turning Letters","direction":"loop","defaultDuration":2.4,"channels":{"turnY":{"kind":"knots","interp":"smooth","points":[[0,0],[0.45,360],[1,360]]}}}

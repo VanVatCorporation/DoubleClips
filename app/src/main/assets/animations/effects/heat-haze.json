@@ -1,0 +1,1 @@
+{"schema":1,"id":"heat-haze","name":"Heat Haze","description":"After CapCut's \"Hơi nóng\".","intensity":{"label":"Strength","min":0.2,"max":3},"period":1,"channels":{"wave":{"kind":"constant","value":0.004},"wave.count":{"kind":"constant","value":14},"wave.phase":{"kind":"knots","interp":"linear","points":[[0,0],[1,1]]},"scale":{"kind":"constant","value":1.01}}}

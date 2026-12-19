@@ -1,0 +1,1 @@
+{"schema":1,"id":"puzzle-out","name":"Puzzle","description":"Puzzle, played backwards.","direction":"out","defaultDuration":0.9,"mirrorOf":"puzzle-in"}

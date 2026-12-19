@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-grow-centre","name":"Grow From Middle","unit":"character","stagger":0.7,"order":"centerOut","in":"text-grow-in","out":"text-grow-out"}

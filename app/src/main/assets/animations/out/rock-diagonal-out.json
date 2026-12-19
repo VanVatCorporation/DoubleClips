@@ -1,0 +1,1 @@
+{"schema":1,"id":"rock-diagonal-out","name":"Diagonal Rock","description":"Diagonal Rock, played backwards.","direction":"out","defaultDuration":0.9,"mirrorOf":"rock-diagonal-in"}

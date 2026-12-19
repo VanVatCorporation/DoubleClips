@@ -646,4 +646,11 @@
     <string name="quick_mirror_h">Lật trái / phải</string>
     <string name="quick_mirror_v">Lật trên / dưới</string>
     <string name="quick_crop">Cắt</string>
+    <string name="text_animations">Hoạt ảnh văn bản</string>
+    <string name="text_in">Văn bản vào</string>
+    <string name="text_out">Văn bản ra</string>
+    <string name="text_loop">Văn bản lặp</string>
+    <string name="text_loop_round">Một vòng</string>
+    <string name="text_animation_duration">Thời lượng</string>
+    <string name="text_animation_strength">Cường độ</string>
 </resources>

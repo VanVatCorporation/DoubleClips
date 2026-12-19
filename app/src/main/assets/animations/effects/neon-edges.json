@@ -1,0 +1,1 @@
+{"schema":1,"id":"neon-edges","name":"Neon Edges","description":"After CapCut's \"Viền neon\".","intensity":{"label":"Amount","min":0.2,"max":1},"period":1.6,"channels":{"edges":{"kind":"constant","value":1},"hue":{"kind":"knots","interp":"linear","points":[[0,0],[1,360]]}}}

@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-retype-loop","name":"Retype","direction":"loop","defaultDuration":3,"channels":{"opacity":{"kind":"knots","interp":"linear","points":[[0,1],[0.0992,1],[0.1,0],[0.5492,0],[0.55,1],[1,1]]}}}

@@ -57,7 +57,23 @@ public final class StyleTileRenderer {
 
     private static final String TAG = "StyleTileRenderer";
 
-    public enum Kind { TRANSITION, EFFECT }
+    /**
+     * What a tile shows. ANIMATION = an in / out animation on a picture that fills the tile ("none" = the picture alone);
+     * TEXT_... = that part of a text animation ({@link SharedPackage#textAnimations}) on sample letters ("none" = at rest).
+     */
+    public enum Kind {
+        TRANSITION, EFFECT, ANIMATION, TEXT_IN, TEXT_OUT, TEXT_LOOP;
+
+        /** Which part of a text animation this shows, or null. */
+        ClipAnimation.Direction textPart() {
+            return this == TEXT_IN ? ClipAnimation.Direction.IN : this == TEXT_OUT ? ClipAnimation.Direction.OUT
+                    : this == TEXT_LOOP ? ClipAnimation.Direction.LOOP : null;
+        }
+
+        public static Kind ofText(ClipAnimation.Direction d) {
+            return d == ClipAnimation.Direction.IN ? TEXT_IN : d == ClipAnimation.Direction.OUT ? TEXT_OUT : TEXT_LOOP;
+        }
+    }
 
     public interface Callback<T> { void onReady(T value); }
 
@@ -70,6 +86,9 @@ public final class StyleTileRenderer {
 
     private static final float TRANSITION_SECONDS = 1.0f; // length of the blend drawn in a tile
     private static final float EFFECT_SECONDS = 2.0f;     // length of the effect clip drawn in a tile
+    /** Frames per second of an in / out animation's loop. */
+    public static final int ANIMATION_FPS = 20;
+    private static final float ANIMATION_REST_SECONDS = 0.5f; // the picture at rest in an in / out animation's loop
 
     private static StyleTileRenderer instance;
 
@@ -115,7 +134,7 @@ public final class StyleTileRenderer {
             try {
                 List<Bitmap> gif = gifFrames(kind, styleId);
                 if (gif != null) made = gif.get(gif.size() / 2);
-                else if (ensureGl()) made = renderAt(kind, styleId, 0.5f);
+                else if (ensureGl()) made = renderAt(kind, styleId, stillAt(kind, styleId));
             } catch (RuntimeException e) {
                 Log.w(TAG, "Tile failed for " + key + ": " + e.getMessage());
             }
@@ -137,16 +156,26 @@ public final class StyleTileRenderer {
                 if (wanted.getAsBoolean()) {
                     frames = gifFrames(kind, styleId);
                     if (frames == null && ensureGl()) {
-                        int count = Math.round(LOOP_SECONDS * LOOP_FPS);
+                        int count = Math.round(kind == Kind.ANIMATION ? animationLoopSeconds(styleId) * ANIMATION_FPS
+                                : kind.textPart() != null ? textLoopSeconds(styleId, kind.textPart()) * ANIMATION_FPS : LOOP_SECONDS * LOOP_FPS);
                         frames = new ArrayList<>(count);
                         for (int i = 0; i < count; i++) {
                             if (!wanted.getAsBoolean()) { frames = null; break; }
                             float phase = i / (float) count;
-                            float p = phase < LOOP_REST ? 0f : (phase > 1f - LOOP_REST ? 1f : (phase - LOOP_REST) / (1f - 2f * LOOP_REST));
+                            float p = phase;
+                            if (kind == Kind.TRANSITION || kind == Kind.EFFECT) {
+                                p = phase < LOOP_REST ? 0f : (phase > 1f - LOOP_REST ? 1f : (phase - LOOP_REST) / (1f - 2f * LOOP_REST));
+                            }
                             Bitmap f = renderAt(kind, styleId, p);
                             if (f == null) { frames = null; break; }
                             frames.add(f);
                         }
+                    }
+                    // A transition never jumps from B back to A: it plays A to B, then the same frames back to A.
+                    if (frames != null && kind == Kind.TRANSITION && frames.size() > 2) {
+                        List<Bitmap> thereAndBack = new ArrayList<>(frames);
+                        for (int i = frames.size() - 2; i > 0; i--) thereAndBack.add(frames.get(i));
+                        frames = thereAndBack;
                     }
                 }
             } catch (RuntimeException e) {
@@ -198,7 +227,7 @@ public final class StyleTileRenderer {
         } else {
             EditingActivity.Clip clip;
             if (item.text != null) {
-                timeline.duration = 2.4f;
+                timeline.duration = item.loopId != null ? 4f : 2.4f;
                 clip = new EditingActivity.Clip("text", 0f, timeline.duration, 0, EditingActivity.ClipType.TEXT, false, width, height);
                 clip.textContent = sampleText;
                 clip.fontSize = width / 10f;
@@ -207,8 +236,15 @@ public final class StyleTileRenderer {
                 timeline.duration = item.seconds + 0.9f;
                 clip = s.picture = image("S", 0f, timeline.duration, 0);
             }
-            if (item.inId != null) clip.inAnimation = new EditingActivity.AnimationClip(item.inId, item.seconds);
-            if (item.outId != null) clip.outAnimation = new EditingActivity.AnimationClip(item.outId, item.seconds);
+            if (item.text != null) {
+                if (item.inId != null) clip.textInAnimation = new EditingActivity.AnimationClip(item.inId, item.seconds);
+                if (item.outId != null) clip.textOutAnimation = new EditingActivity.AnimationClip(item.outId, item.seconds);
+                ClipAnimation loop = item.text.part(ClipAnimation.Direction.LOOP);
+                if (loop != null) clip.textLoopAnimation = new EditingActivity.AnimationClip(item.loopId, loop.getDefaultDuration());
+            } else {
+                if (item.inId != null) clip.inAnimation = new EditingActivity.AnimationClip(item.inId, item.seconds);
+                if (item.outId != null) clip.outAnimation = new EditingActivity.AnimationClip(item.outId, item.seconds);
+            }
             track.clips.add(clip);
         }
         return s;
@@ -253,6 +289,7 @@ public final class StyleTileRenderer {
     /** The frames of the style's GIF override, resampled to {@link #LOOP_FPS} and fitted to a tile, or null when it has none. */
     @SuppressWarnings("deprecation")
     private List<Bitmap> gifFrames(Kind kind, String styleId) {
+        if (kind != Kind.TRANSITION && kind != Kind.EFFECT) return null;
         String key = kind + ":" + styleId;
         List<Bitmap> cached = gifCache.get(key);
         if (cached != null) return cached.isEmpty() ? null : cached;
@@ -454,6 +491,52 @@ public final class StyleTileRenderer {
         return new EditingActivity.Clip(name, start, duration, track, EditingActivity.ClipType.IMAGE, false, width, height);
     }
 
+    /** Where in its loop a still tile is taken: halfway, or where an animation shows most of what it does. */
+    private static float stillAt(Kind kind, String styleId) {
+        if (kind.textPart() != null) return 0.3f;
+        if (kind != Kind.ANIMATION) return 0.5f;
+        ClipAnimation a = ClipAnimationLoader.get(styleId);
+        float length = animationSeconds(styleId), loop = animationLoopSeconds(styleId);
+        return (a != null && a.getDirection() == ClipAnimation.Direction.OUT ? loop - 0.28f * length : 0.28f * length) / loop;
+    }
+
+    /** An in / out animation's loop: the animation for its own default duration (what a clip gets when it is picked), then the picture at rest. */
+    private static float animationLoopSeconds(String styleId) {
+        return animationSeconds(styleId) + ANIMATION_REST_SECONDS;
+    }
+
+    private static float animationSeconds(String styleId) {
+        ClipAnimation a = ClipAnimationLoader.get(styleId);
+        return a != null ? Math.max(0.1f, a.getDefaultDuration()) : 1f;
+    }
+
+    private EditingActivity.Clip textClip; // kept while one style's frames are drawn, so its letters are rasterized once
+    private String textClipId;
+
+    /** A tile shows one period of a loop, so it joins up; an In and a rest; a rest and an Out. */
+    private static float textLoopSeconds(String styleId, ClipAnimation.Direction part) {
+        SharedPackage.TextAnimation t = SharedPackage.textAnimation(styleId);
+        float seconds = t == null ? 1f : t.defaultSeconds(part);
+        return part == ClipAnimation.Direction.LOOP ? seconds : seconds + ANIMATION_REST_SECONDS;
+    }
+
+    private EditingActivity.Clip sampleText(String styleId, ClipAnimation.Direction part) {
+        String key = part.json + ":" + styleId;
+        if (key.equals(textClipId)) return textClip;
+        SharedPackage.TextAnimation t = SharedPackage.textAnimation(styleId);
+        if (t == null && !"none".equals(styleId)) return null;
+        String unit = t == null ? "none" : t.unit;
+        float seconds = textLoopSeconds(styleId, part);
+        EditingActivity.Clip clip = new EditingActivity.Clip("text", 0f, part == ClipAnimation.Direction.LOOP ? 2f * seconds : seconds, 0,
+                EditingActivity.ClipType.TEXT, false, width, height);
+        clip.textContent = "line".equals(unit) ? "Text\nText" : "word".equals(unit) ? "Te xt" : "Text";
+        clip.fontSize = width * ("line".equals(unit) ? 0.3f : "word".equals(unit) ? 0.32f : 0.38f);
+        if (t != null) clip.setTextAnimation(part, new EditingActivity.AnimationClip(styleId, t.defaultSeconds(part)));
+        textClip = clip;
+        textClipId = key;
+        return clip;
+    }
+
     /** The style at progress p (0..1) as a bitmap, or null when the id is unknown. */
     private Bitmap renderAt(Kind kind, String styleId, float p) {
         EditingActivity.Timeline timeline = new EditingActivity.Timeline();
@@ -482,6 +565,27 @@ public final class StyleTileRenderer {
             }
             // The OVERLAP window is [cut - d, cut): p = 0 is the start of A's last second, p = 1 is B alone just after the cut.
             t = p >= 0.999f ? 2.02f : (2f - TRANSITION_SECONDS) + p * TRANSITION_SECONDS;
+        } else if (kind == Kind.ANIMATION || kind.textPart() != null) {
+            float length = kind.textPart() != null ? textLoopSeconds(styleId, kind.textPart()) : animationLoopSeconds(styleId);
+            EditingActivity.Clip clip;
+            if (kind.textPart() != null) {
+                clip = sampleText(styleId, kind.textPart());
+                if (clip == null) return null;
+            } else {
+                clip = clipScene = image("S", 0f, length, 0);
+                if (!"none".equals(styleId)) {
+                    ClipAnimation a = ClipAnimationLoader.get(styleId);
+                    if (a == null) return null;
+                    EditingActivity.AnimationClip slot = new EditingActivity.AnimationClip(styleId, animationSeconds(styleId));
+                    if (a.getDirection() == ClipAnimation.Direction.IN) clip.inAnimation = slot;
+                    else clip.outAnimation = slot;
+                }
+            }
+            EditingActivity.Track track = new EditingActivity.Track();
+            track.clips.add(clip);
+            timeline.addTrack(track);
+            timeline.duration = length;
+            t = Math.min(p * length, length - 0.001f);
         } else {
             if (EffectStyleLoader.get(styleId) == null) return null;
             clipScene = image("S", 0f, EFFECT_SECONDS + 1f, 0);

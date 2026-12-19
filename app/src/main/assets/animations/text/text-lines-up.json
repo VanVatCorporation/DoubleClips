@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-lines-up","name":"Lines Up","unit":"line","stagger":0.6,"order":"forward","in":"text-float-up-in","out":"text-float-up-out"}

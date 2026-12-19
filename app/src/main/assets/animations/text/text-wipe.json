@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-wipe","name":"Soft Wipe","unit":"none","stagger":0,"order":"forward","in":"soft-wipe-in","out":"soft-wipe-out"}

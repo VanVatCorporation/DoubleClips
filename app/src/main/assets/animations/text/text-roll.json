@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-roll","name":"Roll Letters","unit":"character","stagger":0.7,"order":"forward","in":"text-flip-x-in","out":"text-flip-x-out"}

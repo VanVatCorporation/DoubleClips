@@ -1592,6 +1592,8 @@ public class EditingActivity extends AppCompatActivityImpl {
     {
         clipEditSpecificAreaScreen.inAnimationPicker.refresh();
         clipEditSpecificAreaScreen.outAnimationPicker.refresh();
+        textEditSpecificAreaScreen.inAnimationPicker.refresh();
+        textEditSpecificAreaScreen.outAnimationPicker.refresh();
     }
 
     /**
@@ -2631,6 +2633,8 @@ public class EditingActivity extends AppCompatActivityImpl {
                 if (selectedClip.type == ClipType.TEXT) {
                     textEditSpecificAreaScreen.clipEffectPicker.applyTimingTo(selectedClip);
                     selectedClip.textStyle = textEditSpecificAreaScreen.readStyle(selectedClip.textStyle);
+                    textEditSpecificAreaScreen.inAnimationPicker.applyTo(animSlot(selectedClip, true));
+                    textEditSpecificAreaScreen.outAnimationPicker.applyTo(animSlot(selectedClip, false));
                     TextStyle animated = textEditSpecificAreaScreen.takePendingAnimationStyle();
                     if (animated != null) {
                         if (animated.inAnimationId != null) {
@@ -2661,6 +2665,13 @@ public class EditingActivity extends AppCompatActivityImpl {
                 textEditSpecificAreaScreen.textEditContent.setText(selectedClip.textContent);
                 textEditSpecificAreaScreen.textSizeContent.setText(String.valueOf(selectedClip.fontSize));
                 textEditSpecificAreaScreen.showStyle(selectedClip.textStyle);
+                textEditSpecificAreaScreen.inAnimationPicker.show(animSlot(selectedClip, true));
+                textEditSpecificAreaScreen.outAnimationPicker.show(animSlot(selectedClip, false));
+                populateAnimStrength();
+                // Each change of the text's own In / Out / Loop is put on the clip at once, so the preview shows it.
+                textEditSpecificAreaScreen.textAnimationRows.show(selectedClip, () -> {
+                    if (timelineRenderer != null) timelineRenderer.renderNow(currentTime);
+                });
                 textEditSpecificAreaScreen.clipEffectPicker.show(selectedClip, clipFxStrengthAt(selectedClip, currentTime));
                 refreshClipEffectStrengthKey();
             }
@@ -2708,10 +2719,14 @@ public class EditingActivity extends AppCompatActivityImpl {
         };
         effectEditSpecificAreaScreen.onStrengthDiamond = this::onEffectStrengthDiamond;
 
-        clipEditSpecificAreaScreen.inAnimationPicker.onStrengthEdited = () -> onAnimStrengthEdited(true);
-        clipEditSpecificAreaScreen.inAnimationPicker.onStrengthDiamond = () -> onAnimStrengthDiamond(true);
-        clipEditSpecificAreaScreen.outAnimationPicker.onStrengthEdited = () -> onAnimStrengthEdited(false);
-        clipEditSpecificAreaScreen.outAnimationPicker.onStrengthDiamond = () -> onAnimStrengthDiamond(false);
+        for (AnimationPicker in : new AnimationPicker[]{clipEditSpecificAreaScreen.inAnimationPicker, textEditSpecificAreaScreen.inAnimationPicker}) {
+            in.onStrengthEdited = () -> onAnimStrengthEdited(true);
+            in.onStrengthDiamond = () -> onAnimStrengthDiamond(true);
+        }
+        for (AnimationPicker out : new AnimationPicker[]{clipEditSpecificAreaScreen.outAnimationPicker, textEditSpecificAreaScreen.outAnimationPicker}) {
+            out.onStrengthEdited = () -> onAnimStrengthEdited(false);
+            out.onStrengthDiamond = () -> onAnimStrengthDiamond(false);
+        }
 
         // A clip's own effect (the "Effect" section of the clip and the text screens): one set of handlers for both pickers.
         for (ClipEffectPicker picker : new ClipEffectPicker[]{clipEditSpecificAreaScreen.clipEffectPicker, textEditSpecificAreaScreen.clipEffectPicker}) {
@@ -5102,6 +5117,9 @@ public class EditingActivity extends AppCompatActivityImpl {
     // ---- In / Out animation strength (0 ... 2x, with a keyframe diamond) ----------------------------------------
 
     private AnimationPicker animPickerFor(boolean in) {
+        if (selectedClip != null && selectedClip.type == ClipType.TEXT) {
+            return in ? textEditSpecificAreaScreen.inAnimationPicker : textEditSpecificAreaScreen.outAnimationPicker;
+        }
         return in ? clipEditSpecificAreaScreen.inAnimationPicker : clipEditSpecificAreaScreen.outAnimationPicker;
     }
 
@@ -8023,6 +8041,22 @@ public class EditingActivity extends AppCompatActivityImpl {
         public AnimationClip outAnimation = null;
         @Expose
         public AnimationClip comboAnimation = null;
+        /**
+         * A text clip's own animations ("Text animations"), apart from its In / Out animation: {@code type} is the id of a
+         * SharedPackage.TextAnimation, a loop's {@code duration} is one period. null = none (and every project saved before they existed).
+         */
+        @Expose
+        public AnimationClip textInAnimation, textOutAnimation, textLoopAnimation;
+
+        public AnimationClip textAnimation(ClipAnimation.Direction d) {
+            return d == ClipAnimation.Direction.IN ? textInAnimation : d == ClipAnimation.Direction.OUT ? textOutAnimation : textLoopAnimation;
+        }
+
+        public void setTextAnimation(ClipAnimation.Direction d, AnimationClip slot) {
+            if (d == ClipAnimation.Direction.IN) textInAnimation = slot;
+            else if (d == ClipAnimation.Direction.OUT) textOutAnimation = slot;
+            else textLoopAnimation = slot;
+        }
 
         /**
          * An effect applied to THIS clip only (CapCut's "Effects" inside a clip), as opposed to an EFFECT clip, which filters
@@ -8164,6 +8198,9 @@ public class EditingActivity extends AppCompatActivityImpl {
             this.inAnimation = new AnimationClip(clip.inAnimation);
             this.outAnimation = new AnimationClip(clip.outAnimation);
             this.comboAnimation = new AnimationClip(clip.comboAnimation);
+            this.textInAnimation = clip.textInAnimation == null ? null : new AnimationClip(clip.textInAnimation);
+            this.textOutAnimation = clip.textOutAnimation == null ? null : new AnimationClip(clip.textOutAnimation);
+            this.textLoopAnimation = clip.textLoopAnimation == null ? null : new AnimationClip(clip.textLoopAnimation);
             if (clip.clipEffect != null) {
                 this.clipEffect = new EffectTemplate(clip.clipEffect.style, clip.clipEffect.duration, clip.clipEffect.offset);
                 this.clipEffect.type = clip.clipEffect.type;

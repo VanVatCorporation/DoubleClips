@@ -1,0 +1,1 @@
+{"schema":1,"id":"mirror-quad","name":"Quad Mirror","description":"After CapCut's \"Gương bốn\".","channels":{"mirror.x":{"kind":"constant","value":1},"mirror.y":{"kind":"constant","value":1}}}

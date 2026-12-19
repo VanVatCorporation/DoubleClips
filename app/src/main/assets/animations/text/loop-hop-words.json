@@ -1,0 +1,1 @@
+{"schema":1,"id":"loop-hop-words","name":"Hopping Words","unit":"word","stagger":0.7,"order":"forward","loop":"text-hop-words-loop"}

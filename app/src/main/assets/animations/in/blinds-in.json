@@ -1,0 +1,1 @@
+{"schema":1,"id":"blinds-in","name":"Blinds","description":"After CapCut's \"Hiện ra từ\".","direction":"in","defaultDuration":0.9,"channels":{"reveal.blinds":{"kind":"knots","interp":"smooth","points":[[0,0],[1,1]]},"reveal.count":{"kind":"constant","value":14},"reveal.softness":{"kind":"constant","value":0.12}}}

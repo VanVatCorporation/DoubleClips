@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-big-small","name":"Big to Small","unit":"character","stagger":0.75,"order":"forward","in":"text-big-small-in","out":"text-big-small-out"}

@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-gather-out","name":"Spread","description":"Gather, played backwards.","direction":"out","defaultDuration":0.9,"mirrorOf":"text-gather-in"}

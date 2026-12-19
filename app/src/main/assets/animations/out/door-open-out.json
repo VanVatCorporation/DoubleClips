@@ -1,0 +1,1 @@
+{"schema":1,"id":"door-open-out","name":"Door Close","description":"Door Open, played backwards.","direction":"out","defaultDuration":0.9,"mirrorOf":"door-open-in"}

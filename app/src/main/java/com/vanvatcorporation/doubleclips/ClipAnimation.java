@@ -6,7 +6,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * One loaded clip animation (an "in" or an "out"): a set of channels, each a curve over
+ * One loaded clip animation (an "in", an "out" or a "loop"): a set of channels, each a curve over
  * progress p in [0, 1]. Immutable and thread-safe. Built by {@link ClipAnimationLoader}
  * from a JSON file; nothing in here executes anything from the file - a curve is just
  * numbers plus one of three fixed formulas (constant / piecewise-linear knots / gaussian).
@@ -21,7 +21,9 @@ import java.util.Set;
 public final class ClipAnimation {
 
     public enum Direction {
-        IN("in"), OUT("out");
+        IN("in"), OUT("out"),
+        /** One period of a movement that repeats for as long as it is on, ending as it starts. Only text animations use these. */
+        LOOP("loop");
         public final String json;
         Direction(String json) { this.json = json; }
         static Direction fromJson(String s) {
@@ -74,18 +76,97 @@ public final class ClipAnimation {
         /** Wash-out toward white, 0 = none .. 1 = all white (colours lerp toward white, alpha untouched): Fade White. */
         WHITE_MIX("whiteMix", 0, 0, 1),
         /** Square blocks of this width, as a fraction of the canvas WIDTH, lined up with the picture's corner (0 = none): Pixelize. */
-        PIXELATE("pixelate", 0, 0, 0.2);
+        PIXELATE("pixelate", 0, 0, 0.2),
+        // The "shape" stage (ShapeFx): needs the OpenGL renderer (iOS: Core Image), FFmpeg leaves these out.
+        /** Vertical squeeze toward SQUEEZE_ANCHOR_Y, the edge pixels smear into the gap; 1 = unchanged. */
+        SQUEEZE_Y("squeezeY", 1, 0.02, 2),
+        /** Where SQUEEZE_Y pulls toward: 0 = top edge, 1 = bottom edge. */
+        SQUEEZE_ANCHOR_Y("squeezeAnchorY", 0.5, 0, 1, true),
+        /** Width / height multiplier about the picture's centre (nothing fills the gap); 1 = unchanged. */
+        STRETCH_X("stretchX", 1, 0.01, 4),
+        STRETCH_Y("stretchY", 1, 0.01, 4),
+        /** 3D turn in degrees with perspective: X tips top / bottom, Y turns left / right. */
+        TURN_X("turnX", 0, -1440, 1440),
+        TURN_Y("turnY", 0, -1440, 1440),
+        /** The hinge of the 3D turn in the picture: 0, 0 = top left, 0.5, 0.5 = centre. */
+        TURN_ANCHOR_X("turnAnchorX", 0.5, 0, 1, true),
+        TURN_ANCHOR_Y("turnAnchorY", 0.5, 0, 1, true),
+        /** Swirl about the centre, degrees at the middle. */
+        TWIRL("twirl", 0, -1440, 1440),
+        /** Sideways wave: size as a fraction of the canvas WIDTH, waves over the height, phase in turns. */
+        WAVE("wave", 0, -0.5, 0.5),
+        WAVE_COUNT("wave.count", 3, 0.1, 40, true),
+        WAVE_PHASE("wave.phase", 0, -100, 100, true),
+        /** Radial blur toward the centre, 0 = none. */
+        ZOOM_BLUR("zoomBlur", 0, 0, 1),
+        /** Red and blue pulled apart by this fraction of the canvas WIDTH. */
+        RGB_SHIFT("rgbShift", 0, -0.2, 0.2),
+        /** Negative, 0 = none .. 1 = full. */
+        INVERT("invert", 0, 0, 1),
+        /** TV static over the picture, 0 = none .. 1 = only static; the seed picks the pattern (whole numbers). */
+        GRAIN("grain", 0, 0, 1),
+        GRAIN_SEED("grain.seed", 0, 0, 1000, true),
+        /** A see-through second copy: its opacity, size and sideways offset (fraction of the canvas WIDTH). */
+        GHOST("ghost", 0, 0, 1),
+        GHOST_SCALE("ghost.scale", 1.2, 0.2, 4, true),
+        GHOST_X("ghost.x", 0, -1, 1, true),
+        /** Glowing outlines on black, 0 = none .. 1 = only the outlines. */
+        EDGES("edges", 0, 0, 1),
+        /** > 0.5: the left half is mirrored onto the right (X) / the top half onto the bottom (Y). */
+        MIRROR_X("mirror.x", 0, 0, 1, true),
+        MIRROR_Y("mirror.y", 0, 0, 1, true),
+        /** Bands across the picture slide in turns one way and the other (fraction of the picture), along the angle in degrees. */
+        SLICE_SHIFT("slice.shift", 0, -2, 2),
+        SLICE_COUNT("slice.count", 6, 1, 60, true),
+        SLICE_ANGLE("slice.angle", 0, -360, 360, true),
+        /** The two halves move apart along the angle in degrees, 1 = out of the picture's box. */
+        SPLIT("split", 0, 0, 2),
+        SPLIT_ANGLE("split.angle", 0, -360, 360, true),
+        /** A band of light: strength, place across the picture (0 .. 1), direction in degrees, width. */
+        BEAM("beam", 0, 0, 3),
+        BEAM_POS("beam.pos", 0.5, -2, 3, true),
+        BEAM_ANGLE("beam.angle", 0, -360, 360, true),
+        BEAM_WIDTH("beam.width", 0.15, 0.01, 2, true),
+        /** How much of the picture is uncovered, 0 = none .. 1 = all, by shape. Several at once multiply. */
+        REVEAL_WIPE("reveal.wipe", 1, 0, 1),
+        REVEAL_OPEN("reveal.open", 1, 0, 1),
+        REVEAL_CIRCLE("reveal.circle", 1, 0, 1),
+        REVEAL_RECT("reveal.rect", 1, 0, 1),
+        REVEAL_DIAMOND("reveal.diamond", 1, 0, 1),
+        REVEAL_BLINDS("reveal.blinds", 1, 0, 1),
+        REVEAL_CLOCK("reveal.clock", 1, 0, 1),
+        REVEAL_NOISE("reveal.noise", 1, 0, 1),
+        REVEAL_TILES("reveal.tiles", 1, 0, 1),
+        /** For the reveals: direction in degrees (0 = to the right, 90 = up), edge softness, number of blinds / tiles / noise cells. */
+        REVEAL_ANGLE("reveal.angle", 0, -360, 360, true),
+        REVEAL_SOFTNESS("reveal.softness", 0.02, 0.002, 1, true),
+        REVEAL_COUNT("reveal.count", 8, 1, 80, true);
 
         public final String json;
         public final double neutral;
         public final double min;
         public final double max;
+        /** Says HOW a shape looks (an angle, a count), not how much: strength leaves it alone. */
+        public final boolean modifier;
 
-        Channel(String json, double neutral, double min, double max) {
+        /** The shape stage's "how much" channels: all neutral = the stage has nothing to do. */
+        static final Channel[] SHAPE_AMOUNTS;
+        static {
+            java.util.List<Channel> amounts = new java.util.ArrayList<>();
+            for (Channel c : values()) {
+                if (c.ordinal() > PIXELATE.ordinal() && (!c.modifier || c == MIRROR_X || c == MIRROR_Y)) amounts.add(c);
+            }
+            SHAPE_AMOUNTS = amounts.toArray(new Channel[0]);
+        }
+
+        Channel(String json, double neutral, double min, double max) { this(json, neutral, min, max, false); }
+
+        Channel(String json, double neutral, double min, double max, boolean modifier) {
             this.json = json;
             this.neutral = neutral;
             this.min = min;
             this.max = max;
+            this.modifier = modifier;
         }
 
         static Channel fromJson(String s) {

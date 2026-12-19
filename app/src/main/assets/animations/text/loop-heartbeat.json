@@ -1,0 +1,1 @@
+{"schema":1,"id":"loop-heartbeat","name":"Heartbeat","unit":"none","stagger":0,"order":"forward","loop":"text-heartbeat-loop"}

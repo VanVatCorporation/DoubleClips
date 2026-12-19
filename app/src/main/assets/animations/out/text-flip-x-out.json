@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-flip-x-out","name":"Letter Roll","description":"Letter Roll, played backwards.","direction":"out","defaultDuration":0.8,"mirrorOf":"text-flip-x-in"}

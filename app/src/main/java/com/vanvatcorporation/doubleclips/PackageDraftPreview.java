@@ -18,14 +18,17 @@ public final class PackageDraftPreview {
     /** What was loaded: which registry ids to put on the clips. */
     public static final class Item {
         public final String section;
-        /** Ids for the clip's In / Out slot, or null. */
-        public final String inId, outId;
+        /** Ids for the clip's In / Out slot; for a text animation ({@link #text}) ids for its text In / Out / Loop slot. Or null. */
+        public final String inId, outId, loopId;
         /** Seconds: an animation's or a transition's default length, half a second (what a new slot gets) otherwise. */
         public final float seconds;
         /** The look and the per-letter settings of a text animation, else null. */
         public final SharedPackage.TextAnimation text;
 
-        Item(String section, String inId, String outId, float seconds, SharedPackage.TextAnimation text) {
+        Item(String section, String inId, String outId, float seconds, SharedPackage.TextAnimation text) { this(section, inId, outId, null, seconds, text); }
+
+        Item(String section, String inId, String outId, String loopId, float seconds, SharedPackage.TextAnimation text) {
+            this.loopId = loopId;
             this.section = section; this.inId = inId; this.outId = outId; this.seconds = seconds; this.text = text;
         }
     }
@@ -39,6 +42,7 @@ public final class PackageDraftPreview {
             case "animations": {
                 ClipAnimation a = ClipAnimationLoader.parse(itemText, "", animationsOf(draft), null);
                 String slot = ClipAnimationLoader.putDraft(a);
+                if (a.getDirection() == ClipAnimation.Direction.LOOP) return textItem(section, loopSample(), null, null, slot, seconds(a.getDefaultDuration()));
                 boolean in = a.getDirection() == ClipAnimation.Direction.IN;
                 return new Item(section, in ? slot : null, in ? null : slot, seconds(a.getDefaultDuration()), null);
             }
@@ -54,9 +58,19 @@ public final class PackageDraftPreview {
                 Map<String, ClipAnimation> mine = animationsOf(draft);
                 SharedPackage.TextAnimation t = SharedPackage.parseText(
                         ClipAnimationLoader.parseObject(itemText, SharedPackage.MAX_CHARS), "$", mine);
-                return new Item(section, slot(t.inId, mine), slot(t.outId, mine), 0.5f, t);
+                return textItem(section, t, slot(t.inId, mine), slot(t.outId, mine), slot(t.loopId, mine), 0.5f);
             }
         }
+    }
+
+    /** A loop alone is shown on a line of text, as a whole. */
+    private static SharedPackage.TextAnimation loopSample() {
+        return new SharedPackage.TextAnimation("loop", "Loop", null, null, -1f, null, "none", 0f, "forward", null, null, null);
+    }
+
+    private static Item textItem(String section, SharedPackage.TextAnimation t, String in, String out, String loop, float seconds) {
+        SharedPackage.TextAnimation draft = SharedPackage.putDraft(t, in, out, loop);
+        return new Item(section, in == null ? null : draft.id, out == null ? null : draft.id, loop == null ? null : draft.id, seconds, draft);
     }
 
     private static String slot(String id, Map<String, ClipAnimation> mine) {

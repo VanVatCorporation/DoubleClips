@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-rain","name":"Letter Rain","unit":"character","stagger":0.7,"order":"random","in":"text-fall-in","out":"text-fall-out"}
