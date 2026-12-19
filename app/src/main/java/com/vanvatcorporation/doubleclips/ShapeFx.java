@@ -16,7 +16,7 @@ import com.vanvatcorporation.doubleclips.ClipAnimation.Channel;
 public final class ShapeFx {
 
     /** Number of vec4s in {@code uShape}. */
-    public static final int VECTORS = 13;
+    public static final int VECTORS = 16;
 
     private ShapeFx() { }
 
@@ -46,11 +46,14 @@ public final class ShapeFx {
                 f.get(Channel.ZOOM_BLUR), f.get(Channel.RGB_SHIFT), f.get(Channel.INVERT), f.get(Channel.GRAIN),
                 f.get(Channel.GHOST), f.get(Channel.GHOST_SCALE), f.get(Channel.GHOST_X), f.get(Channel.EDGES),
                 f.get(Channel.SLICE_SHIFT), f.get(Channel.SLICE_COUNT), rad(f, Channel.SLICE_ANGLE), f.get(Channel.MIRROR_X),
-                f.get(Channel.SPLIT), rad(f, Channel.SPLIT_ANGLE), f.get(Channel.MIRROR_Y), 0f,
+                f.get(Channel.SPLIT), rad(f, Channel.SPLIT_ANGLE), f.get(Channel.MIRROR_Y), f.get(Channel.SLICE_STAGGER),
                 f.get(Channel.BEAM), f.get(Channel.BEAM_POS), rad(f, Channel.BEAM_ANGLE), f.get(Channel.BEAM_WIDTH),
                 f.get(Channel.REVEAL_WIPE), f.get(Channel.REVEAL_OPEN), f.get(Channel.REVEAL_CIRCLE), f.get(Channel.REVEAL_RECT),
                 f.get(Channel.REVEAL_DIAMOND), f.get(Channel.REVEAL_BLINDS), f.get(Channel.REVEAL_CLOCK), f.get(Channel.REVEAL_NOISE),
                 f.get(Channel.REVEAL_TILES), rad(f, Channel.REVEAL_ANGLE), f.get(Channel.REVEAL_SOFTNESS), f.get(Channel.REVEAL_COUNT),
+                f.get(Channel.PAN_X), f.get(Channel.PAN_Y), f.get(Channel.PAN_SCALE), rad(f, Channel.PAN_TURN),
+                rad(f, Channel.SPIN_BLUR), f.get(Channel.BULGE), f.get(Channel.RIPPLE), f.edgeFill() ? 1f : 0f,
+                f.get(Channel.REVEAL_STAR), f.get(Channel.REVEAL_HEART), f.get(Channel.REVEAL_DOTS), 0f,
         };
     }
 
@@ -99,10 +102,29 @@ public final class ShapeFx {
             "        m *= shCover(uShape[11].w, smoothstep(0.15, 0.85, n), soft);\n" +
             "    }\n" +
             "    if (uShape[12].x < 0.9995) m *= shCover(uShape[12].x, shHash(floor(l * ratio * count * 0.9999) + 3.0), soft);\n" +
+            "    if (uShape[15].x < 0.9995) {\n" +
+            "        vec2 h = c * ratio;\n" +
+            "        float a = abs(fract(atan(h.x, h.y) / 6.2831853 * 5.0 + 0.5) - 0.5) * 1.2566371;\n" +
+            "        m *= shCover(uShape[15].x, length(h) * (cos(a) + 2.4045 * sin(a)) / (1.111 * length(ratio)), soft);\n" +
+            "    }\n" +
+            "    if (uShape[15].y < 0.9995) {\n" +
+            "        vec2 h = vec2(abs(c.x * ratio.x), c.y * ratio.y);\n" +
+            "        m *= shCover(uShape[15].y, length(vec2(h.x, h.y - 0.75 * h.x)) / length(vec2(ratio.x, ratio.y + 0.75 * ratio.x) * 0.5), soft);\n" +
+            "    }\n" +
+            "    if (uShape[15].z < 0.9995) {\n" +
+            "        vec2 g = fract(l * ratio * count) - 0.5;\n" +
+            "        m *= shCover(uShape[15].z, length(g) * 0.7071 + shAlong(l, angle) * 0.5, soft);\n" +
+            "    }\n" +
             "    return m;\n" +
             "}\n" +
             // The picture at a point of its own box (pixels from the centre), after mirror and the vertical squeeze; edges stretch.
             "vec4 shPicture(vec2 q, vec2 centre, vec2 halfSize) {\n" +
+            "    if (abs(uShape[13].x) + abs(uShape[13].y) + abs(uShape[13].w) + abs(uShape[13].z - 1.0) > 0.0001) {\n" +
+            "        vec2 w = halfSize * 2.0;\n" +
+            "        q = vec2(q.x * cos(uShape[13].w) - q.y * sin(uShape[13].w), q.x * sin(uShape[13].w) + q.y * cos(uShape[13].w)) / max(uShape[13].z, 0.05);\n" +
+            "        q -= vec2(uShape[13].x, -uShape[13].y) * w;\n" +
+            "        q = w - abs(mod(q + halfSize, 2.0 * w) - w) - halfSize;\n" +
+            "    }\n" +
             "    if (uShape[7].w > 0.5) q.x = -abs(q.x);\n" +
             "    if (uShape[8].z > 0.5) q.y = abs(q.y);\n" +
             "    float sq = max(uShape[3].z, 0.02);\n" +
@@ -153,18 +175,28 @@ public final class ShapeFx {
             "        vec2 across = vec2(-d.y, d.x);\n" +
             "        float reach = dot(halfSize, abs(across));\n" +
             "        float band = floor((dot(p, across) / (2.0 * reach) + 0.5) * floor(uShape[7].y + 0.5));\n" +
-            "        float side = mod(band, 2.0) < 0.5 ? 1.0 : -1.0;\n" +
-            "        p -= d * side * uShape[7].x * 2.0 * dot(halfSize, abs(d));\n" +
+            "        float side = mod(band, 2.0) < 0.5 ? 1.0 : -1.0, by = uShape[7].x;\n" +
+            "        if (abs(uShape[8].w) > 0.001) {\n" +
+            "            float last = max(floor(uShape[7].y + 0.5) - 1.0, 1.0), s = abs(uShape[8].w);\n" +
+            "            float turn01 = clamp(uShape[8].w > 0.0 ? band / last : 1.0 - band / last, 0.0, 1.0) * s;\n" +
+            "            float k = min(abs(by), 1.0);\n" +
+            "            side = 1.0;\n" +
+            "            by = by > 0.0 ? clamp(k * (1.0 + s) - turn01, 0.0, 1.0) : clamp((1.0 - k) * (1.0 + s) - turn01, 0.0, 1.0) - 1.0;\n" +
+            "        }\n" +
+            "        p -= d * side * by * 2.0 * dot(halfSize, abs(d));\n" +
             "    }\n" +
             "    p /= max(uShape[3].xy, vec2(0.01));\n" +
             "    vec2 inside = clamp(halfSize - abs(p) + 0.5, vec2(0.0), vec2(1.0));\n" +
-            "    float cover = inside.x * inside.y;\n" +
+            "    float cover = uShape[14].w > 0.5 ? 1.0 : inside.x * inside.y;\n" + // edge fill: no gaps beside shifted slices
             "    if (cover <= 0.0) return nothing;\n" +
             "    vec2 l = p / (2.0 * halfSize) + 0.5;\n" +
             "    cover *= shReveal(l, halfSize * 2.0);\n" +
             "    if (cover <= 0.0) return nothing;\n" +
             // Distortions: the edges stretch, so no gap opens.
             "    vec2 q = p;\n" +
+            "    float reach = length(halfSize), far01 = min(length(q) / reach, 1.0);\n" +
+            "    if (abs(uShape[14].y) > 0.0005) q *= 1.0 - uShape[14].y * (1.0 - far01) * (uShape[14].y > 0.0 ? 0.95 : 1.0);\n" +
+            "    if (abs(uShape[14].z) > 0.00005 && far01 > 0.0001) q += normalize(q) * uShape[14].z * canvas.x * sin(6.2831853 * (far01 * uShape[4].z - uShape[4].w));\n" +
             "    if (abs(uShape[4].x) > 0.0005) {\n" +
             "        float far = max(1.0 - length(q) / length(halfSize), 0.0);\n" +
             "        float a = uShape[4].x * far * far;\n" +
@@ -174,11 +206,15 @@ public final class ShapeFx {
             // Samples: zoom blur toward the centre, red and blue shifted apart.
             "    float shift = uShape[5].y * canvas.x;\n" +
             "    bool split = abs(shift) > 0.05;\n" +
-            "    float taps = uShape[5].x > 0.001 ? 14.0 : 1.0;\n" +
+            "    float taps = uShape[5].x > 0.001 || uShape[14].x > 0.001 ? 14.0 : 1.0;\n" +
             "    vec4 sum = vec4(0.0);\n" +
             "    for (int i = 0; i < 14; i++) {\n" +
             "        if (float(i) >= taps) break;\n" +
             "        vec2 at = q * (1.0 - uShape[5].x * float(i) / 14.0);\n" +
+            "        if (uShape[14].x > 0.001) {\n" +
+            "            float a = uShape[14].x * (float(i) / 13.0 - 0.5);\n" +
+            "            at = vec2(at.x * cos(a) - at.y * sin(a), at.x * sin(a) + at.y * cos(a));\n" +
+            "        }\n" +
             "        vec4 c = shPicture(at, centre, halfSize);\n" +
             "        if (split) {\n" +
             "            vec4 r = shPicture(at - vec2(shift, 0.0), centre, halfSize), b = shPicture(at + vec2(shift, 0.0), centre, halfSize);\n" +

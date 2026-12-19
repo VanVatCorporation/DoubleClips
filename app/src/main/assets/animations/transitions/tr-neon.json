@@ -1,0 +1,1 @@
+{"schema":1,"id":"tr-neon","name":"Neon Lines","defaultDuration":1,"from":{"channels":{"edges":{"kind":"knots","interp":"smooth","points":[[0,0],[0.4,1]]}}},"to":{"channels":{"edges":{"kind":"knots","interp":"smooth","points":[[0.6,1],[1,0]]}}}}

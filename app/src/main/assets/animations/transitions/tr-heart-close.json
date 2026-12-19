@@ -1,0 +1,1 @@
+{"schema":1,"id":"tr-heart-close","name":"Heart Close","defaultDuration":0.9,"mode":"layers","top":"from","from":{"channels":{"reveal.heart":{"kind":"knots","interp":"smooth","points":[[0,1],[1,0]]},"reveal.softness":{"kind":"constant","value":0.004}}},"to":{"channels":{"opacity":{"kind":"constant","value":1}}}}
