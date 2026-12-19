@@ -1,0 +1,1 @@
+{"schema":1,"id":"tr-negative","name":"Negative Flash","defaultDuration":0.8,"from":{"channels":{"invert":{"kind":"knots","interp":"linear","points":[[0,0],[0.1992,0],[0.2,1],[0.2792,1],[0.28,0],[0.3992,0],[0.4,1],[1,1]]}}},"to":{"channels":{"invert":{"kind":"knots","interp":"linear","points":[[0,1],[0.5992,1],[0.6,0],[0.6992,0],[0.7,1],[0.7592,1],[0.76,0],[1,0]]}}}}

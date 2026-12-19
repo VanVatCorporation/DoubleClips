@@ -1,0 +1,1 @@
+{"schema":1,"id":"tr-mosaic","name":"Mosaic","defaultDuration":0.9,"mode":"layers","from":{"channels":{"opacity":{"kind":"constant","value":1}}},"to":{"channels":{"reveal.tiles":{"kind":"knots","interp":"linear","points":[[0,0],[1,1]]},"reveal.count":{"kind":"constant","value":6},"reveal.softness":{"kind":"constant","value":0.1}}}}

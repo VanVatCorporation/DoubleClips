@@ -1,0 +1,1 @@
+{"schema":1,"id":"tr-soul","name":"Soul Out","defaultDuration":0.8,"mode":"layers","top":"from","from":{"channels":{"scale":{"kind":"knots","interp":"smooth","points":[[0,1],[1,1.5]]},"opacity":{"kind":"knots","interp":"smooth","points":[[0,1],[0.25,0.6],[1,0]]}}},"to":{"channels":{"opacity":{"kind":"constant","value":1}}}}

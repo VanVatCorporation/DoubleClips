@@ -1,0 +1,1 @@
+{"schema":1,"id":"tr-star-close","name":"Star Close","description":"After CapCut's \"Cắt ngôi sao\".","defaultDuration":0.9,"mode":"layers","top":"from","from":{"channels":{"reveal.star":{"kind":"knots","interp":"smooth","points":[[0,1],[1,0]]},"reveal.softness":{"kind":"constant","value":0.004}}},"to":{"channels":{"opacity":{"kind":"constant","value":1}}}}

@@ -1,0 +1,1 @@
+{"schema":1,"id":"tr-strobe","name":"Strobe","defaultDuration":0.8,"mode":"layers","from":{"channels":{"opacity":{"kind":"constant","value":1}}},"to":{"channels":{"opacity":{"kind":"knots","interp":"linear","points":[[0,0],[0.1192,0],[0.12,1],[0.1992,1],[0.2,0],[0.3392,0],[0.34,1],[0.4192,1],[0.42,0],[0.5392,0],[0.54,1],[0.5992,1],[0.6,0],[0.6992,0],[0.7,1],[1,1]]}}}}

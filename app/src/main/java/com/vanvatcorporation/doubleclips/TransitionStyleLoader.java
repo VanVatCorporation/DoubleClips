@@ -20,6 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   "author": "...",                 // optional
  *   "defaultDuration": 1.1,          // optional, seconds, (0, 30]; default 0.5
  *   "mode": "cut",                   // optional: cut (default) | layers (both drawn, B over A) | mask (B revealed through "mask")
+ *   "top": "from",                   // optional, mode layers only: which picture lies on top, "to" (default) or "from"
  *   "cut": 0.76,                     // where A is replaced by B, 0.05 .. 0.95 of the window (default 0.5); cut mode only
  *   "mask": { "shape": "wipe", "reveal": { ... }, "angle": 180 },  // modes mask and crop, shapes in EffectFilterSpecs
  *   "referenceFrames": 100,          // only needed by "frames" knots
@@ -101,7 +102,7 @@ public final class TransitionStyleLoader {
     // ---- parse + validate --------------------------------------------------------------
 
     private static final String[] TOP_KEYS = {
-            "schema", "id", "name", "description", "author", "defaultDuration", "cut", "mode", "referenceFrames", "from", "to", "mask"
+            "schema", "id", "name", "description", "author", "defaultDuration", "cut", "mode", "referenceFrames", "from", "to", "mask", "top"
     };
 
     private static TransitionStyle parseInternal(String json) throws ClipAnimationLoader.FormatException {
@@ -144,6 +145,13 @@ public final class TransitionStyleLoader {
             mode = TransitionStyle.Mode.fromJson(word);
             if (mode == null) throw new ClipAnimationLoader.FormatException("$.mode: must be \"cut\", \"layers\", \"mask\" or \"crop\"");
         }
+        boolean fromOnTop = false;
+        if (top.containsKey("top")) {
+            String side = ClipAnimationLoader.reqString(top, "top", "$", 16);
+            if (mode != TransitionStyle.Mode.LAYERS) throw new ClipAnimationLoader.FormatException("$.top: only allowed with \"mode\": \"layers\"");
+            if (!side.equals("from") && !side.equals("to")) throw new ClipAnimationLoader.FormatException("$.top: must be \"from\" or \"to\"");
+            fromOnTop = side.equals("from");
+        }
         int referenceFrames = 0;
         if (top.containsKey("referenceFrames")) {
             double rf = ClipAnimationLoader.reqNumber(top, "referenceFrames", "$");
@@ -166,7 +174,7 @@ public final class TransitionStyleLoader {
         boolean sidesOptional = mode == TransitionStyle.Mode.MASK || mode == TransitionStyle.Mode.CROP;
         ClipAnimation from = side(top, "from", ClipAnimation.Direction.OUT, id, name, (float) duration, referenceFrames, sidesOptional);
         ClipAnimation to = side(top, "to", ClipAnimation.Direction.IN, id, name, (float) duration, referenceFrames, sidesOptional);
-        return new TransitionStyle(id, name, description, author, (float) duration, cut, from, to, mode, mask);
+        return new TransitionStyle(id, name, description, author, (float) duration, cut, from, to, mode, mask, fromOnTop);
     }
 
     private static ClipAnimation side(Map<String, Object> top, String key, ClipAnimation.Direction direction,

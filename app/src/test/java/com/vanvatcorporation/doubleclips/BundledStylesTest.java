@@ -72,6 +72,46 @@ public class BundledStylesTest {
         assertEquals("", bad.toString());
     }
 
+    private static boolean atRest(ClipAnimationFrame f) {
+        for (ClipAnimation.Channel c : ClipAnimation.Channel.values()) {
+            if (c.modifier || c == ClipAnimation.Channel.BLUR_ANGLE || c == ClipAnimation.Channel.SQUEEZE_ANCHOR
+                    || c == ClipAnimation.Channel.EDGE_FILL) continue; // settings: nothing to see while the amounts are neutral
+            float by = Math.abs(f.get(c) - (float) c.neutral);
+            if (c == ClipAnimation.Channel.PAN_TURN || c == ClipAnimation.Channel.ROTATION) by = Math.min(by % 360f, 360f - by % 360f);
+            if (by > 0.01f) return false;
+        }
+        return true;
+    }
+
+    /** A transition starts from A as it is and ends on B as it is, or the cut to the clip before / after it jumps. */
+    @Test
+    public void transitionsStartOnAAndEndOnB() throws Exception {
+        StringBuilder bad = new StringBuilder();
+        for (File f : files("transitions")) {
+            TransitionStyle s = TransitionStyleLoader.parse(read(f), f.getName());
+            assertEquals(f.getName(), s.getId() + ".json");
+            if (s.usesMask()) continue; // what shows there is up to the mask
+            if (s.getId().equals("glitchblur")) continue; // read off CapCut frame by frame: it opens with a dark hit on purpose
+            if (!atRest(s.getFrom().evaluate(0f))) bad.append(s.getId()).append(" from; ");
+            if (!atRest(s.getTo().evaluate(1f))) bad.append(s.getId()).append(" to; ");
+        }
+        assertEquals("", bad.toString());
+    }
+
+    /** "top" picks the picture that lies on top, and only means something where both are layers. */
+    @Test
+    public void topIsForLayersOnly() throws Exception {
+        String sides = "\"from\":{\"channels\":{\"opacity\":{\"kind\":\"constant\",\"value\":1}}},\"to\":{\"channels\":{\"opacity\":{\"kind\":\"constant\",\"value\":1}}}}";
+        assertTrue(TransitionStyleLoader.parse("{\"schema\":1,\"id\":\"x\",\"mode\":\"layers\",\"top\":\"from\"," + sides, "").isFromOnTop());
+        assertTrue(!TransitionStyleLoader.parse("{\"schema\":1,\"id\":\"x\",\"mode\":\"layers\"," + sides, "").isFromOnTop());
+        for (String head : new String[]{"\"top\":\"from\"", "\"mode\":\"layers\",\"top\":\"a\""}) {
+            try {
+                TransitionStyleLoader.parse("{\"schema\":1,\"id\":\"x\"," + head + "," + sides, "");
+                org.junit.Assert.fail(head + " must be refused");
+            } catch (ClipAnimationLoader.FormatException expected) { /* as it should */ }
+        }
+    }
+
     private static TextMotion motion(float t, TextMotion.Slot in, TextMotion.Slot out, TextMotion.Slot loop, float clipInEnd, float clipOutStart) {
         return TextMotion.at(t, 10f, 4f, in, out, loop, clipInEnd, clipOutStart);
     }

@@ -632,9 +632,10 @@ public class OpenGLEdit {
                         tc.clipBEffect = b == null ? null : ownEffectOf(both.clipB, outputTimeSeconds, canvasWidth, canvasHeight, projection);
                         layers.add(FrameLayer.of(tc));
                     } else {
-                        // B over A, the style's looks (slides, cross fades) do the rest.
+                        // B over A (or A over B, when the style says so), the style's looks (slides, cross fades) do the rest.
+                        if (b != null && style.isFromOnTop()) addClipLayers(layers, both.clipB, java.util.Collections.singletonList(b), outputTimeSeconds, canvasWidth, canvasHeight, projection);
                         if (a != null) addClipLayers(layers, both.clipA, java.util.Collections.singletonList(a), outputTimeSeconds, canvasWidth, canvasHeight, projection);
-                        if (b != null) addClipLayers(layers, both.clipB, java.util.Collections.singletonList(b), outputTimeSeconds, canvasWidth, canvasHeight, projection);
+                        if (b != null && !style.isFromOnTop()) addClipLayers(layers, both.clipB, java.util.Collections.singletonList(b), outputTimeSeconds, canvasWidth, canvasHeight, projection);
                     }
                     continue;
                 }

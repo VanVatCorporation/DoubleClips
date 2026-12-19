@@ -1,0 +1,1 @@
+{"schema":1,"id":"tr-ink","name":"Ink","defaultDuration":1.2,"mode":"layers","from":{"channels":{"saturation":{"kind":"knots","interp":"smooth","points":[[0,1],[1,0.3]]}}},"to":{"channels":{"reveal.noise":{"kind":"knots","interp":"smooth","points":[[0,0],[1,1]]},"reveal.count":{"kind":"constant","value":4},"reveal.softness":{"kind":"constant","value":0.05}}}}

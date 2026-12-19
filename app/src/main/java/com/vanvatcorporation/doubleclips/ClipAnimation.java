@@ -67,7 +67,7 @@ public final class ClipAnimation {
         SQUEEZE_X("squeezeX", 1, 0.02, 2),
         /** Where SQUEEZE_X pulls toward: 0 = left edge, 1 = right edge. */
         SQUEEZE_ANCHOR("squeezeAnchor", 0.5, 0, 1),
-        /** > 0.5: the picture's edge pixels cover the whole canvas, so shrinking it leaves no margin. */
+        /** > 0.5: the picture's edge pixels cover the whole canvas, so shrinking it or shifting its slices leaves no margin. */
         EDGE_FILL("edgeFill", 0, 0, 1),
         /** Like EDGE_SLIDE, vertical (fraction of canvas height, + = down). */
         EDGE_SLIDE_Y("edgeSlideY", 0, -2, 2),
@@ -140,7 +140,27 @@ public final class ClipAnimation {
         /** For the reveals: direction in degrees (0 = to the right, 90 = up), edge softness, number of blinds / tiles / noise cells. */
         REVEAL_ANGLE("reveal.angle", 0, -360, 360, true),
         REVEAL_SOFTNESS("reveal.softness", 0.02, 0.002, 1, true),
-        REVEAL_COUNT("reveal.count", 8, 1, 80, true);
+        REVEAL_COUNT("reveal.count", 8, 1, 80, true),
+        /**
+         * A camera inside the picture's own box, which repeats MIRRORED past its edges, so no gap ever opens: slide (fractions of the
+         * box, + = the picture moves right / down), zoom (1 = unchanged) and turn in degrees.
+         */
+        PAN_X("pan.x", 0, -8, 8),
+        PAN_Y("pan.y", 0, -8, 8),
+        PAN_SCALE("pan.scale", 1, 0.1, 10),
+        PAN_TURN("pan.turn", 0, -1440, 1440),
+        /** Blur along a circle about the centre, in degrees. */
+        SPIN_BLUR("spinBlur", 0, 0, 180),
+        /** Lens: above 0 the middle swells, below 0 it shrinks; the corners stay. */
+        BULGE("bulge", 0, -1, 1),
+        /** Round waves from the centre: size as a fraction of the canvas WIDTH; number and phase are wave.count and wave.phase. */
+        RIPPLE("ripple", 0, -0.2, 0.2),
+        /** 0 = slice.shift moves the bands in turns to both sides; else all go one way, each starting later (below 0: last band first). */
+        SLICE_STAGGER("slice.stagger", 0, -4, 4, true),
+        /** More reveals: a five-pointed star, a heart, dots that grow along reveal.angle. */
+        REVEAL_STAR("reveal.star", 1, 0, 1),
+        REVEAL_HEART("reveal.heart", 1, 0, 1),
+        REVEAL_DOTS("reveal.dots", 1, 0, 1);
 
         public final String json;
         public final double neutral;

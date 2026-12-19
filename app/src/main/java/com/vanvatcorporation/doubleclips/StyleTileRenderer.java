@@ -494,6 +494,8 @@ public final class StyleTileRenderer {
     /** Where in its loop a still tile is taken: halfway, or where an animation shows most of what it does. */
     private static float stillAt(Kind kind, String styleId) {
         if (kind.textPart() != null) return 0.3f;
+        TransitionStyle transition = kind == Kind.TRANSITION ? TransitionStyleLoader.get(styleId) : null;
+        if (transition != null) return transition.stillProgress();
         if (kind != Kind.ANIMATION) return 0.5f;
         ClipAnimation a = ClipAnimationLoader.get(styleId);
         float length = animationSeconds(styleId), loop = animationLoopSeconds(styleId);

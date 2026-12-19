@@ -1,0 +1,1 @@
+{"schema":1,"id":"tr-heart-open","name":"Heart Open","description":"After CapCut's \"Tim\".","defaultDuration":0.9,"mode":"layers","from":{"channels":{"opacity":{"kind":"constant","value":1}}},"to":{"channels":{"reveal.heart":{"kind":"knots","interp":"smooth","points":[[0,0],[1,1]]},"reveal.softness":{"kind":"constant","value":0.004}}}}
