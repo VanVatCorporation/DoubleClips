@@ -27,6 +27,7 @@ import com.arthenica.ffmpegkit.FFmpegKit;
 import com.arthenica.ffmpegkit.Log;
 import com.arthenica.ffmpegkit.Statistics;
 import com.vanvatcorporation.doubleclips.AdsHandler;
+import com.vanvatcorporation.doubleclips.AudioMixdown;
 import com.vanvatcorporation.doubleclips.FFmpegEdit;
 import com.vanvatcorporation.doubleclips.OpenGLEdit;
 import com.vanvatcorporation.doubleclips.OpenGLEditNative;
@@ -97,6 +98,9 @@ public class ExportActivity extends AppCompatActivityImpl {
     SectionView logSection, advancedSection;
 
 
+    /** A video was just saved: Play's rating popup comes when the user is back from the player that shows it (onResume). */
+    private boolean reviewWhenBack = false;
+
     private ActivityResultLauncher<Intent> filePickerLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
             result -> {
@@ -107,6 +111,7 @@ public class ExportActivity extends AppCompatActivityImpl {
                     IOHelper.writeToFileAsRaw(this, getContentResolver(), uri, IOHelper.readFromFileAsRaw(this, inputPath));
 
                     IOHelper.deleteFile(inputPath);
+                    reviewWhenBack = true;
 
 
                     // Create an intent to view the media
@@ -1130,6 +1135,12 @@ public class ExportActivity extends AppCompatActivityImpl {
     protected void onResume() {
         super.onResume();
         AdsHandler.displayThanksForShowingAds(this);
+        // A moment later: right after saving, this screen resumes only to open the player over itself.
+        if (reviewWhenBack) logUpdateHandler.postDelayed(() -> {
+            if (!reviewWhenBack || !hasWindowFocus()) return;
+            reviewWhenBack = false;
+            com.vanvatcorporation.doubleclips.helper.StoreReview.askOnce(this);
+        }, 1200);
     }
 
 

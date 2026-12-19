@@ -283,14 +283,19 @@ public class TextStyle implements Serializable, UnknownKeysHolder {
         list.add(animated("shuffle", "Shuffle", 0xFF7CE0FF, 0xFF00334D, 3f, "CHARACTER", 0.8f, "RANDOM", "tilt-in", "fade-out"));
         // Text animations that came in an installed package (read-only, like the built-ins).
         for (SharedPackage.TextAnimation t : SharedPackage.textAnimations()) {
-            boolean perUnit = !"none".equals(t.unit);
-            TextStyle s = animated(t.id, t.name, parseHex(t.colorHex, 0xFFFFFFFF), parseHex(t.outlineColorHex, 0xFF000000),
-                    t.outlineWidth >= 0 ? t.outlineWidth : 0f, perUnit ? t.unit.toUpperCase(java.util.Locale.ROOT) : null, t.stagger,
-                    "centerOut".equals(t.order) ? "CENTER_OUT" : t.order.toUpperCase(java.util.Locale.ROOT), t.inId, t.outId);
-            s.author = t.author;
-            list.add(s);
+            list.add(ofPackage(t));
         }
         return list;
+    }
+
+    /** A package's text animation as a style. */
+    public static TextStyle ofPackage(SharedPackage.TextAnimation t) {
+        boolean perUnit = !"none".equals(t.unit);
+        TextStyle s = animated(t.id, t.name, parseHex(t.colorHex, 0xFFFFFFFF), parseHex(t.outlineColorHex, 0xFF000000),
+                t.outlineWidth >= 0 ? t.outlineWidth : 0f, perUnit ? t.unit.toUpperCase(java.util.Locale.ROOT) : null, t.stagger,
+                "centerOut".equals(t.order) ? "CENTER_OUT" : t.order.toUpperCase(java.util.Locale.ROOT), t.inId, t.outId);
+        s.author = t.author;
+        return s;
     }
 
     // ---- colour text helpers ("#RRGGBB" or "#RRGGBBAA", like CSS and FFmpeg) ------------

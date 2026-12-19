@@ -50,6 +50,11 @@ public final class EffectStyleLoader {
 
     private static final Map<String, EffectStyle> REGISTRY = new ConcurrentHashMap<>();
 
+    /** Where the package editor keeps the item it is previewing: no file can have this id, and the lists leave it out. */
+    static final String DRAFT = "~draft";
+
+    static void putDraft(EffectStyle style) { REGISTRY.put(DRAFT, style); }
+
     private EffectStyleLoader() {}
 
     // ---- lookup (thread-safe: the render threads read it) -------------------------------
@@ -64,7 +69,8 @@ public final class EffectStyleLoader {
 
     /** All registered styles, sorted by name. */
     public static List<EffectStyle> list() {
-        List<EffectStyle> all = new ArrayList<>(REGISTRY.values());
+        List<EffectStyle> all = new ArrayList<>();
+        for (Map.Entry<String, EffectStyle> e : REGISTRY.entrySet()) if (!DRAFT.equals(e.getKey())) all.add(e.getValue());
         Collections.sort(all, new Comparator<EffectStyle>() {
             @Override public int compare(EffectStyle a, EffectStyle b) {
                 int c = a.getName().compareToIgnoreCase(b.getName());

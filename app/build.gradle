@@ -85,6 +85,7 @@ dependencies {
 
     // Google Sign-In
     implementation 'com.google.android.gms:play-services-auth:20.7.0'
+    implementation 'com.google.android.play:review:2.0.2'   // the rating popup (helper/StoreReview)
 
     // Gson
     implementation 'com.google.code.gson:gson:2.8.9'

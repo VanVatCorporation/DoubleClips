@@ -230,6 +230,12 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
         heartButton.setOnClickListener(v -> toggleSocial(true));
         bookmarkButton.setOnClickListener(v -> toggleSocial(false));
         commentsButton.setOnClickListener(v -> startActivity(com.vanvatcorporation.doubleclips.activities.AssetCommentsActivity.intent(requireContext(), asset)));
+        View collect = root.findViewById(R.id.detailCollectButton);
+        collect.setVisibility(com.vanvatcorporation.drivekit.CommunityPack.holds(asset.kind) ? View.VISIBLE : View.GONE);
+        collect.setOnClickListener(v -> {
+            if (!AssetsSession.hasSession(requireContext())) { showNotice(getString(R.string.packs_login), true); return; }
+            SaveToCollectionDialog.show(requireActivity(), asset);
+        });
         if (!AssetsSession.hasSession(requireContext())) return;
         final AssetsClient client = AssetsSession.get(requireContext());
         IO.execute(() -> {

@@ -456,30 +456,67 @@ public final class AssetsClient {
         return CommunityPack.fromJson(drive, p.getAsJsonObject());
     }
 
+    /**
+     * One pack as I may see it: signed in, my own private and empty ones open too, with every asset id and {@link CommunityPack#mine}.
+     * Signed out (or an expired login) it is the public page of the pack.
+     */
+    public CommunityPack openPack(String id, boolean signedIn) throws IOException {
+        if (!signedIn) return pack(id);
+        JsonObject o;
+        try {
+            o = drive.json("GET", "/packs/" + id, null, null, true);
+        } catch (DriveException e) {
+            if (e.status == 401 || e.status == 405) return pack(id);
+            throw e;
+        }
+        JsonElement p = o.get("pack");
+        if (p == null || !p.isJsonObject()) throw new DriveException(0, "bad_answer", "The server's answer has no pack.");
+        JsonObject card = p.getAsJsonObject();
+        if (o.has("mine")) card.add("mine", o.get("mine"));
+        if (o.has("assetIds") && o.get("assetIds").isJsonArray()) card.add("assetIds", o.get("assetIds"));
+        return CommunityPack.fromJson(drive, card);
+    }
+
+    /** "Save to collection": puts one asset in / takes it out of one of my packs at once. Returns how many it holds now. */
+    public int setInPack(String packId, String assetId, boolean in) throws IOException {
+        JsonObject o = in ? drive.json("POST", "/packs/" + packId + "/items", null, "{\"assetId\":" + DriveJson.quote(assetId) + "}", true)
+                : drive.json("DELETE", "/packs/" + packId + "/items/" + assetId, null, null, true);
+        return (int) DriveJson.lng(o, "count", 0);
+    }
+
+    /** Changes only who can see the pack. */
+    public void setPackVisibility(String id, String visibility) throws IOException {
+        drive.json("PATCH", "/packs/" + id, null, "{\"visibility\":" + DriveJson.quote(visibility) + "}", true);
+    }
+
     /** The packs I made, newest first. */
     public List<CommunityPack> minePacks() throws IOException {
         return packList(drive.json("GET", "/packs/mine", null, null, true));
     }
 
-    private static String packBody(String title, String description, List<String> tags, List<String> assetIds, boolean commentsEnabled) {
+    private static String packBody(String title, String description, List<String> tags, List<String> assetIds, boolean commentsEnabled,
+                                   String visibility) {
         StringBuilder b = new StringBuilder("{\"title\":").append(DriveJson.quote(title))
                 .append(",\"description\":").append(DriveJson.quote(description == null ? "" : description))
                 .append(",\"tags\":").append(tagsJson(tags))
                 .append(",\"commentsEnabled\":").append(commentsEnabled)
+                .append(",\"visibility\":").append(DriveJson.quote(visibility))
                 .append(",\"assetIds\":[");
         for (int i = 0; i < assetIds.size(); i++) b.append(i == 0 ? "" : ",").append(DriveJson.quote(assetIds.get(i)));
         return b.append("]}").toString();
     }
 
-    /** Makes a pack of 1-30 assets (videos, images, audio, folders). 409 {@code pack_limit} at 50 packs. Returns its id. */
-    public String createPack(String title, String description, List<String> tags, List<String> assetIds, boolean commentsEnabled) throws IOException {
-        JsonObject o = drive.json("POST", "/packs", null, packBody(title, description, tags, assetIds, commentsEnabled), true);
+    /** Makes a pack of up to 30 assets (videos, images, audio, folders). 409 {@code pack_limit} at 50 packs. Returns its id. */
+    public String createPack(String title, String description, List<String> tags, List<String> assetIds, boolean commentsEnabled,
+                             String visibility) throws IOException {
+        JsonObject o = drive.json("POST", "/packs", null, packBody(title, description, tags, assetIds, commentsEnabled, visibility), true);
         return DriveJson.str(o, "packId");
     }
 
     /** Replaces the pack's text, settings and assets. */
-    public void updatePack(String id, String title, String description, List<String> tags, List<String> assetIds, boolean commentsEnabled) throws IOException {
-        drive.json("PATCH", "/packs/" + id, null, packBody(title, description, tags, assetIds, commentsEnabled), true);
+    public void updatePack(String id, String title, String description, List<String> tags, List<String> assetIds, boolean commentsEnabled,
+                             String visibility) throws IOException {
+        drive.json("PATCH", "/packs/" + id, null, packBody(title, description, tags, assetIds, commentsEnabled, visibility), true);
     }
 
     public void deletePack(String id) throws IOException {

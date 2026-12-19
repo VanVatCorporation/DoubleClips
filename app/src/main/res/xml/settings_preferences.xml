@@ -57,6 +57,13 @@
             android:summary="@string/copy_imported_media_global_hint"
             android:title="@string/copy_imported_media" />
 
+        <!-- Exports: from this speed on the nearest keyframe may stand in for the exact frame (FastSpeedup) -->
+        <EditTextPreference
+            android:defaultValue="30"
+            android:dialogMessage="@string/fast_speedup_hint"
+            android:key="fast_speedup"
+            android:title="@string/fast_speedup" />
+
         <!-- What was hidden in the Assets tab and in the template preview, with a way back; the summary is filled in by SettingsFragment -->
         <Preference
             android:key="hidden_content"

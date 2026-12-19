@@ -45,6 +45,11 @@ public final class TransitionStyleLoader {
 
     private static final Map<String, TransitionStyle> REGISTRY = new ConcurrentHashMap<>();
 
+    /** Where the package editor keeps the item it is previewing: no file can have this id, and the lists leave it out. */
+    static final String DRAFT = "~draft";
+
+    static void putDraft(TransitionStyle style) { REGISTRY.put(DRAFT, style); }
+
     private TransitionStyleLoader() {}
 
     // ---- lookup (thread-safe: the render threads read it) -------------------------------
@@ -59,7 +64,8 @@ public final class TransitionStyleLoader {
 
     /** All registered styles, sorted by id. */
     public static List<TransitionStyle> list() {
-        List<TransitionStyle> all = new ArrayList<>(REGISTRY.values());
+        List<TransitionStyle> all = new ArrayList<>();
+        for (Map.Entry<String, TransitionStyle> e : REGISTRY.entrySet()) if (!DRAFT.equals(e.getKey())) all.add(e.getValue());
         Collections.sort(all, new Comparator<TransitionStyle>() {
             @Override public int compare(TransitionStyle a, TransitionStyle b) { return a.getId().compareTo(b.getId()); }
         });

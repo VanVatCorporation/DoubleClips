@@ -629,6 +629,10 @@
     <string name="notify_reminder_body_2">\"%1$s\" is one export away from done.</string>
     <string name="notify_reminder_title_3">Ready to finish it?</string>
     <string name="notify_reminder_body_3">Jump back into \"%1$s\".</string>
+    <string name="fast_speedup">Fast speedup</string>
+    <string name="fast_speedup_hint">Clips at this speed or faster export much quicker by using the nearest keyframe, at most a quarter of a frame off. 0 = always the exact frame</string>
+    <string name="fast_speedup_summary">%1$sx and faster use the nearest keyframe</string>
+    <string name="fast_speedup_off">Off: always the exact frame</string>
     <string name="settings_notify_export_done">Export finished</string>
     <string name="settings_notify_export_done_summary">Notify me when an export finishes while I\'m in another app</string>
     <string name="settings_notify_project_reminders">Project reminders</string>

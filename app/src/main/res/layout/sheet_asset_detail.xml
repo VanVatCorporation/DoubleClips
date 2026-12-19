@@ -200,6 +200,18 @@
                 android:layout_height="wrap_content"
                 android:textAllCaps="false"
                 app:icon="@drawable/baseline_comment_24" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/detailCollectButton"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:contentDescription="@string/packs_save_to"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/packs_collection"
+                android:textAllCaps="false"
+                app:icon="@drawable/baseline_playlist_add_24" />
         </LinearLayout>
 
         <LinearLayout

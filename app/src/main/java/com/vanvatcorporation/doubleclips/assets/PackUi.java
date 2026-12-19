@@ -18,6 +18,29 @@ final class PackUi {
 
     static int dp(Context c, float v) { return (int) (v * c.getResources().getDisplayMetrics().density + 0.5f); }
 
+    static final String[] VISIBILITIES = {CommunityPack.PRIVATE, CommunityPack.UNLISTED, CommunityPack.PUBLIC};
+
+    static String visibilityName(Context c, String v) {
+        return c.getString(CommunityPack.PRIVATE.equals(v) ? R.string.packs_private : CommunityPack.UNLISTED.equals(v) ? R.string.packs_unlisted : R.string.packs_public);
+    }
+
+    static int visibilityIcon(String v) {
+        return CommunityPack.PRIVATE.equals(v) ? R.drawable.baseline_lock_24 : CommunityPack.UNLISTED.equals(v) ? R.drawable.baseline_link_24 : R.drawable.baseline_public_24;
+    }
+
+    /** "Who can see it", in the order of {@link #VISIBILITIES}. */
+    static android.widget.Spinner visibilitySpinner(Context c, String selected) {
+        android.widget.Spinner s = new android.widget.Spinner(c);
+        String[] labels = {c.getString(R.string.packs_private_long), c.getString(R.string.packs_unlisted_long), c.getString(R.string.packs_public_long)};
+        s.setAdapter(new android.widget.ArrayAdapter<>(c, android.R.layout.simple_spinner_dropdown_item, labels));
+        for (int i = 0; i < VISIBILITIES.length; i++) if (VISIBILITIES[i].equals(selected)) s.setSelection(i);
+        s.setContentDescription(c.getString(R.string.packs_visibility));
+        s.setMinimumHeight(dp(c, 48));
+        return s;
+    }
+
+    static String countText(Context c, int n) { return c.getResources().getQuantityString(R.plurals.packs_assets, n, n); }
+
     /** One row: a cover picture, the title and a line of facts. */
     static View packRow(Context c, CommunityPack p) {
         LinearLayout row = new LinearLayout(c);
@@ -43,7 +66,8 @@ final class PackUi {
         text.addView(title);
         TextView meta = new TextView(c);
         String by = p.ownerName == null || p.ownerName.isEmpty() ? "" : c.getString(R.string.packs_by, p.ownerName) + " · ";
-        meta.setText(by + c.getString(R.string.packs_meta, "♥ " + AssetUi.count(p.heartCount), p.itemCount));
+        String who = CommunityPack.PUBLIC.equals(p.visibility) ? "" : visibilityName(c, p.visibility) + " · ";
+        meta.setText(who + by + "♥ " + AssetUi.count(p.heartCount) + " · " + countText(c, p.itemCount));
         meta.setTextSize(12);
         meta.setAlpha(0.7f);
         text.addView(meta);
