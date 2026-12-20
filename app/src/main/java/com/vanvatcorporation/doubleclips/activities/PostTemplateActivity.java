@@ -15,6 +15,7 @@ import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.ui.PlayerView;
 
 import com.vanvatcorporation.doubleclips.R;
+import com.vanvatcorporation.doubleclips.TemplateGrouping;
 import com.vanvatcorporation.doubleclips.TemplatePackager;
 import com.vanvatcorporation.doubleclips.helper.IOHelper;
 import com.vanvatcorporation.doubleclips.dynamiclibs.auth.AuthRepository;
@@ -58,7 +59,17 @@ public class PostTemplateActivity extends AppCompatActivityImpl {
     private ArrayList<String> previewFilePaths;
     /** The posted names of the resources (parallel to videoFilePaths), the timeline file and what the packager wants the author to know. */
     private ArrayList<String> videoFileNames;
-    private String templateTimelinePath;
+    /** The posted document ({@link TemplateGrouping} puts the groups in), null for an old-style post without a timeline. */
+    private String templateTimeline;
+
+    // Grouping (iOS: PostTemplateView.groupSwitch). Nothing is changed in the project: it only goes into what is posted.
+    private List<TemplateGrouping.Item> groupItems = new ArrayList<>();
+    private ArrayList<String> slotMedia;
+    private android.widget.CheckBox groupSameCheckBox;
+    private TextView groupHintText, customGroupState;
+    private View customGroupButton;
+    /** What the author made on the Custom group screen; null = the automatic grouping. */
+    private String[] customGroups;
     private ArrayList<String> templateWarnings;
     private String defaultTitle;
 
@@ -73,13 +84,24 @@ public class PostTemplateActivity extends AppCompatActivityImpl {
         videoFilePaths = getIntent().getStringArrayListExtra("videoFilePaths");
         previewFilePaths = getIntent().getStringArrayListExtra("previewFilePaths");
         videoFileNames = getIntent().getStringArrayListExtra("videoFileNames");
-        templateTimelinePath = getIntent().getStringExtra("templateTimelinePath");
+        String templateTimelinePath = getIntent().getStringExtra("templateTimelinePath");
+        templateTimeline = templateTimelinePath == null ? null : IOHelper.readFromFile(this, templateTimelinePath);
+        if (templateTimeline != null && templateTimeline.isEmpty()) templateTimeline = null;
+        slotMedia = getIntent().getStringArrayListExtra("slotMedia");
+        if (templateTimeline != null) {
+            try {
+                groupItems = TemplateGrouping.items(templateTimeline);
+            } catch (RuntimeException e) {
+                templateTimeline = null;            // not a timeline
+            }
+        }
         templateWarnings = getIntent().getStringArrayListExtra("templateWarnings");
         defaultTitle = getIntent().getStringExtra("defaultTitle");
 
         initViews();
         setupPreview();
         setupDetails();
+        setupGrouping();
 
         if (templateWarnings != null && !templateWarnings.isEmpty()) {
             new AlertDialog.Builder(this).setTitle(R.string.before_you_post)
@@ -196,6 +218,47 @@ public class PostTemplateActivity extends AppCompatActivityImpl {
         }
     }
 
+    private void setupGrouping() {
+        groupSameCheckBox = findViewById(R.id.groupSameCheckBox);
+        groupHintText = findViewById(R.id.groupHintText);
+        customGroupState = findViewById(R.id.customGroupState);
+        customGroupButton = findViewById(R.id.customGroupButton);
+        groupSameCheckBox.setOnCheckedChangeListener((b, on) -> refreshGrouping());
+        customGroupButton.setOnClickListener(v -> new TemplateCustomGroupDialog(this, groupItems, slotMedia, customGroups, groups -> {
+            customGroups = groups;
+            refreshGrouping();
+        }).show());
+        if (templateTimeline == null) findViewById(R.id.groupSection).setVisibility(View.GONE);
+        else refreshGrouping();
+    }
+
+    /** What is posted: no groups with the switch off, else the author's, else the automatic ones. */
+    private TemplateGrouping.Result grouping() {
+        String[] labels = groupItems.size() < 2 || !groupSameCheckBox.isChecked() ? new String[groupItems.size()]
+                : customGroups != null ? customGroups : TemplateGrouping.automatic(groupItems);
+        return TemplateGrouping.apply(templateTimeline, labels);
+    }
+
+    private void refreshGrouping() {
+        int total = groupItems.size();
+        boolean canGroup = total > 1;
+        if (!canGroup && groupSameCheckBox.isChecked()) {
+            groupSameCheckBox.setChecked(false);    // comes back here
+            return;
+        }
+        TemplateGrouping.Result result = grouping();
+        boolean on = canGroup && groupSameCheckBox.isChecked();
+        groupSameCheckBox.setEnabled(canGroup);
+        customGroupButton.setEnabled(on);
+        customGroupButton.setAlpha(on ? 1f : 0.4f);
+        groupHintText.setText(!canGroup ? getString(R.string.group_only_one)
+                : !on ? getString(R.string.group_off, total)
+                : result.groupCount == 0 ? getString(R.string.group_none)
+                : getResources().getQuantityString(R.plurals.group_some, result.slotCount, result.slotCount, total));
+        customGroupState.setText(customGroups == null ? getString(R.string.custom_group_automatic)
+                : getResources().getQuantityString(R.plurals.custom_group_edited, result.groupCount, result.groupCount));
+    }
+
     private void uploadTemplate() {
         if (AuthRepository.getInstance(this).getCurrentUser() == null) {
             new AlertDialog.Builder(this).setTitle(R.string.login_required).setMessage(R.string.please_login_to_post_template).create().show();
@@ -239,10 +302,7 @@ public class PostTemplateActivity extends AppCompatActivityImpl {
         // Either can be absent (never both): the timeline is the template for apps that read it, the FFmpeg command for the
         // ones that only know that.
         if (ffmpegCommand != null && !ffmpegCommand.isEmpty()) field.put("ffmpegCommand", ffmpegCommand);
-        if (templateTimelinePath != null) {
-            String timelineJson = IOHelper.readFromFile(this, templateTimelinePath);
-            if (timelineJson != null && !timelineJson.isEmpty()) field.put("templateTimelineJson", timelineJson);
-        }
+        if (templateTimeline != null) field.put("templateTimelineJson", grouping().timelineJson);
         field.put("templateTotalClips", String.valueOf(totalClip));
         field.put("commentsEnabled", allowCommentsCheckBox == null || allowCommentsCheckBox.isChecked() ? "true" : "false");
         field.put("editable", allowEditCheckBox == null || allowEditCheckBox.isChecked() ? "true" : "false");

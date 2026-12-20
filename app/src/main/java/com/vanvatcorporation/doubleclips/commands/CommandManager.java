@@ -32,6 +32,21 @@ public class CommandManager {
     }
 
     /**
+     * While a project is edited live with others: what an undo step changed is taken back field by field (only mine), instead of
+     * putting old objects back that others may have changed since. Null when there is nobody else.
+     */
+    public interface Journal {
+        void done(CommandUtils.Command command);
+        /** False when it does not know the step: the command then does it itself. */
+        boolean undo(CommandUtils.Command command);
+        boolean redo(CommandUtils.Command command);
+    }
+    private Journal journal = null;
+
+    public void setJournal(Journal journal) { this.journal = journal; }
+    public Journal getJournal() { return journal; }
+
+    /**
      * Set listener for command actions
      */
     public void setCommandActionListener(CommandActionListener listener) {
@@ -53,6 +68,7 @@ public class CommandManager {
         cmd.execute();
         undoStack.push(cmd);
         redoStack.clear();
+        if (journal != null) journal.done(cmd);
 
         if (undoStack.size() > MAX_HISTORY) {
             undoStack.removeLast(); // prune oldest
@@ -73,7 +89,7 @@ public class CommandManager {
     public void undo() {
         if (isUndoAvailable()) {
             CommandUtils.Command cmd = undoStack.pop();
-            cmd.undo();
+            if (journal == null || !journal.undo(cmd)) cmd.undo();
             redoStack.push(cmd);
             if (commandActionListener != null) {
                 commandActionListener.onCommandUndone(cmd);
@@ -90,7 +106,7 @@ public class CommandManager {
     public void redo() {
         if (isRedoAvailable()) {
             CommandUtils.Command cmd = redoStack.pop();
-            cmd.execute();
+            if (journal == null || !journal.redo(cmd)) cmd.execute();
             undoStack.push(cmd);
             if (commandActionListener != null) {
                 commandActionListener.onCommandRedone(cmd);

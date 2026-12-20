@@ -177,6 +177,12 @@ public class MainAreaScreen extends BaseAreaScreen {
                 dialog.dismiss();
             });
 
+            // A project somebody hosts on this network from DoubleClips on a computer
+            dialogView.findViewById(R.id.joinNetworkButton).setOnClickListener(v1 -> {
+                dialog.dismiss();
+                com.vanvatcorporation.doubleclips.activities.LanJoinDialog.show(getContext());
+            });
+
             // Step 2 → Step 1: slide right (back)
             dialogView.findViewById(R.id.backButton).setOnClickListener(vback -> {
                 viewFlipper.setInAnimation(getContext(), R.anim.slide_in_left);
@@ -666,6 +672,7 @@ public class MainAreaScreen extends BaseAreaScreen {
                         String oldProjectPath = projectItem.projectPath;
 
                         IOHelper.copyDir(context, oldProjectPath, projectPath);
+                        new File(projectPath, com.vanvatcorporation.doubleclips.live.LiveRoom.FILE_NAME).delete(); // a clone is nobody's shared copy
 
                         // Re-update properties after renaming the entire folder
                         ProjectData data = ProjectData.loadProperties(context, projectPath);
