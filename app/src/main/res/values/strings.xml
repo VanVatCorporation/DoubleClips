@@ -41,13 +41,13 @@
 
     <string name="alert_processing_decompression">Extracting…</string>
 
-    <string name="alert_ask_for_showing_ads_title">Hey you, professional editor…</string>
-    <string name="alert_ask_for_showing_ads_description">I know ads is frustrating, but in order to keep this app available, I…huhu,…have to add ads to survive in this world. Without money, I can\'t promote this app further to more people. I can\'t host my web because domain soon expire. Huhu. I need your help…</string>
-    <string name="alert_ask_for_showing_ads_disable_guide">Tip! I don\'t like ads either, you can turn off this popup in Settings. I ain\'t mad at you 😚</string>
+    <string name="alert_ask_for_showing_ads_title">Hey there, professional editor…</string>
+    <string name="alert_ask_for_showing_ads_description">DoubleClips is free and shows ads. Pick the kind you prefer, or skip it this time. It\'s completely up to you.</string>
+    <string name="alert_ask_for_showing_ads_disable_guide">Tip: you can turn this popup off in Settings. No hard feelings 😚</string>
 
-    <string name="btn_ask_for_showing_ads_reward">Show rewarded ads (More juicy money)</string>
-    <string name="btn_ask_for_showing_ads_interstitial">I don\'t have time, show interstitial, skippable ads</string>
-    <string name="btn_ask_for_showing_ads_decline">It\'s your problem. Go bankrupt I don\'t care</string>
+    <string name="btn_ask_for_showing_ads_reward">Watch a rewarded ad</string>
+    <string name="btn_ask_for_showing_ads_interstitial">Show a full-screen ad</string>
+    <string name="btn_ask_for_showing_ads_decline">Not today, I have a video to finish</string>
 
     <string name="alert_thanks_for_showing_ads_title">💖 Thank you!</string>
 
