@@ -16,6 +16,8 @@ public interface TextAiHost {
     MainAreaScreen.ProjectData project();
     /** The selected clips, whatever their track (one clip when a single clip is selected). */
     List<EditingActivity.Clip> selectedClips();
+    /** What the captions sheet was told to use, kept between two openings of it. */
+    CaptionPicks captionPicks();
     int frameRate();
     int videoHeight();
     /** Puts the captions on ONE new track (or, replacing the previous captions, on the track they were on) as one undo step. */

@@ -9,6 +9,8 @@
     </queries>
 
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Android 17+: joining a project somebody hosts on the local network (LanJoinDialog) -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="com.google.android.gms.permission.AD_ID"/>

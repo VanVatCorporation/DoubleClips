@@ -54,8 +54,11 @@ public final class TemplatePackager {
         /** Clips the user replaces when using the template (the slots). */
         public final int replaceableCount;
         public final int lockedCount;
+        /** The media of the replaceable clips on this device, in slot order ({@link TemplateGrouping#items}): for thumbnails, not posted. */
+        public final List<File> slotMedia;
 
-        Draft(String timelineJson, List<PostFile> contentFiles, List<String> warnings, int replaceableCount, int lockedCount) {
+        Draft(String timelineJson, List<PostFile> contentFiles, List<String> warnings, int replaceableCount, int lockedCount, List<File> slotMedia) {
+            this.slotMedia = slotMedia;
             this.timelineJson = timelineJson;
             this.contentFiles = contentFiles;
             this.warnings = warnings;
@@ -71,11 +74,10 @@ public final class TemplatePackager {
     }
 
     /**
-     * @param projectPath    the project folder (fonts are "Fonts/..." relative to it)
-     * @param clipsDirectory the folder holding the clips' media files (named by clipName)
+     * @param projectPath    the project folder (media in Clips/ or linked: {@link MediaLinks}; fonts are "Fonts/..." relative to it)
      * @param timelineJson   the project's timeline JSON ({"tracks":[...]})
      */
-    public static Draft make(String projectPath, String clipsDirectory, String timelineJson,
+    public static Draft make(String projectPath, String timelineJson,
                              int videoWidth, int videoHeight, int frameRate, boolean isStretchToFull) throws PackageException {
         JsonObject timeline;
         try {
@@ -113,7 +115,7 @@ public final class TemplatePackager {
             String clipName = stringOf(clip, "clipName");
             boolean resource = "AUDIO".equals(type) || (isPicture(type) && boolOf(clip, "isLockedForTemplate"));
             if (resource && !clipName.isEmpty()) {
-                String posted = add(new File(clipsDirectory, clipName), clipName, files, warnings, usedNames, postedBySource);
+                String posted = add(MediaLinks.resolveFile(projectPath, clipName), clipName, files, warnings, usedNames, postedBySource);
                 if (posted != null && !posted.equals(clipName)) renamedClips.put(clipName, posted);
             } else if ("TEXT".equals(type)) {
                 String font = fontOf(clip);
@@ -147,7 +149,9 @@ public final class TemplatePackager {
             }
         }
         String wrapped = TemplateTimelineJson.wrap(exported.toString(), videoWidth, videoHeight, frameRate, isStretchToFull);
-        return new Draft(wrapped, files, warnings, replaceable, locked);
+        List<File> slotMedia = new ArrayList<>();               // under their own names: a posted name is not on this device
+        for (TemplateGrouping.Item i : TemplateGrouping.items(timeline.toString())) slotMedia.add(MediaLinks.resolveFile(projectPath, i.clipName));
+        return new Draft(wrapped, files, warnings, replaceable, locked, slotMedia);
     }
 
     /** Adds a resource under a server-safe, unique name; returns that name (the existing one for a file added before), or null when the file is missing. */

@@ -14,10 +14,11 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 
 /**
- * The audio of a part of the timeline, ready to send to speech-to-text: the SAME mix the export makes (clip speed, volume, a muted
- * track ...), cut to the range, mono 16 kHz AAC (small to upload, and what the recogniser wants anyway).
+ * The audio of a part of the timeline, ready to send to speech-to-text: the SAME native mix the export makes (clip speed, volume, a
+ * muted track ...), cut to the range, mono 16 kHz AAC (small to upload, and what the recogniser wants anyway).
  */
 public final class CaptionAudio {
     private CaptionAudio() {}
@@ -42,38 +43,34 @@ public final class CaptionAudio {
     }
 
     /**
-     * Mixes {@code timeline} and cuts {@code [rangeStart, rangeEnd]} out of it. Blocks until ffmpeg is done (call it on a worker thread).
+     * Mixes {@code timeline} and cuts {@code [rangeStart, rangeEnd]} out of it. Blocks until done (call it on a worker thread).
+     * The mix is the export's native one ({@link AudioMixdown}): no FFmpeg filter graph, which gave up on timelines with dozens of
+     * clips. FFmpeg only decodes each source once and encodes the part that was asked for.
      *
      * @return a temporary file in the project folder: the caller deletes it
      * @throws NoAudioException when the timeline has no audio at all
      */
-    public static File extract(Context context, EditingActivity.VideoSettings settings, EditingActivity.Timeline timeline,
-                               MainAreaScreen.ProjectData project, double rangeStart, double rangeEnd) throws IOException {
-        boolean anyAudio = false;
-        for (EditingActivity.Track track : timeline.tracks) {
-            if (track == null || track.clips == null || track.muted) continue;      // a muted track adds no sound
-            for (EditingActivity.Clip c : track.clips) {
-                if (c == null) continue;
-                if (c.type == EditingActivity.ClipType.AUDIO || (c.type == EditingActivity.ClipType.VIDEO && c.isClipHasAudio() && !c.isMute())) { anyAudio = true; break; }
-            }
-            if (anyAudio) break;
+    public static File extract(Context context, EditingActivity.Timeline timeline, MainAreaScreen.ProjectData project,
+                               double rangeStart, double rangeEnd, BooleanSupplier cancelled) throws IOException {
+        File mix = new File(IOHelper.CombinePath(project.getProjectPath(), "captions_mix_" + System.currentTimeMillis() + ".wav"));
+        AudioMixdown.Prepared sources = AudioMixdown.prepare(timeline, project.getProjectPath(), cancelled, null);
+        try {
+            if (cancelled.getAsBoolean()) throw new java.io.InterruptedIOException("Interrupted");
+            if (sources.paths.isEmpty() || rangeEnd <= Math.max(0, rangeStart)) throw new NoAudioException();
+            // Only as far as the range reaches: the mix starts at 0 and the cut drops what is before rangeStart.
+            if (!AudioMixdown.render(timeline, sources.paths, rangeEnd, mix, null, cancelled)) throw new java.io.InterruptedIOException("Interrupted");
+            return encode(context, project, mix, Math.max(0, rangeStart), Math.max(0.1, rangeEnd - rangeStart));
+        } finally {
+            sources.cleanup();
+            //noinspection ResultOfMethodCallIgnored
+            mix.delete();
         }
-        if (!anyAudio) throw new NoAudioException();
+    }
 
-        FFmpegEdit.RenderSettings render = new FFmpegEdit.RenderSettings(settings, timeline, new EditingActivity.Clip[0], project, 0, false, false, false);
-        render.setClips(timeline.getStreamOfClip());
-        render.setAudioOnly(true);
-        String cmd = FFmpegEdit.generateExportCmdPartially(context, render);
-        if (cmd == null || !cmd.contains("[aout]")) throw new NoAudioException();
-
+    private static File encode(Context context, MainAreaScreen.ProjectData project, File mix, double start, double length) throws IOException {
         File out = new File(IOHelper.CombinePath(project.getProjectPath(), "captions_audio_" + System.currentTimeMillis() + ".m4a"));
-        // The command ends with " -y <output>": keep everything before it, add the cut and the format, give it our own output.
-        int y = cmd.lastIndexOf(" -y ");
-        if (y < 0) throw new IOException("The audio command has an unexpected shape.");
-        double length = Math.max(0.1, rangeEnd - rangeStart);
-        cmd = cmd.substring(0, y)
-                + String.format(Locale.US, " -ss %.3f -t %.3f -ac 1 -ar 16000 -b:a 48k", Math.max(0, rangeStart), length)
-                + " -y \"" + out.getPath() + "\"";
+        String cmd = String.format(Locale.US, "-y -i \"%s\" -ss %.3f -t %.3f -vn -ac 1 -ar 16000 -c:a aac -b:a 48k \"%s\"",
+                mix.getPath(), start, length, out.getPath());
 
         final CountDownLatch done = new CountDownLatch(1);
         final AtomicBoolean ok = new AtomicBoolean(false);

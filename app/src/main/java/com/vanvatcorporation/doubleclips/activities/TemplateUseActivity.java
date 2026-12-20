@@ -72,7 +72,7 @@ import java.util.concurrent.Executors;
  */
 public class TemplateUseActivity extends AppCompatActivityImpl {
 
-    private static final int[] GROUP_COLORS = {0xFFFF7043, 0xFF42A5F5, 0xFF66BB6A, 0xFFFFCA28, 0xFFAB47BC, 0xFF26C6DA, 0xFFEC407A, 0xFF8D6E63};
+    static final int[] GROUP_COLORS = {0xFFFF7043, 0xFF42A5F5, 0xFF66BB6A, 0xFFFFCA28, 0xFFAB47BC, 0xFF26C6DA, 0xFFEC407A, 0xFF8D6E63};
     private static final String PICKS_FOLDER = "TemplatePicks";
 
     private TemplateAreaScreen.TemplateData data;

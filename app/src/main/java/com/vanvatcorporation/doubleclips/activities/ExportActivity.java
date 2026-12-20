@@ -1038,8 +1038,7 @@ public class ExportActivity extends AppCompatActivityImpl {
             TemplatePackager.Draft draft;
             try {
                 String timelineJson = IOHelper.readFromFile(this, IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_TIMELINE_FILENAME));
-                draft = TemplatePackager.make(properties.getProjectPath(),
-                        IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY), timelineJson,
+                draft = TemplatePackager.make(properties.getProjectPath(), timelineJson,
                         settings.getVideoWidth(), settings.getVideoHeight(), settings.getFrameRate(), settings.isStretchToFull());
             } catch (TemplatePackager.PackageException e) {
                 LoggingManager.LogToToast(this, e.getMessage());
@@ -1065,11 +1064,15 @@ public class ExportActivity extends AppCompatActivityImpl {
             ArrayList<String> strPreviewFiles = new ArrayList<>();
             for (File file : previewFiles) strPreviewFiles.add(file.getAbsolutePath());
 
+            ArrayList<String> strSlotMedia = new ArrayList<>();
+            for (File file : draft.slotMedia) strSlotMedia.add(file.getAbsolutePath());
+
             Intent templateIntent = new Intent(this, PostTemplateActivity.class);
             templateIntent.putExtra("ffmpegCommand", ffmpegCommand);
             templateIntent.putExtra("totalClip", draft.replaceableCount);
             templateIntent.putExtra("templateTimelinePath", timelineFilePath);
             templateIntent.putStringArrayListExtra("videoFileNames", strVideoNames);
+            templateIntent.putStringArrayListExtra("slotMedia", strSlotMedia);          // thumbnails of Custom group
             templateIntent.putStringArrayListExtra("templateWarnings", new ArrayList<>(draft.warnings));
             templateIntent.putStringArrayListExtra("videoFilePaths", strVideoFiles);
             templateIntent.putStringArrayListExtra("previewFilePaths", strPreviewFiles);
@@ -1267,10 +1270,11 @@ public class ExportActivity extends AppCompatActivityImpl {
             CountingRequestBody countingBody = new CountingRequestBody(requestBody, callback);
 
             // Build request
-            Request request = new Request.Builder()
-                    .url(serverUrl)
-                    .post(countingBody)
-                    .build();
+            Request.Builder builder = new Request.Builder().url(serverUrl).post(countingBody);
+            // The account's login: the server's proof of who posts (iOS sends it too).
+            String token = com.vanvatcorporation.doubleclips.dynamiclibs.auth.RetrofitClient.getInstance(context).getAuthToken();
+            if (token != null && !token.isEmpty()) builder.header("Authorization", "Bearer " + token);
+            Request request = builder.build();
 
             // Execute asynchronously
             client.newCall(request).enqueue(new Callback() {

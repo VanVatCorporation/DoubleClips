@@ -3,6 +3,7 @@ package com.vanvatcorporation.doubleclips.popups;
 import android.view.View;
 import android.widget.AdapterView;
 import android.widget.CheckBox;
+import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
 
@@ -20,7 +21,6 @@ import com.vanvatcorporation.drivekit.SttClient;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -43,8 +43,9 @@ public final class CaptionsSheet extends TextAiSheet {
 
     private final SttClient stt;
 
-    private Spinner range, language, translateTo;
-    private CheckBox keepOriginal, deleteOld, useLook;
+    private Spinner language, translateTo;
+    private CheckBox keepOriginal, deleteOld;
+    private LinearLayout audioPicks, lookPicks;
     private TextView transcript;
 
     private final SttClient.Language autoLanguage;
@@ -66,8 +67,7 @@ public final class CaptionsSheet extends TextAiSheet {
         heading(R.string.ai_captions_title);
 
         label(R.string.ai_captions_range);
-        range = spinner(Arrays.asList(s(R.string.ai_range_whole), s(R.string.ai_range_selected)));
-        range.setOnItemSelectedListener(refresher());
+        audioPicks = pickBox();
 
         label(R.string.ai_captions_spoken_language);
         language = spinner(new ArrayList<>(Collections.singletonList(autoLanguage)));
@@ -79,7 +79,9 @@ public final class CaptionsSheet extends TextAiSheet {
         keepOriginal = check(R.string.ai_keep_original_two_lines, false);
         keepOriginal.setVisibility(View.GONE);
 
-        useLook = check(R.string.ai_use_selected_look, false);
+        label(R.string.ai_pick_look);
+        lookPicks = pickBox();
+        fillPicks();
         deleteOld = check(R.string.ai_delete_old_captions, false);
 
         transcript = new TextView(act);
@@ -111,18 +113,107 @@ public final class CaptionsSheet extends TextAiSheet {
 
     // ── state ───────────────────────────────────────────────────────────────
 
-    private boolean selectedRange() { return range != null && range.getSelectedItemPosition() == 1; }
+    private List<EditingActivity.Clip> chosenAudio() { return CaptionPicks.alive(host.captionPicks().audio, host.timeline()); }
+
+    private EditingActivity.Clip chosenLook() {
+        List<EditingActivity.Clip> l = CaptionPicks.alive(host.captionPicks().look, host.timeline());
+        return l.isEmpty() ? null : l.get(0);
+    }
+
+    // ── the two "choose file" fields: a button that takes what is selected on the timeline, and what was taken, each with an x ──
+
+    private LinearLayout pickBox() {
+        LinearLayout box = new LinearLayout(act);
+        box.setOrientation(LinearLayout.VERTICAL);
+        root.addView(box, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        return box;
+    }
+
+    private void fillPicks() {
+        List<EditingActivity.Clip> sound = new ArrayList<>(), text = new ArrayList<>();
+        for (EditingActivity.Clip c : host.selectedClips()) {
+            if (c.type == EditingActivity.ClipType.TEXT && text.isEmpty()) text.add(c);
+            if (c.type == EditingActivity.ClipType.AUDIO || (c.type == EditingActivity.ClipType.VIDEO && c.isClipHasAudio())) sound.add(c);
+        }
+        CaptionPicks picks = host.captionPicks();
+        fillPicks(audioPicks, picks.audio, sound, R.string.ai_pick_clips, R.string.ai_pick_clips_none);
+        fillPicks(lookPicks, picks.look, text, R.string.ai_pick_text, R.string.ai_pick_text_none);
+    }
+
+    private void fillPicks(LinearLayout box, List<EditingActivity.Clip> picks, List<EditingActivity.Clip> selected, int take, int none) {
+        box.removeAllViews();
+        com.google.android.material.button.MaterialButton button = new com.google.android.material.button.MaterialButton(act, null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        button.setAllCaps(false);
+        button.setText(selected.isEmpty() ? s(take) : s(take) + " (" + selected.size() + ")");
+        button.setEnabled(!selected.isEmpty() && !running);
+        button.setOnClickListener(v -> {
+            picks.clear();
+            picks.addAll(selected);
+            picksChanged();
+        });
+        box.addView(button, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        List<EditingActivity.Clip> alive = CaptionPicks.alive(picks, host.timeline());
+        if (alive.isEmpty()) {
+            TextView hint = new TextView(act);
+            hint.setText(selected.isEmpty() ? s(none) + " " + s(R.string.ai_pick_how) : s(none));
+            hint.setTextSize(12);
+            hint.setAlpha(0.7f);
+            box.addView(hint);
+            return;
+        }
+        final int most = 5;
+        for (int i = 0; i < Math.min(most, alive.size()); i++) {
+            EditingActivity.Clip clip = alive.get(i);
+            box.addView(pickRow(title(clip), () -> picks.removeIf(p -> p == clip)));
+        }
+        if (alive.size() > most) {
+            List<EditingActivity.Clip> rest = alive.subList(most, alive.size());
+            box.addView(pickRow(s(R.string.ai_pick_more, rest.size()), () -> { for (EditingActivity.Clip r : rest) picks.removeIf(p -> p == r); }));
+        }
+    }
+
+    private View pickRow(String text, Runnable remove) {
+        LinearLayout row = new LinearLayout(act);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView name = new TextView(act);
+        name.setText(text);
+        name.setTextSize(14);
+        name.setSingleLine(true);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        row.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView x = new TextView(act);
+        x.setText("\u00D7");
+        x.setTextSize(22);
+        x.setGravity(android.view.Gravity.CENTER);
+        x.setContentDescription(s(R.string.ai_pick_remove));
+        x.setOnClickListener(v -> {
+            if (running) return;
+            remove.run();
+            picksChanged();
+        });
+        row.addView(x, new LinearLayout.LayoutParams(dp(44), dp(40)));
+        return row;
+    }
+
+    private static String title(EditingActivity.Clip c) {
+        String name = c.type == EditingActivity.ClipType.TEXT && c.textContent != null && !c.textContent.trim().isEmpty()
+                ? c.textContent.replace('\n', ' ').trim() : c.getClipName();
+        return name + " \u00B7 " + String.format(java.util.Locale.ROOT, "%d:%04.1f", (int) (c.startTime / 60), c.startTime % 60);
+    }
+
+    private void picksChanged() {
+        fillPicks();
+        refreshState();
+    }
 
     /** {start, end} in timeline seconds of what will be transcribed; {-1,-1} when there is nothing to do. */
     private double[] currentRange() {
-        if (selectedRange()) return CaptionAudio.rangeOf(host.selectedClips());
+        List<EditingActivity.Clip> chosen = chosenAudio();
+        if (!chosen.isEmpty()) return CaptionAudio.rangeOf(chosen);
         double end = host.timeline().duration;
         return end > 0 ? new double[]{0, end} : new double[]{-1, -1};
-    }
-
-    private EditingActivity.Clip selectedTextClip() {
-        for (EditingActivity.Clip c : host.selectedClips()) if (c.type == EditingActivity.ClipType.TEXT) return c;
-        return null;
     }
 
     private String languageCode() {
@@ -143,8 +234,6 @@ public final class CaptionsSheet extends TextAiSheet {
         SttClient.Me m = me;
         boolean translating = translateCode() != null;
         keepOriginal.setVisibility(translating ? View.VISIBLE : View.GONE);
-        useLook.setEnabled(selectedTextClip() != null);
-        if (!useLook.isEnabled()) useLook.setChecked(false);
 
         showQuota(m == null ? 0 : m.creditsUsed, m == null ? 0 : m.creditsLimit, m == null ? 0 : m.remaining(), signedIn);
 
@@ -154,7 +243,7 @@ public final class CaptionsSheet extends TextAiSheet {
         if (!signedIn) problem = s(R.string.ai_sign_in_needed);
         else if (m != null && !m.ready) problem = s(R.string.ai_captions_offline);
         else if (translating && m != null && !m.translateReady) problem = s(R.string.ai_translation_offline);
-        else if (r[1] < 0) problem = selectedRange() ? s(R.string.ai_select_clips_first) : s(R.string.ai_timeline_empty);
+        else if (r[1] < 0) problem = s(R.string.ai_timeline_empty);
         else if (m != null && m.maxAudioSeconds > 0 && seconds > m.maxAudioSeconds)
             problem = s(R.string.ai_too_long, (int) Math.ceil(m.maxAudioSeconds / 60.0));
 
@@ -261,9 +350,11 @@ public final class CaptionsSheet extends TextAiSheet {
         final boolean bothLines = target != null && keepOriginal.isChecked();
         final boolean replaceOld = deleteOld.isChecked();
         final EditingActivity.Timeline source = host.timeline();
-        final EditingActivity.Timeline mix = selectedRange() ? CaptionAudio.onlyClips(source, identitySet(host.selectedClips())) : source;
+        final List<EditingActivity.Clip> chosen = chosenAudio();
+        final EditingActivity.Timeline mix = chosen.isEmpty() ? source : CaptionAudio.onlyClips(source, identitySet(chosen));
         // The look is fixed NOW, so editing the clip while the job runs changes nothing.
-        final EditingActivity.Clip pattern = useLook.isChecked() && selectedTextClip() != null ? new EditingActivity.Clip(selectedTextClip()) : null;
+        final EditingActivity.Clip look = chosenLook();
+        final EditingActivity.Clip pattern = look == null ? null : new EditingActivity.Clip(look);
 
         cancelRequested = false;
         jobId = null;
@@ -281,7 +372,7 @@ public final class CaptionsSheet extends TextAiSheet {
             SttClient.Job last = null;
             String failure = null;
             try {
-                audio = CaptionAudio.extract(act, host.settings(), mix, host.project(), rangeStart, rangeEnd);
+                audio = CaptionAudio.extract(act, mix, host.project(), rangeStart, rangeEnd, () -> cancelRequested);
                 if (cancelRequested) throw new CancellationFlow();
 
                 onUi(() -> setStatus(s(R.string.ai_sending_audio), false));
@@ -442,7 +533,7 @@ public final class CaptionsSheet extends TextAiSheet {
             setStatus(message, error);
             statusIsHint = false;
             loadMe();
-            refreshState();
+            picksChanged();
         });
     }
 
@@ -462,7 +553,7 @@ public final class CaptionsSheet extends TextAiSheet {
     private EditingActivity.Clip makeClip(CaptionPlanner.Spec spec, String text, String group, EditingActivity.Clip pattern) {
         EditingActivity.Clip c;
         if (pattern != null) {
-            // The selected text clip is the pattern: everything of it (look, place, animations) except time, words and grouping.
+            // The chosen text clip is the pattern: everything of it (look, place, animations) except time, words and grouping.
             c = new EditingActivity.Clip(pattern);
             c.startTime = spec.start;
             c.duration = spec.duration;

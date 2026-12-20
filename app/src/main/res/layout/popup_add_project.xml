@@ -161,6 +161,18 @@
                 </com.google.android.material.card.MaterialCardView>
 
             </LinearLayout>
+
+            <!-- A project somebody hosts on the local network -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/joinNetworkButton"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="12dp"
+                android:text="@string/lan_join"
+                android:textAllCaps="false"
+                android:textSize="15sp"
+                app:cornerRadius="12dp"/>
         </LinearLayout>
 
         <!-- ── Step 2: New Project Form ── -->

@@ -441,6 +441,104 @@ public class EditingActivity extends AppCompatActivityImpl {
         }, "media-links-copy").start();
     }
 
+    // ------------------------------------  live editing  ------------------------------------
+
+    /** Editing together with others on the local network, or null. See LiveEditing. */
+    LiveEditing live;
+
+    MainAreaScreen.ProjectData project() { return properties; }
+    boolean isPlayingNow() { return isPlaying; }
+    /** The preview was let go (the app was in the background): it comes back when the user taps Resume. */
+    private boolean isPreviewPaused() { return pausedCanvasAlertPanel.getVisibility() == View.VISIBLE; }
+    float playhead() { return currentTime; }
+    List<Clip> liveSelection() { return currentSelection(); }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        if (live != null) live.touch(event);
+        return super.dispatchTouchEvent(event);
+    }
+
+    /**
+     * Live editing: the timeline becomes {@code rows} (each track with the clips it holds now), in place. {@code redraw} are the clips
+     * that are new or whose fields were just written: only their views are built again, and a clip that is selected stays selected.
+     */
+    void showLiveTracks(java.util.LinkedHashMap<Track, List<Clip>> rows, List<Clip> redraw, boolean canvasSizeChanged, boolean frameRateChanged, int oldFrameRate) {
+        java.util.Set<Clip> staying = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (List<Clip> clips : rows.values()) staying.addAll(clips);
+        for (Clip clip : timeline.getAllClips()) if (!staying.contains(clip)) detachClipUi(clip);
+        for (Track track : new ArrayList<>(timeline.tracks)) {
+            if (rows.containsKey(track)) continue;
+            if (selectedTrack == track) { deselectingTrack(); selectedTrack = null; }
+            if (track.viewRef != null) timelineTracksContainer.removeView(track.viewRef);
+            if (trackInfoLayout.getChildCount() >= 2) trackInfoLayout.removeView(trackInfoLayout.getChildAt(trackInfoLayout.getChildCount() - 2));
+            trackCount--;
+        }
+        timeline.tracks.clear();
+        int at = 0;
+        for (java.util.Map.Entry<Track, List<Clip>> row : rows.entrySet()) {
+            Track track = row.getKey();
+            List<Clip> clips = new ArrayList<>(row.getValue());
+            track.clips.clear();                                 // the same list: views and undo steps may hold it
+            track.clips.addAll(clips);
+            timeline.tracks.add(track);
+            if (track.viewRef == null) { track.viewRef = addNewTrackUi(); track.viewRef.trackInfo = track; }
+            if (timelineTracksContainer.getChildAt(at) != track.viewRef) {
+                timelineTracksContainer.removeView(track.viewRef);
+                timelineTracksContainer.addView(track.viewRef, at);
+            }
+            at++;
+        }
+        timeline.reloadTrackIndex();
+        for (Clip clip : redraw) clip.keyframes.reassignKeyframes(settings.frameRate);
+        timeline.reassignClips(settings.frameRate);
+        timeline.recalculateDuration();
+        for (Clip clip : redraw) {
+            attachClipUi(timeline.tracks.get(clip.trackIndex), clip);
+            if (clip != selectedClip && !selectedClips.contains(clip)) continue;
+            clip.select();
+            refreshHandlesWhenLaidOut(clip);
+        }
+        if (trackReorder != null) trackReorder.refresh();
+        refreshTrackLabels();
+        refreshMuteButton();
+        afterGroupEdit();
+        if (canvasSizeChanged || frameRateChanged) {
+            if (isPreviewPaused()) {                             // in the background: the preview is built when the user comes back
+                if (canvasSizeChanged) fitPreviewCanvas();
+                if (frameRateChanged) previewFpsRuntime = settings.frameRate;
+            } else onVideoSettingsChanged(canvasSizeChanged, frameRateChanged, oldFrameRate);
+        }
+    }
+
+    /** Live editing: the preview shows what others changed. {@code rebuild}: clips, files or sound changed, not just where things are. */
+    void refreshLivePreview(boolean rebuild) {
+        if (timelineRenderer == null || isPreviewPaused()) return;
+        if (!rebuild && timelineRenderer.hasGpuPreview()) { timelineRenderer.renderNow(currentTime); timelineRenderer.refreshGizmo(); return; }
+        timeline.reassignClips(settings.frameRate);
+        timelineRenderer.buildTimeline(timeline, properties, settings, this, previewViewGroup, textCanvasControllerInfo);
+        previewViewGroup.post(() -> { if (timelineRenderer != null && !isPreviewPaused()) timelineRenderer.updateTime(currentTime, true); });
+    }
+
+    /** Live editing: clips or files came or went. */
+    void syncLiveMedia() {
+        refreshProcessingLabels();
+        if (previewMedia != null) previewMedia.sync(timeline.getAllClips(), settings.isUseProxyPreview());
+        if (reverseManager != null) reverseManager.syncAll();
+    }
+
+    /** Live editing: a file this phone lacked is here: the clips that use it draw themselves again. */
+    void liveMediaArrived(String name) {
+        for (Track track : timeline.tracks) for (Clip clip : new ArrayList<>(track.clips)) {
+            if (!name.equals(clip.getClipName())) continue;
+            attachClipUi(track, clip);
+            if (clip == selectedClip || selectedClips.contains(clip)) { clip.select(); refreshHandlesWhenLaidOut(clip); }
+        }
+        afterGroupEdit();
+        syncLiveMedia();
+        if (projectFilesEditSpecificAreaScreen != null) projectFilesEditSpecificAreaScreen.reloadingProject();
+    }
+
     /** Some lost media got linked: the clips read their file again. */
     private void afterMediaRelinked() {
         refreshProcessingLabels();
@@ -1952,6 +2050,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             regeneratingTimelineRenderer();
             refreshProcessingLabels();
             showLinkMediaIfNeeded();
+            live = LiveEditing.startIfJoined(this); // opened by "Join on this network"
         });
         timelineScroll.getViewTreeObserver().addOnScrollChangedListener(() -> {
             rulerScroll.scrollTo(timelineScroll.getScrollX(), 0);
@@ -2765,6 +2864,7 @@ public class EditingActivity extends AppCompatActivityImpl {
                         break;
                     }
                 }
+                refreshTransitionKnotLooks();
             }
         });
         transitionEditSpecificAreaScreen.applyAllTransitionButton.setOnClickListener(v -> {
@@ -2783,7 +2883,7 @@ public class EditingActivity extends AppCompatActivityImpl {
 //                for (TransitionClip clip : timeline.tracks.get(selectedKnot.trackIndex).transitions)
 //                    System.err.println(clip.duration);
                 selectedKnot = null;
-
+                refreshTransitionKnotLooks();
             }
         });
         transitionEditSpecificAreaScreen.onOpen.add(() -> {
@@ -3462,6 +3562,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         super.finish();
 
         releaseTimelineRenderer();
+        if (live != null) live.editorClosing();
         Timeline.saveTimeline(this, timeline, properties, settings);
     }
     @Override
@@ -3476,6 +3577,7 @@ public class EditingActivity extends AppCompatActivityImpl {
     @Override
     public void onResume() {
         super.onResume();
+        if (live != null) live.wake();
     }
 
     private void loadExistingTrack(Track track) {
@@ -3879,6 +3981,9 @@ public class EditingActivity extends AppCompatActivityImpl {
         new com.vanvatcorporation.doubleclips.popups.TranslateSheet(textAiHost()).show();
     }
 
+    /** What the captions sheet was told to use: kept while the editor is open, because choosing means leaving the sheet to select clips. */
+    private final com.vanvatcorporation.doubleclips.popups.CaptionPicks captionPicks = new com.vanvatcorporation.doubleclips.popups.CaptionPicks();
+
     private com.vanvatcorporation.doubleclips.popups.TextAiHost textAiHost() {
         final EditingActivity self = this;
         return new com.vanvatcorporation.doubleclips.popups.TextAiHost() {
@@ -3892,6 +3997,7 @@ public class EditingActivity extends AppCompatActivityImpl {
                 else if (selectedClip != null) list.add(selectedClip);
                 return list;
             }
+            @Override public com.vanvatcorporation.doubleclips.popups.CaptionPicks captionPicks() { return captionPicks; }
             @Override public int frameRate() { return settings == null ? 30 : settings.frameRate; }
             @Override public int videoHeight() { return settings == null ? 0 : settings.videoHeight; }
             @Override public void placeCaptions(List<Clip> clips, boolean replaceOld) { placeCaptionClips(clips, replaceOld); }
@@ -4392,6 +4498,7 @@ public class EditingActivity extends AppCompatActivityImpl {
 
     @Override
     protected void onDestroy() {
+        if (live != null) live.editorClosing();
         if (properties != null) MediaLinks.close(properties.getProjectPath());
         if (reverseStatusListener != null) ClipProcessingTracker.get().removeListener(reverseStatusListener);
         if (reverseManager != null) reverseManager.shutdown();
@@ -6935,6 +7042,7 @@ public class EditingActivity extends AppCompatActivityImpl {
                 if(clipA.transitionKnotViewRef.getParent() != clipA.viewRef.getParent()) {
                     clipA.forceAddTransitionKnotToTrack((TrackFrameLayout) clipA.viewRef.getParent());
                 }
+            clipA.transitionKnotRoom = clipB.duration;
             clipA.setEndTransitionEnabled(true);
 
             //addTransitionBridgeUi(clipA.endTransition, clipA);
@@ -7065,6 +7173,12 @@ public class EditingActivity extends AppCompatActivityImpl {
     private void selectingKnot(TransitionClip selectedKnot)
     {
         this.selectedKnot = selectedKnot;
+        refreshTransitionKnotLooks();
+    }
+    /** After another knot was chosen, or the style of a transition changed. */
+    private void refreshTransitionKnotLooks()
+    {
+        for (Track track : timeline.tracks) for (Clip clip : track.clips) clip.refreshTransitionKnotLook();
     }
     public void deselectingClip()
     {
@@ -7609,7 +7723,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             data.savePropertiesAtProject(context);
             settings.saveSettings(context, data);
             IOHelper.writeToFile(context, IOHelper.CombinePath(data.getProjectPath(), Constants.DEFAULT_TIMELINE_FILENAME), jsonTimeline);
-
+            LiveEditing.projectSaved(timeline);
 
         }
         public static Timeline loadRawTimeline(Context context, MainAreaScreen.ProjectData data)
@@ -8108,6 +8222,8 @@ public class EditingActivity extends AppCompatActivityImpl {
         //Not serializing
         public transient View leftHandle, rightHandle;
         public transient ImageView transitionKnotViewRef;
+        /** Seconds of the clip after the knot (0 = not known yet). */
+        public transient float transitionKnotRoom;
         public transient ImageGroupView viewRef;
         public transient LinearLayout clipPropertiesLinearLayoutGroup;
         public transient ImageView templateLockViewRef, noSoundViewRef, muteViewRef, reverseViewRef, customCommandViewRef;
@@ -8280,7 +8396,31 @@ public class EditingActivity extends AppCompatActivityImpl {
         }
         public void resetTransitionKnotPosition()
         {
-            transitionKnotViewRef.setX(viewRef.getX() + (duration * pixelsPerSecond) - (transitionKnotViewRef.getWidth() / 2f));
+            int size = transitionKnotViewRef.getLayoutParams() == null ? transitionKnotViewRef.getWidth() : transitionKnotViewRef.getLayoutParams().width;
+            transitionKnotViewRef.setX(viewRef.getX() + (duration * pixelsPerSecond) - size / 2f);
+            // Knots of very short clips shrink, so they don't cover each other.
+            float room = Math.min(duration, transitionKnotRoom > 0 ? transitionKnotRoom : duration) * pixelsPerSecond;
+            float fit = size <= 0 ? 1f : Math.max(0.45f, Math.min(1f, room / size));
+            transitionKnotViewRef.setScaleX(fit);
+            transitionKnotViewRef.setScaleY(fit);
+        }
+        /** Dark = a plain cut, white = the cut has a transition, blue = the one being edited. */
+        public void refreshTransitionKnotLook()
+        {
+            if (transitionKnotViewRef == null) return;
+            String style = endTransition == null || endTransition.effect == null ? null : endTransition.effect.style;
+            boolean on = style != null && !style.isEmpty() && !style.equals("none");
+            boolean chosen = endTransition != null && endTransition == selectedKnot;
+            float dip = transitionKnotViewRef.getResources().getDisplayMetrics().density;
+            int blue = transitionKnotViewRef.getContext().getColor(R.color.ios_blue);
+            android.graphics.drawable.GradientDrawable tile = new android.graphics.drawable.GradientDrawable();
+            tile.setCornerRadius(6 * dip);
+            tile.setColor(chosen ? blue : on ? Color.WHITE : 0xFF2C2C32);
+            tile.setStroke(Math.round((chosen ? 2 : 1) * dip), chosen ? Color.WHITE : on ? 0x59000000 : 0x8CFFFFFF);
+            transitionKnotViewRef.setBackground(new android.graphics.drawable.InsetDrawable(tile, Math.round(3 * dip)));
+            int pad = Math.round(8 * dip);
+            transitionKnotViewRef.setPadding(pad, pad, pad, pad);
+            transitionKnotViewRef.setColorFilter(chosen ? Color.WHITE : on ? blue : 0xCCFFFFFF, PorterDuff.Mode.SRC_IN);
         }
         public void addTransitionKnotToTrack(TrackFrameLayout trackViewRef)
         {
@@ -8296,22 +8436,20 @@ public class EditingActivity extends AppCompatActivityImpl {
         public void toggleTransitionKnotVisibility(boolean isVisible)
         {
             transitionKnotViewRef.setVisibility(isVisible ? View.VISIBLE : View.GONE);
-            if(isVisible)
+            if(isVisible) {
                 resetTransitionKnotPosition();
+                refreshTransitionKnotLook();
+            }
         }
 
 
         public void addKnotTransitionUi(EditingActivity activity, TransitionClip clip, Clip clipA)
         {
             transitionKnotViewRef = new ImageView(activity);
-            transitionKnotViewRef.setBackgroundResource(R.drawable.rounded_rectangle_4px); //circle_background
-            transitionKnotViewRef.setBackgroundTintList(android.content.res.ColorStateList.valueOf(activity.getColor(R.color.ios_blue)));
             transitionKnotViewRef.setElevation(ELEVATION_TRANSITION_KNOT);
 
-            transitionKnotViewRef.setImageResource(R.drawable.baseline_local_movies_24);
-            transitionKnotViewRef.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
-            int paddingDip = (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 4, activity.getResources().getDisplayMetrics());
-            transitionKnotViewRef.setPadding(paddingDip, paddingDip, paddingDip, paddingDip);
+            transitionKnotViewRef.setImageResource(R.drawable.ic_transition_knot);
+            refreshTransitionKnotLook();
 
             transitionKnotViewRef.setVisibility(View.VISIBLE);
 
