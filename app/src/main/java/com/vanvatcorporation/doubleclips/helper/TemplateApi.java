@@ -319,7 +319,7 @@ public final class TemplateApi {
         json.addProperty("platform", "fcm");
         json.addProperty("language", language);
         json.addProperty("tz", tzOffsetMinutes);
-        send(app, new Request.Builder().url(BASE + "/templates/push/register").header("Authorization", "Bearer " + jwt)
+        send(app, new Request.Builder().url(BASE + "/templates/push/register")
                         .post(RequestBody.create(json.toString(), JSON)),
                 body -> Boolean.TRUE, callback);
     }
@@ -369,7 +369,7 @@ public final class TemplateApi {
         return e == null || e.isJsonNull() ? null : e.getAsString();
     }
 
-    /** Adds the account's login token (when there is one): the server then trusts it over the self-asserted username. */
+    /** Adds the account's login token (when there is one): the server then knows which account is asking. */
     private static Request.Builder authed(Context app, Request.Builder builder) {
         String jwt = RetrofitClient.getInstance(app).getAuthToken();
         return jwt == null ? builder : builder.header("Authorization", "Bearer " + jwt);
@@ -390,7 +390,7 @@ public final class TemplateApi {
                 .addQueryParameter("page", String.valueOf(page)).addQueryParameter("limit", "30");
         String viewer = viewer(app);
         if (viewer != null) url.addQueryParameter("viewer", viewer);
-        send(app, authed(app, new Request.Builder().url(url.build()).get()), body -> {
+        send(app, new Request.Builder().url(url.build()).get(), body -> {
             JsonObject o = new JsonParser().parse(body).getAsJsonObject();
             CommentPage result = new CommentPage();
             result.hasMore = o.has("hasMore") && o.get("hasMore").getAsBoolean();
@@ -503,7 +503,7 @@ public final class TemplateApi {
                 form.addFormDataPart("mediaFiles", commentFileName(app, uri, mime), streamBody(app, uri, mime, commentFileSize(app, uri)));
             }
         }
-        send(app, authed(app, new Request.Builder().url(BASE + "/post-comment").post(form.build())), body -> {
+        send(app, new Request.Builder().url(BASE + "/post-comment").post(form.build()), body -> {
             JsonObject o = new JsonParser().parse(body).getAsJsonObject();
             int count = o.has("commentCount") ? o.get("commentCount").getAsInt() : -1;
             if (count >= 0) setCommentCount(templateId, count);
@@ -520,7 +520,7 @@ public final class TemplateApi {
         json.addProperty("username", viewer);
         json.addProperty("commentId", commentId);
         json.addProperty("liked", liked);
-        send(app, authed(app, new Request.Builder().url(BASE + "/toggle-comment-like").post(RequestBody.create(json.toString(), JSON))), body -> {
+        send(app, new Request.Builder().url(BASE + "/toggle-comment-like").post(RequestBody.create(json.toString(), JSON)), body -> {
             JsonObject o = new JsonParser().parse(body).getAsJsonObject();
             Comment c = new Comment();
             c.commentId = commentId;
@@ -538,7 +538,7 @@ public final class TemplateApi {
         JsonObject json = new JsonObject();
         json.addProperty("username", viewer);
         json.addProperty("commentId", commentId);
-        send(app, authed(app, new Request.Builder().url(BASE + "/delete-comment").post(RequestBody.create(json.toString(), JSON))), body -> {
+        send(app, new Request.Builder().url(BASE + "/delete-comment").post(RequestBody.create(json.toString(), JSON)), body -> {
             JsonObject o = new JsonParser().parse(body).getAsJsonObject();
             DeleteResult r = new DeleteResult();
             if (o.has("deletedIds") && o.get("deletedIds").isJsonArray()) for (JsonElement e : o.getAsJsonArray("deletedIds")) r.deletedIds.add(e.getAsString());
@@ -640,6 +640,7 @@ public final class TemplateApi {
 
     private static <T> void send(Context app, Request.Builder request, Parser<T> parser, ApiCallback<T> callback) {
         request.header("X-Device-Id", deviceId(app));
+        authed(app, request);      // every call: the server only believes the login token, never a username in the request
         CLIENT.newCall(request.build()).enqueue(new okhttp3.Callback() {
             @Override public void onFailure(Call call, IOException e) {
                 MAIN.post(() -> callback.onError("No connection"));
