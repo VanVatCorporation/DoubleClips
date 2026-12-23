@@ -23,4 +23,7 @@
     <string name="template_use_render_failed">The template couldn\'t be rendered</string>
     <string name="template_use_video">Video</string>
     <string name="template_use_photo">Photo</string>
+    <!-- a link to a template tapped on the web -->
+    <string name="template_link_bad">This link doesn\'t lead to a template.</string>
+    <string name="template_link_failed">Couldn\'t open the template: %1$s</string>
 </resources>

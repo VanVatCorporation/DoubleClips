@@ -12,8 +12,10 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.vanvatcorporation.doubleclips.R;
+import com.vanvatcorporation.doubleclips.activities.CreatorActivity;
 import com.vanvatcorporation.doubleclips.activities.main.TemplateAreaScreen.TemplateData;
 import com.vanvatcorporation.doubleclips.helper.AlgorithmHelper;
+import com.vanvatcorporation.doubleclips.helper.CreatorAvatars;
 import com.vanvatcorporation.doubleclips.helper.NumberHelper;
 import com.vanvatcorporation.doubleclips.helper.TemplateApi;
 import com.vanvatcorporation.doubleclips.manager.LoggingManager;
@@ -39,7 +41,7 @@ public class TemplateGridAdapter extends RecyclerView.Adapter<TemplateGridAdapte
         boolean keep(TemplateData data);
     }
 
-    /** A few threads for thumbnails / avatars, instead of one new thread per bind (lists are long now). */
+    /** A few threads for thumbnails, instead of one new thread per bind (lists are long now). */
     private static final ExecutorService IMAGE_POOL = Executors.newFixedThreadPool(3);
 
     private final Context context;
@@ -116,7 +118,6 @@ public class TemplateGridAdapter extends RecyclerView.Adapter<TemplateGridAdapte
 
         // The row may be recycled for another template before the image arrives: only paint if it is still ours.
         holder.templatePreview.setImageDrawable(null);
-        holder.authorPreview.setImageDrawable(null);
 
         IMAGE_POOL.execute(() -> {
             try {
@@ -141,18 +142,8 @@ public class TemplateGridAdapter extends RecyclerView.Adapter<TemplateGridAdapte
             }
         });
 
-        IMAGE_POOL.execute(() -> {
-            try {
-                final Bitmap avatar = item.getCacheAuthorAvatarBitmap(context);
-                if (avatar != null) {
-                    holder.wholeView.post(() -> {
-                        if (item.getTemplateId().equals(holder.boundId)) holder.authorPreview.setImageBitmap(avatar);
-                    });
-                }
-            } catch (Exception e) {
-                LoggingManager.LogExceptionToNoteOverlay(context, e);
-            }
-        });
+        CreatorAvatars.load(holder.authorPreview, item.getTemplateAuthor());
+        ((View) holder.authorTitle.getParent()).setOnClickListener(v -> CreatorActivity.open(context, item.getTemplateAuthor()));
 
         holder.wholeView.setOnClickListener(v -> {
             int pos = holder.getAdapterPosition();

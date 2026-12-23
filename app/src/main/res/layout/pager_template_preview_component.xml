@@ -41,6 +41,35 @@
         android:gravity="center_horizontal"
         android:elevation="10dp">
 
+        <!-- Creator: the picture opens their page, the plus follows them -->
+        <FrameLayout
+            android:layout_width="56dp"
+            android:layout_height="68dp"
+            android:layout_marginBottom="16dp">
+
+            <com.google.android.material.imageview.ShapeableImageView
+                android:id="@+id/creatorAvatar"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_gravity="top|center_horizontal"
+                android:padding="1dp"
+                android:scaleType="centerCrop"
+                app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full"
+                app:strokeColor="@android:color/white"
+                app:strokeWidth="2dp" />
+
+            <ImageButton
+                android:id="@+id/creatorFollow"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_gravity="bottom|center_horizontal"
+                android:background="@android:color/transparent"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/creator_plus"
+                android:visibility="gone" />
+        </FrameLayout>
+
         <!-- Heart -->
         <LinearLayout
             android:layout_width="wrap_content"

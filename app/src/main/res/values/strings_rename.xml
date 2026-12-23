@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Why a clip made from a media file keeps its name (helper/MediaRename) -->
+    <string name="rename_empty">The name can\'t be empty.</string>
+    <string name="rename_characters">A file name can\'t contain / \\ : * \? \" &lt; &gt; |</string>
+    <string name="rename_dot">A file name can\'t start with a dot.</string>
+    <string name="rename_too_long">The name is too long.</string>
+    <string name="rename_taken">There is already a file called \"%1$s\".</string>
+    <string name="rename_missing">\"%1$s\" is no longer in the project.</string>
+    <string name="rename_failed">Couldn\'t rename the file.</string>
+</resources>

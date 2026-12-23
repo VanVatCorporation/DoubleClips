@@ -29,15 +29,17 @@ import java.util.List;
 public class AssetCommentsActivity extends AppCompatActivityImpl {
     private static final String EXTRA_ID = "assetId";
     private static final String EXTRA_TITLE = "assetTitle";
+    /** Who posted it: their comments say "Author". */
+    private static final String EXTRA_OWNER = "assetOwner";
     private static final String EXTRA_PREFIX = "commentPrefix";
 
     public static Intent intent(Context context, CommunityAsset asset) {
-        return new Intent(context, AssetCommentsActivity.class).putExtra(EXTRA_ID, asset.id).putExtra(EXTRA_TITLE, asset.title);
+        return new Intent(context, AssetCommentsActivity.class).putExtra(EXTRA_ID, asset.id).putExtra(EXTRA_TITLE, asset.title).putExtra(EXTRA_OWNER, asset.ownerName);
     }
 
     /** The comments of a pack: the same panel under the id "pack-&lt;packId&gt;". */
     public static Intent intentForPack(Context context, com.vanvatcorporation.drivekit.CommunityPack pack) {
-        return new Intent(context, AssetCommentsActivity.class).putExtra(EXTRA_ID, pack.id).putExtra(EXTRA_TITLE, pack.title).putExtra(EXTRA_PREFIX, "pack-");
+        return new Intent(context, AssetCommentsActivity.class).putExtra(EXTRA_ID, pack.id).putExtra(EXTRA_TITLE, pack.title).putExtra(EXTRA_PREFIX, "pack-").putExtra(EXTRA_OWNER, pack.ownerName);
     }
 
     private CommentsAreaScreen comments;
@@ -69,7 +71,7 @@ public class AssetCommentsActivity extends AppCompatActivityImpl {
         // The comment panel reads a template; an asset is given to it as a bare one with the asset's comment id.
         final TemplateAreaScreen.TemplateData target = new Gson().fromJson(
                 "{\"templateId\":\"" + (getIntent().getStringExtra(EXTRA_PREFIX) == null ? "asset-" : getIntent().getStringExtra(EXTRA_PREFIX)) + id + "\",\"templateTitle\":" + new Gson().toJson(getIntent().getStringExtra(EXTRA_TITLE))
-                        + ",\"commentsEnabled\":true}", TemplateAreaScreen.TemplateData.class);
+                        + ",\"templateAuthor\":" + new Gson().toJson(getIntent().getStringExtra(EXTRA_OWNER)) + ",\"commentsEnabled\":true}", TemplateAreaScreen.TemplateData.class);
 
         comments.onPickAttachments = () -> {
             Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);

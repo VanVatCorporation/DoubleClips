@@ -1130,36 +1130,68 @@ public class EditingActivity extends AppCompatActivityImpl {
     );
 
 
-    public void renameProjectFile(String oldName, String newName)
+    /**
+     * Renames a media file of the project to what the user typed, with every clip that uses it (a clip finds its file by its name). One
+     * undo step. A name that can't be used changes nothing: the user is told why. Returns whether the file has the wanted name now.
+     */
+    public boolean renameProjectFile(String oldName, String typed)
     {
-        boolean renamed = false;
-        for (Track track : timeline.tracks) {
-            for (Clip clip : track.clips) {
-                if(oldName.equals(clip.clipName)) {
-                    clip.setClipName(newName, properties, timeline);
-                    renamed = true;
-                    break;
-                }
-            }
-            if(renamed) break;
-        }
-
-        // Fallback if no clip are available
-        if(!renamed)
-        {
-
-            String clipPath = IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY, oldName);
-            String clipPathNew = IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY, newName);
-
-            // Apply the filename change for both preview path and
-            File file = new File(clipPath);
-            if(file.renameTo(new File(clipPathNew))) {
-                PreviewMedia.moveFilesOf(properties.getProjectPath(), oldName, newName);   // the preview files follow
-            }
-            else
-                ; // Operation failed
+        try {
+            final String newName = com.vanvatcorporation.doubleclips.helper.MediaRename.typedName(oldName, typed);
+            if (newName.equals(oldName)) return true;
+            com.vanvatcorporation.doubleclips.helper.MediaRename.rename(properties.getProjectPath(), oldName, newName);
+            pointClipsAt(oldName, newName);
+            final boolean[] done = {true};          // it is renamed already: putting the command on the stack runs it once
+            executeCommand(new TransformGestureCommand("Rename " + oldName,
+                    () -> { if (done[0]) done[0] = false; else renameAgain(oldName, newName); },
+                    () -> renameAgain(newName, oldName)));
+            return true;
+        } catch (com.vanvatcorporation.doubleclips.helper.MediaRename.Problem e) {
+            LoggingManager.LogToToast(this, getString(e.text, e.detail));
+            return false;
         }
     }
+
+    /** Undo / redo of a rename. */
+    private void renameAgain(String from, String to)
+    {
+        try {
+            com.vanvatcorporation.doubleclips.helper.MediaRename.rename(properties.getProjectPath(), from, to);
+            pointClipsAt(from, to);
+            regeneratingTimelineRenderer();
+            if (projectFilesEditSpecificAreaScreen != null) projectFilesEditSpecificAreaScreen.reloadingProject();
+        } catch (com.vanvatcorporation.doubleclips.helper.MediaRename.Problem e) {
+            LoggingManager.LogToToast(this, getString(e.text, e.detail));
+        }
+    }
+
+    private void pointClipsAt(String oldName, String newName)
+    {
+        for (Track track : timeline.tracks) {
+            for (Clip clip : track.clips) {
+                if (!clip.isMedia() || !oldName.equals(clip.clipName)) continue;
+                clip.clipName = newName;
+                if (com.vanvatcorporation.doubleclips.ReverseMap.cacheName(oldName).equals(clip.reversedCopy))
+                    clip.reversedCopy = com.vanvatcorporation.doubleclips.ReverseMap.cacheName(newName);
+            }
+        }
+    }
+
+    /** The clip the open sheet's Name field belongs to. */
+    private Clip namedClip;
+
+    /** The Name field was left (or the sheet closes): the clip, and its file, take the name; the old one comes back when they can't. */
+    private void commitClipName()
+    {
+        Clip clip = namedClip;
+        if (clip == null) return;
+        String typed = clipEditSpecificAreaScreen.clipNameField.getText().toString();
+        if (typed.equals(clip.getClipName())) return;
+        if (clip.isMedia()) renameProjectFile(clip.getClipName(), typed);
+        else clip.clipName = typed;
+        clipEditSpecificAreaScreen.clipNameField.setText(clip.getClipName());
+    }
+
     /** How many clips use each project file, by file name: the files panel shows it as "x2" and uses it for "Unused". */
     public Map<String, Integer> projectFileUsage()
     {
@@ -3110,9 +3142,8 @@ public class EditingActivity extends AppCompatActivityImpl {
         clipEditSpecificAreaScreen.onClose.add(() -> {
             if(selectedClip != null)
             {
-                // Only modify if different
-                if(!selectedClip.getClipName().equals(clipEditSpecificAreaScreen.clipNameField.getText().toString()))
-                    selectedClip.setClipName(clipEditSpecificAreaScreen.clipNameField.getText().toString(), properties, timeline);
+                commitClipName();
+                namedClip = null;
                 // The first field is the clip's LEFT edge, the second its right edge (like the trim handles): for a reversed video
                 // the left edge is the source's end, so the first field holds endClipTrim.
                 float leftEdgeTrim = ParserHelper.TryParse(clipEditSpecificAreaScreen.startTrimField.getText().toString(), selectedClip.leadTrim());
@@ -3157,10 +3188,14 @@ public class EditingActivity extends AppCompatActivityImpl {
                 clipEditSpecificAreaScreen.keyframeScrollFrame.removeAllViews();
             }
         });
+        clipEditSpecificAreaScreen.clipNameField.setOnFocusChangeListener((v, focused) -> { if (!focused) commitClipName(); });
+        clipEditSpecificAreaScreen.clipNameField.setOnEditorActionListener((v, action, event) -> { v.clearFocus(); return false; });
         clipEditSpecificAreaScreen.onOpen.add(() -> {
             clipEditSpecificAreaScreen.totalDurationText.setText(String.valueOf(selectedClip.originalDuration));
             clipEditSpecificAreaScreen.durationText.setText(String.valueOf(selectedClip.duration));
+            namedClip = null;
             clipEditSpecificAreaScreen.clipNameField.setText(String.valueOf(selectedClip.getClipName()));
+            namedClip = selectedClip;
             clipEditSpecificAreaScreen.startTrimField.setText(String.valueOf(selectedClip.leadTrim()));
             clipEditSpecificAreaScreen.endTrimField.setText(String.valueOf(selectedClip.tailTrim()));
             sheetBefore = KeyframeSnapshot.of(selectedClip);
@@ -9767,36 +9802,11 @@ public class EditingActivity extends AppCompatActivityImpl {
         {
             this.clipName = clipName;
         }
-        public void setClipName(String clipName, MainAreaScreen.ProjectData data, Timeline timeline)
+        /** The clip is made from a media file, which it finds by its name: it is renamed with the file (renameProjectFile). */
+        public boolean isMedia()
         {
-            String oldName = this.clipName;
-            // Media that is only a pointer: the name changes, the user's original file is never renamed.
-            com.vanvatcorporation.doubleclips.MediaLinks links = com.vanvatcorporation.doubleclips.MediaLinks.of(data.getProjectPath());
-            if (links.isLink(oldName) && !new File(IOHelper.CombinePath(data.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY, oldName)).exists()) {
-                links.rename(oldName, clipName);
-                PreviewMedia.moveFilesOf(data.getProjectPath(), oldName, clipName);
-                for (Track track : timeline.tracks)
-                    for (Clip clip : track.clips)
-                        if (oldName.equals(clip.clipName)) clip.clipName = clipName;
-                return;
-            }
-            // Apply the filename change for both preview path and
-            File file = new File(getAbsolutePath(data));
-            if(file.renameTo(new File(getAbsolutePath(data).replace(this.clipName, clipName)))) {
-                PreviewMedia.moveFilesOf(data.getProjectPath(), oldName, clipName);
-                // Apply the filename changes for the whole timeline
-                for (Track track : timeline.tracks) {
-                    for (Clip clip : track.clips) {
-                        if(oldName.equals(clip.clipName))
-                            clip.clipName = clipName;
-                    }
-                }
-            }
-            else
-                ; // Operation failed
+            return type == ClipType.VIDEO || type == ClipType.AUDIO || type == ClipType.IMAGE || type == ClipType.SCENE_3D;
         }
-
-
 
         public float getStartTime() {
             return startTime;

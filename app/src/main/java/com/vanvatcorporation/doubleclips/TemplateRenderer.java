@@ -181,6 +181,9 @@ public final class TemplateRenderer {
                 boolean isVideo = slot.kind == TemplateSlotModel.Kind.VIDEO;
                 Probe media = probe(placed, isVideo);
 
+                // How loud the maker left this clip (muted under the music, for one); a slot that held a silent file has no say.
+                float volume = clip.type == EditingActivity.ClipType.VIDEO && clip.isClipHasAudio ? clip.videoProperties.valueVolume : 1f;
+                clip.reversedCopy = null;                                    // belongs to the maker's file
                 clip.type = isVideo ? EditingActivity.ClipType.VIDEO : EditingActivity.ClipType.IMAGE;
                 clip.adoptMedia(name);
                 ClipBoxMath.retarget(clip, media.width, media.height, stretch);
@@ -200,7 +203,7 @@ public final class TemplateRenderer {
                         clip.endClipTrim = Math.max(0, total - start - (float) clip.timeMap().sourceOffset(target));
                     }
                     clip.isClipHasAudio = media.hasAudio;
-                    clip.videoProperties.valueVolume = media.hasAudio ? 1f : 0f;
+                    clip.videoProperties.valueVolume = media.hasAudio ? volume : 0f;
                 } else {
                     clip.originalDuration = target;
                     clip.startClipTrim = 0;
@@ -211,7 +214,7 @@ public final class TemplateRenderer {
                 }
                 log.log(String.format(Locale.US, "Clip %d placed: %s, %.1fs of %.1fs", i + 1, isVideo ? "video" : "image", clip.duration, target));
                 if (isVideo && slot.shortFix != null && clip.duration < target - 0.05f) {
-                    applyShortFix(timeline, clip, slot.shortFix, target, placed, clipsDir, i + 1, log);
+                    applyShortFix(timeline, clip, slot.shortFix, target, placed, clipsDir, i + 1, settings.getFrameRate(), log);
                 }
             }
 
@@ -221,6 +224,9 @@ public final class TemplateRenderer {
             String title = template.getTemplateTitle() == null || template.getTemplateTitle().isEmpty() ? "Template" : template.getTemplateTitle();
             MainAreaScreen.ProjectData project = new MainAreaScreen.ProjectData(directory.getAbsolutePath(), title,
                     System.currentTimeMillis(), 0, (long) (timeline.duration * 1000));
+            List<EditingActivity.Clip> placed = new ArrayList<>();             // the short-video pieces included
+            for (EditingActivity.Track track : timeline.tracks) if (track.clips != null) placed.addAll(track.clips);
+            processMedia(context, placed, project, log);
             log.log("Ready to render.");
             return new Prepared(project, timeline, settings, directory);
         } catch (RenderError e) {
@@ -242,7 +248,7 @@ public final class TemplateRenderer {
      * one after the other, FREEZE holds the last picture as a still. Whatever cannot be done leaves the clip ending early.
      */
     static void applyShortFix(EditingActivity.Timeline timeline, EditingActivity.Clip clip, TemplateSlotModel.ShortFix fix, float slot,
-                              File videoFile, File clipsDir, int number, Log log) {
+                              File videoFile, File clipsDir, int number, int frameRate, Log log) {
         final float source = Math.max(MIN_LENGTH, clip.originalDuration - clip.startClipTrim - clip.endClipTrim);   // source seconds it plays
         final float length = clip.duration;
         EditingActivity.Track track = null;
@@ -250,8 +256,16 @@ public final class TemplateRenderer {
 
         switch (fix) {
             case STRETCH: {
-                float speed = Math.max(0.1f, source / slot);
-                clip.videoProperties.valueSpeed = speed;
+                // the same speed, or the same speed curve, slowed down until the footage lasts the whole slot
+                final float factor = source / (float) Math.max(1e-3, clip.timeMap().sourceOffset(slot));
+                final EditingActivity.VideoProperties.ValueType type = EditingActivity.VideoProperties.ValueType.Speed;
+                clip.videoProperties.valueSpeed = Math.max(0.1f, clip.videoProperties.valueSpeed * factor);
+                if (clip.keyframes != null && clip.keyframes.keyframes != null) {
+                    for (EditingActivity.Keyframe k : clip.keyframes.keyframes) {
+                        if (k.animates(type)) k.value.setValue(Math.max(0.1f, k.value.getValue(type) * factor), type);
+                    }
+                }
+                float speed = source / slot;
                 clip.refitDuration();
                 clip.duration = Math.min(slot, Math.max(MIN_LENGTH, clip.duration));
                 log.log(String.format(Locale.US, "Clip %d stretched to %.1fs (speed %.2fx).", number, clip.duration, speed));
@@ -262,17 +276,23 @@ public final class TemplateRenderer {
                 int at = track.clips.indexOf(clip);
                 float filled = length;
                 int copies = 0;
+                boolean speedCurve = clip.keyframes != null && clip.keyframes.isAnimated(EditingActivity.VideoProperties.ValueType.Speed);
+                EditingActivity.Clip last = clip;
                 while (filled < slot - 0.02f && copies < 200) {
                     EditingActivity.Clip copy = new EditingActivity.Clip(clip);
                     copy.startTime = clip.startTime + filled;
+                    if (!speedCurve) continuePiece(copy, filled, frameRate);     // a speed curve plays again with each copy, and so does the rest
                     float remaining = slot - filled;
                     if (remaining < length) {                                // the last copy plays only the first part of the source
                         float playSource = (float) clip.timeMap().sourceOffset(remaining);
                         float span = Math.max(MIN_LENGTH, Math.min(source, playSource));
-                        copy.endClipTrim = Math.max(0f, copy.originalDuration - copy.startClipTrim - span);
+                        if (copy.playsBackwards()) copy.startClipTrim = Math.max(0f, copy.originalDuration - copy.endClipTrim - span);   // its first part is the footage's end
+                        else copy.endClipTrim = Math.max(0f, copy.originalDuration - copy.startClipTrim - span);
                         copy.duration = Math.max(MIN_LENGTH, remaining);
                     }
                     track.clips.add(at + 1 + copies, copy);
+                    handOverEnd(last, copy);
+                    last = copy;
                     filled += copy.duration;
                     copies++;
                 }
@@ -281,7 +301,8 @@ public final class TemplateRenderer {
             }
             case FREEZE: {
                 if (track == null) return;
-                float lastSecond = Math.max(0f, clip.originalDuration - clip.endClipTrim - 0.05f);
+                // a reversed clip ends on its footage's start
+                float lastSecond = clip.playsBackwards() ? clip.startClipTrim : Math.max(0f, clip.originalDuration - clip.endClipTrim - 0.05f);
                 File still = new File(clipsDir, "template-freeze-" + number + ".png");
                 if (!grabFrame(videoFile, lastSecond, still)) {
                     log.log("Clip " + number + ": the last picture couldn't be read, the clip ends early.");
@@ -292,6 +313,8 @@ public final class TemplateRenderer {
                 hold.adoptMedia(still.getName());
                 hold.startTime = clip.startTime + length;
                 hold.videoProperties.valueSpeed = 1f;
+                hold.isReverse = false;
+                continuePiece(hold, length, frameRate);
                 float rest = slot - length;
                 hold.originalDuration = rest;
                 hold.startClipTrim = 0;
@@ -300,9 +323,93 @@ public final class TemplateRenderer {
                 hold.isClipHasAudio = false;
                 hold.videoProperties.valueVolume = 0f;
                 track.clips.add(track.clips.indexOf(clip) + 1, hold);
+                handOverEnd(clip, hold);
                 log.log(String.format(Locale.US, "Clip %d holds its last picture for %.1fs.", number, rest));
                 break;
             }
+        }
+    }
+
+    /**
+     * A piece that continues a clip {@code offset} seconds after its start: the movement goes on where it is by then instead of
+     * starting over, and what belongs to the clip's start (in animation, fade-in) stays with the first piece, what belongs to its
+     * end (out animation, fade-out, transition) goes to the last one.
+     */
+    private static void continuePiece(EditingActivity.Clip piece, float offset, int frameRate) {
+        KeyframeCut.shift(piece, -offset, frameRate);
+        KeyframeCut.foldStart(piece, frameRate);
+        piece.inAnimation = null;
+        piece.audioFadeIn = 0f;
+    }
+
+    /** {@code next} now ends what {@code before} used to end. */
+    private static void handOverEnd(EditingActivity.Clip before, EditingActivity.Clip next) {
+        next.outAnimation = before.outAnimation;
+        next.audioFadeOut = before.audioFadeOut;
+        next.endTransition = before.endTransition;
+        before.endTransition = null;
+        before.outAnimation = null;
+        before.audioFadeOut = 0f;
+    }
+
+    // ---- what only the editor made so far ------------------------------------------------------------------
+
+    /**
+     * The clip settings that need work done on the media itself, which in the editor happens when the setting is switched on: the
+     * cut-outs of Remove Background (of the user's media and of the template's own), and the gain of Normalize, measured on the
+     * maker's sound so far. (Reversed copies, noise reduction, voice clean-up and optical flow are made by the export.) What can't
+     * be made is logged and the clip renders without it.
+     */
+    private static void processMedia(Context context, List<EditingActivity.Clip> clips, MainAreaScreen.ProjectData project, Log log) {
+        Map<String, Float> gains = new HashMap<>();
+        for (EditingActivity.Clip clip : clips) {
+            if (clip.removeBackground && (clip.type == EditingActivity.ClipType.VIDEO || clip.type == EditingActivity.ClipType.IMAGE)
+                    && !com.vanvatcorporation.doubleclips.utils.BackgroundRemover.exists(clip, project)) {
+                removeBackground(context, clip, project, log);
+            }
+            if (clip.audioNormalize && clip.type == EditingActivity.ClipType.VIDEO && clip.isClipHasAudio && clip.getClipName().startsWith("template-slot-")) {
+                // the pieces of a repeated clip start on the same footage: one gain for all of them
+                String key = clip.getClipName() + '|' + (clip.playsBackwards() ? "e" + clip.endClipTrim : "s" + clip.startClipTrim);
+                Float db = gains.get(key);
+                if (db == null) gains.put(key, db = measureGainDb(clip, project));
+                clip.audioNormalizeDb = db;
+            }
+        }
+    }
+
+    /** Blocking (the remover has a thread of its own). */
+    private static void removeBackground(Context context, EditingActivity.Clip clip, MainAreaScreen.ProjectData project, Log log) {
+        log.log("Removing the background of " + clip.getClipName() + "...");
+        final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        final int[] shown = {0};
+        com.vanvatcorporation.doubleclips.utils.BackgroundRemover.run(context, clip, project, new com.vanvatcorporation.doubleclips.utils.BackgroundRemover.Callback() {
+            @Override public void onProgress(int percent) {
+                int quarter = percent / 25;
+                if (quarter > shown[0] && quarter < 4) { shown[0] = quarter; log.log(quarter * 25 + "%"); }
+            }
+            @Override public void onSuccess() { done.countDown(); }
+            @Override public void onFailure(Exception e) {
+                log.log("The background of " + clip.getClipName() + " couldn't be removed: " + e.getMessage());
+                done.countDown();
+            }
+        });
+        try {
+            done.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private static float measureGainDb(EditingActivity.Clip clip, MainAreaScreen.ProjectData project) {
+        File wav = new File(project.getProjectPath(), "normalize.wav");
+        double seconds = clip.timeMap().sourceOffset(clip.duration);
+        try {
+            com.arthenica.ffmpegkit.FFmpegKit.execute(String.format(Locale.US, "-y -ss %f -t %f -i \"%s\" -vn -c:a pcm_s16le \"%s\"",
+                    clip.startClipTrim, seconds, clip.getAbsolutePath(project), wav.getPath()));
+            float db = AudioNormalize.measureGainDb(wav, 0, seconds);
+            return Float.isNaN(db) ? 0f : db;
+        } finally {
+            wav.delete();
         }
     }
 

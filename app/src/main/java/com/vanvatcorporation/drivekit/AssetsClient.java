@@ -58,7 +58,17 @@ public final class AssetsClient {
 
     /** What is shown now: {@code kind} null = every kind, {@code query} matches title, tags and description. */
     public Page list(AssetKind kind, String query, String sort, String cursor) throws IOException {
+        return list(kind, query, sort, cursor, null);
+    }
+
+    /** One person's assets, newest first. A server from before the filter answers with everyone's: check {@code ownerName}. */
+    public Page listBy(String owner, String cursor) throws IOException {
+        return list(null, null, SORT_NEW, cursor, owner);
+    }
+
+    private Page list(AssetKind kind, String query, String sort, String cursor, String owner) throws IOException {
         Map<String, String> q = new LinkedHashMap<>();
+        if (owner != null) q.put("owner", owner);
         if (kind != null) q.put("kind", kind.apiName);
         String text = query == null ? "" : query.trim();
         if (!text.isEmpty()) q.put("q", text);

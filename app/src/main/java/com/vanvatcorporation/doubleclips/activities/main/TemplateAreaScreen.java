@@ -223,11 +223,12 @@ public class TemplateAreaScreen extends BaseAreaScreen {
         private ArrayList<TemplateComment> comments = new ArrayList<>();
         public boolean isLiked;
         public boolean isBookmarked;
+        /** The signed-in account follows the author. Null = an older server, which knows nothing about following. */
+        public Boolean isFollowingAuthor;
         private int bookmarkCount;
 
 
         private transient Bitmap cacheThumbnailBitmap;
-        private transient Bitmap cacheAuthorAvatarBitmap;
 
 //        public TemplateData(String templateAuthor, String templateId, String templateTitle, String templateDescription, String ffmpegCommand, String templateSnapshotLink, String templateVideoLink, long templateTimestamp, long templateDuration, int templateTotalClip, String[] additionalResourceName) {
 //            this.templateAuthor = templateAuthor;
@@ -361,27 +362,6 @@ public class TemplateAreaScreen extends BaseAreaScreen {
             }
             else return cacheThumbnailBitmap;
         }
-
-        public Bitmap getCacheAuthorAvatarBitmap(Context context) throws ExecutionException, InterruptedException {
-            if(cacheAuthorAvatarBitmap == null)
-            {
-                Future<Bitmap> bitmapFuture = Executors.newSingleThreadExecutor().submit(() -> {
-                    try {
-                        Bitmap thumbnailBitmap = ImageHelper.getImageBitmapFromNetwork(context, "https://account.vanvatcorp.com/api/avatar/9da1e7af-25f8-5543-8a56-5c69f8143e0f");
-
-                        cacheAuthorAvatarBitmap = thumbnailBitmap;
-                        return thumbnailBitmap;
-                    } catch (Exception e) {
-                        LoggingManager.LogExceptionToNoteOverlay(context, e);
-                        return null;
-                    }
-                });
-
-                return bitmapFuture.get();
-            }
-            else return cacheAuthorAvatarBitmap;
-        }
-
 
         public void setTemplateDuration(long amount) {
             templateDuration = amount;

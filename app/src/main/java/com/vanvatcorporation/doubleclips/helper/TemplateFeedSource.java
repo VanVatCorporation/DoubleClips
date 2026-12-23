@@ -4,10 +4,10 @@ import java.io.Serializable;
 
 /** Which list of templates a screen shows. Travels in an Intent so the preview pager can keep loading the same list. */
 public class TemplateFeedSource implements Serializable {
-    public enum Kind { FEED, SEARCH, LIKED, BOOKMARKED, MINE }
+    public enum Kind { FEED, SEARCH, LIKED, BOOKMARKED, MINE, AUTHOR }
 
     public final Kind kind;
-    /** Only for SEARCH. */
+    /** The words for SEARCH, the username for AUTHOR. */
     public final String query;
 
     private TemplateFeedSource(Kind kind, String query) {
@@ -24,4 +24,6 @@ public class TemplateFeedSource implements Serializable {
     public static TemplateFeedSource bookmarked() { return new TemplateFeedSource(Kind.BOOKMARKED, null); }
     /** The templates the signed-in account posted itself (Profile -> My templates), newest first. */
     public static TemplateFeedSource mine() { return new TemplateFeedSource(Kind.MINE, null); }
+    /** The templates of one creator (their page), newest first. */
+    public static TemplateFeedSource author(String username) { return new TemplateFeedSource(Kind.AUTHOR, username); }
 }

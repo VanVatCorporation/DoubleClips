@@ -173,7 +173,11 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
                 + (asset.kind.isFolder() ? "" : AssetUi.size(asset.size) + "  \u00b7  ") + "\u2193 " + AssetUi.count(asset.downloads));
 
         TextView owner = root.findViewById(R.id.detailOwner);
-        if (asset.ownerName != null && !asset.ownerName.isEmpty()) owner.setText("@" + asset.ownerName);
+        if (asset.ownerName != null && !asset.ownerName.isEmpty()) {
+            owner.setText("@" + asset.ownerName + "  \u203a");
+            owner.setContentDescription(getString(R.string.creator_open_page, asset.ownerName));
+            owner.setOnClickListener(v -> com.vanvatcorporation.doubleclips.activities.CreatorActivity.open(requireActivity(), asset.ownerName));
+        }
         else owner.setVisibility(View.GONE);
 
         TextView tags = root.findViewById(R.id.detailTags);

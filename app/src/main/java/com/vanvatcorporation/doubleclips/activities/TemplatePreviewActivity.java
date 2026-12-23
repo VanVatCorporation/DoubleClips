@@ -111,7 +111,34 @@ public class TemplatePreviewActivity extends AppCompatActivityImpl {
 
 
 
+    /** Intent extra: the username whose page this preview was opened from (going to that page goes back instead). */
+    public static final String EXTRA_FROM_CREATOR = "FromCreator";
+
+    /** One cache for its folder, shared: a preview opened from a creator's page sits on top of the one underneath. */
     private static SimpleCache simpleCache;
+    private static int simpleCacheUsers;
+    private boolean usesCache;
+
+    private void useCache() {
+        if (usesCache) return;
+        usesCache = true;
+        simpleCacheUsers++;
+        if (simpleCache != null) return;
+        simpleCache = new SimpleCache(
+                new File(getCacheDir(), "media"),
+                new LeastRecentlyUsedCacheEvictor(100 * 1024 * 1024),      // 100 MB
+                new StandaloneDatabaseProvider(getApplicationContext()));
+    }
+
+    private void leaveCache() {
+        if (!usesCache) return;
+        usesCache = false;
+        if (--simpleCacheUsers > 0 || simpleCache == null) return;
+        simpleCache.release();
+        simpleCache = null;
+    }
+
+    public String openedFromCreator() { return getIntent().getStringExtra(EXTRA_FROM_CREATOR); }
     public static SimpleCache getSimpleCache() {
         return simpleCache;
     }
@@ -171,15 +198,7 @@ public class TemplatePreviewActivity extends AppCompatActivityImpl {
 
 
 
-        File cacheDir = new File(getCacheDir(), "media");
-        long cacheSize = 100 * 1024 * 1024; // 100 MB
-
-
-        simpleCache = new SimpleCache(
-                cacheDir,
-                new LeastRecentlyUsedCacheEvictor(cacheSize),
-                new StandaloneDatabaseProvider(this)
-        );
+        useCache();
 
 
         dataList = new ArrayList<>(Arrays.asList((TemplateAreaScreen.TemplateData[]) Objects.requireNonNull(createrBundle.getSerializable("TemplateDataList"))));
@@ -236,6 +255,68 @@ public class TemplatePreviewActivity extends AppCompatActivityImpl {
         findViewById(R.id.moreButton).setOnClickListener(this::showMoreMenu);
 
         setupSpecificEdit();
+
+        // A swipe to the left opens the page of the creator on screen.
+        final float density = getResources().getDisplayMetrics().density;
+        creatorSwipe = new android.view.GestureDetector(this, new android.view.GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onFling(android.view.MotionEvent a, @NonNull android.view.MotionEvent b, float vx, float vy) {
+                if (a == null || a.getX() - b.getX() < 80 * density || vx > -300 * density
+                        || a.getX() - b.getX() < 2 * Math.abs(b.getY() - a.getY())) return false;
+                if (commentsAreaScreen.getVisibility() == View.VISIBLE || isOver(activeStrip, a)) return false;   // the strip is dragged sideways
+                openCurrentCreator();
+                return true;
+            }
+        });
+        com.vanvatcorporation.doubleclips.helper.CreatorApi.addListener(followListener);
+    }
+
+    // ---- the creator -------------------------------------------------------------------------------------------------
+
+    private android.view.GestureDetector creatorSwipe;
+    private final com.vanvatcorporation.doubleclips.helper.CreatorApi.FollowListener followListener = who -> refreshFollowButtons();
+
+    private static boolean isOver(View view, android.view.MotionEvent e) {
+        if (view == null || !view.isShown()) return false;
+        int[] at = new int[2];
+        view.getLocationOnScreen(at);
+        return e.getRawX() >= at[0] && e.getRawX() <= at[0] + view.getWidth() && e.getRawY() >= at[1] && e.getRawY() <= at[1] + view.getHeight();
+    }
+
+    private void openCurrentCreator() {
+        int position = mediaViewPager.getCurrentItem();
+        if (position >= 0 && position < dataList.size()) CreatorActivity.open(this, dataList.get(position).getTemplateAuthor());
+    }
+
+    /** The pages already made (the one on screen and its neighbours) show the newest follow state; the player is left alone. */
+    private void refreshFollowButtons() {
+        RecyclerView pages = (RecyclerView) mediaViewPager.getChildAt(0);
+        for (int i = 0; i < pages.getChildCount(); i++) {
+            RecyclerView.ViewHolder holder = pages.getChildViewHolder(pages.getChildAt(i));
+            int position = holder.getAdapterPosition();
+            if (position >= 0 && position < dataList.size()) paintFollowButton(holder.itemView, dataList.get(position).getTemplateAuthor());
+        }
+    }
+
+    /** The plus is there while it can do something: not on my own templates, and not once I follow them. */
+    private void paintFollowButton(View page, String author) {
+        View plus = page.findViewById(R.id.creatorFollow);
+        boolean show = com.vanvatcorporation.doubleclips.helper.CreatorApi.canFollow(this, author)
+                && !Boolean.TRUE.equals(com.vanvatcorporation.doubleclips.helper.CreatorApi.isFollowing(author));
+        plus.setVisibility(show ? View.VISIBLE : View.GONE);
+        plus.setContentDescription(getString(R.string.creator_follow_name, author));
+        plus.setOnClickListener(v -> CreatorActivity.toggleFollow(this, author, null));
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        if (creatorSwipe != null && creatorSwipe.onTouchEvent(event)) {
+            android.view.MotionEvent cancel = android.view.MotionEvent.obtain(event);    // the swipe is not also a tap on the video
+            cancel.setAction(android.view.MotionEvent.ACTION_CANCEL);
+            super.dispatchTouchEvent(cancel);
+            cancel.recycle();
+            return true;
+        }
+        return super.dispatchTouchEvent(event);
     }
 
 
@@ -471,24 +552,17 @@ public class TemplatePreviewActivity extends AppCompatActivityImpl {
         if (exoPlayer.getExoPlayer() != null) {
             exoPlayer.release();
         }
-        if(simpleCache != null)
-        {
-            simpleCache.release();
-            simpleCache = null;
-        }
+        leaveCache();
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        com.vanvatcorporation.doubleclips.helper.CreatorApi.removeListener(followListener);
         if (exoPlayer.getExoPlayer() != null) {
             exoPlayer.release();
         }
-        if(simpleCache != null)
-        {
-            simpleCache.release();
-            simpleCache = null;
-        }
+        leaveCache();
     }
 
     @Override
@@ -612,6 +686,13 @@ public class TemplatePreviewActivity extends AppCompatActivityImpl {
 
 
             holder.usernameText.setText("@" + data.getTemplateAuthor());
+            ImageView avatar = holder.itemView.findViewById(R.id.creatorAvatar);
+            com.vanvatcorporation.doubleclips.helper.CreatorAvatars.load(avatar, data.getTemplateAuthor());
+            avatar.setContentDescription(getString(R.string.creator_open_page, data.getTemplateAuthor()));
+            View.OnClickListener openPage = v -> CreatorActivity.open(TemplatePreviewActivity.this, data.getTemplateAuthor());
+            avatar.setOnClickListener(openPage);
+            holder.usernameText.setOnClickListener(openPage);
+            paintFollowButton(holder.itemView, data.getTemplateAuthor());
             holder.replacementClipCount.setText("" + data.getTemplateClipCount());
 
             holder.heartCount.setText("" + data.getHeartCount());//NumberHelper.abbreviateNumber(Random.Range(1, 80000000))); // data.clipCount

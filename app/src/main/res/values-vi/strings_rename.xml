@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rename_empty">Tên không được để trống.</string>
+    <string name="rename_characters">Tên tệp không được có các ký tự / \\ : * \? \" &lt; &gt; |</string>
+    <string name="rename_dot">Tên tệp không được bắt đầu bằng dấu chấm.</string>
+    <string name="rename_too_long">Tên quá dài.</string>
+    <string name="rename_taken">Đã có tệp tên \"%1$s\".</string>
+    <string name="rename_missing">\"%1$s\" không còn trong dự án.</string>
+    <string name="rename_failed">Không đổi được tên tệp.</string>
+</resources>

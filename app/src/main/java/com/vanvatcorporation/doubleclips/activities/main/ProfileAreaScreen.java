@@ -74,6 +74,12 @@ public class ProfileAreaScreen extends BaseAreaScreen {
         profileHeader = findViewById(R.id.profileHeader);
         signInScreen = findViewById(R.id.signInScreen);
 
+        // My own creator page: how others see me, and where I write my name, bio and links.
+        profileHeader.setOnClickListener(v -> {
+            if (AuthRepository.getInstance(getContext()).getCurrentUser() != null)
+                com.vanvatcorporation.doubleclips.activities.CreatorActivity.open(getContext(), AuthRepository.getInstance(getContext()).getCurrentUser().getUsername());
+        });
+
         findViewById(R.id.settingsButton).setOnClickListener(v -> {
             Intent intent = new Intent(getContext(), SettingsActivity.class);
             getContext().startActivity(intent);

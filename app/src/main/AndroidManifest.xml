@@ -107,7 +107,24 @@
             android:attributionTags="audioPlayback">
 
         </activity>
+        <!-- "Open in OpenEditz" on the web: openeditz://template/<id> (helper/TemplateLink) -->
+        <activity android:name=".activities.TemplateLinkActivity"
+            android:theme="@style/Theme.DoubleClips.Link"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="openeditz" android:host="template" />
+            </intent-filter>
+        </activity>
         <activity android:name=".activities.TemplateCollectionActivity"
+            android:exported="false">
+        </activity>
+        <activity android:name=".activities.CreatorActivity"
+            android:exported="false">
+        </activity>
+        <activity android:name=".activities.CreatorPeopleActivity"
             android:exported="false">
         </activity>
         <activity android:name=".activities.CreatorProjectActivity"
