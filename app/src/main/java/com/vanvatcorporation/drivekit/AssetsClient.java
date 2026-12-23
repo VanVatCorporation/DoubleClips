@@ -193,6 +193,13 @@ public final class AssetsClient {
         }
     }
 
+    /** One asset, for a link that points at it (public). */
+    public CommunityAsset open(String id) throws IOException {
+        JsonObject o = drive.json("GET", "/public/assets/" + id, new LinkedHashMap<>(), null, false);
+        if (!o.has("asset") || !o.get("asset").isJsonObject()) throw new DriveException(0, "bad_answer", "The server's answer has no asset.");
+        return CommunityAsset.fromJson(drive, o.getAsJsonObject("asset"));
+    }
+
     /** What is inside a folder asset (public). */
     public FolderTree tree(CommunityAsset asset) throws IOException {
         JsonObject o = drive.json("GET", "/public/assets/" + asset.id + "/tree", new LinkedHashMap<>(), null, false);

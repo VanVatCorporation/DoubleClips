@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the share sheet of templates and assets -->
+<resources>
+    <string name="share">Share</string>
+    <string name="share_title">Send to</string>
+    <string name="share_more">More</string>
+    <string name="share_copy_link">Copy link</string>
+    <string name="share_link_copied">Link copied</string>
+    <string name="share_no_app">No app on this phone can take the link.</string>
+    <string name="share_report">Report</string>
+    <string name="share_save">Save</string>
+    <string name="share_not_interested">Not interested</string>
+    <string name="share_saving">Saving the video. It will be in the Movies folder.</string>
+    <string name="share_save_failed">The video couldn\'t be saved.</string>
+    <string name="share_save_allow">Allow access to files, then tap Save again.</string>
+    <string name="template_report_what">What is wrong with this template?</string>
+    <string name="asset_link_failed">Couldn\'t open the asset: %1$s</string>
+</resources>

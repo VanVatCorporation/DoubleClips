@@ -157,21 +157,33 @@
                 android:shadowRadius="2"/>
         </LinearLayout>
 
-        <!-- Other/Menu -->
+        <!-- Share: where to send it, and what else can be done with it (ShareSheet) -->
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:gravity="center">
             <ImageButton
-                android:id="@+id/otherButton"
+                android:id="@+id/shareButton"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
-                android:src="@drawable/baseline_menu_24"
+                android:contentDescription="@string/share"
+                android:src="@drawable/baseline_share_24"
                 app:tint="@android:color/white"
                 android:scaleType="fitCenter"
                 android:padding="2dp"/>
+            <TextView
+                android:id="@+id/shareCount"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="0"
+                android:textColor="@android:color/white"
+                android:textSize="12sp"
+                android:shadowColor="#80000000"
+                android:shadowDx="1"
+                android:shadowDy="1"
+                android:shadowRadius="2"/>
         </LinearLayout>
 
     </LinearLayout>
