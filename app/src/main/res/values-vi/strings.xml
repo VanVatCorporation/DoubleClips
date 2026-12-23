@@ -307,7 +307,11 @@
     <string name="paste">Dán</string>
     <string name="edit">Sửa</string>
     <string name="multi">Chọn nhiều</string>
-    <string name="all_keys">Tất cả khóa</string>
+    <string name="copy_keys">Chép khóa</string>
+    <string name="paste_keys">Dán khóa</string>
+    <string name="keyframes_copied">Đã sao chép khung hình chính</string>
+    <string name="keyframes_none_to_copy">Clip này không có khung hình chính để sao chép</string>
+    <string name="keyframes_none_on_clipboard">Hãy sao chép khung hình chính của một clip trước</string>
     <string name="restate">Đặt lại</string>
     <string name="add">Cộng</string>
     <string name="files">Tệp</string>

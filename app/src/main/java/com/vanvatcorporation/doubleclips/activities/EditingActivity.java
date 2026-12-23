@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.activities;
 
+import com.vanvatcorporation.doubleclips.KeyframeClipboard;
+import com.vanvatcorporation.doubleclips.KeyframeCut;
 import com.vanvatcorporation.doubleclips.AudioDuck;
 import com.vanvatcorporation.doubleclips.MediaLinks;
 import com.vanvatcorporation.doubleclips.AudioDenoise;
@@ -2398,6 +2400,8 @@ public class EditingActivity extends AppCompatActivityImpl {
         toolbarClip.findViewById(R.id.copyMediaButton).setOnClickListener(v -> handleCopy(false));
         toolbarClip.findViewById(R.id.cutMediaButton).setOnClickListener(v -> handleCut());
         toolbarClip.findViewById(R.id.pasteMediaButton).setOnClickListener(v -> handlePaste());
+        toolbarClip.findViewById(R.id.copyKeyframesButton).setOnClickListener(v -> handleCopyKeyframes());
+        toolbarClip.findViewById(R.id.pasteKeyframesButton).setOnClickListener(v -> handlePasteKeyframes());
         toolbarClip.findViewById(R.id.editMediaButton).setOnClickListener(v -> {
             if(selectedClip != null) {
                 editingSpecific(selectedClip.type);
@@ -2446,17 +2450,6 @@ public class EditingActivity extends AppCompatActivityImpl {
             setClipSelectMultiple(!getClipSelectMultiple());
 
             //((NavigationIconLayout) toolbarClip.findViewById(R.id.selectMultipleButton)).getIconView().setColorFilter((isClipSelectMultiple ? 0xFFFF0000 : 0xFFFFFFFF), PorterDuff.Mode.SRC_ATOP);
-        });
-        toolbarClip.findViewById(R.id.applyKeyframeToAllClip).setOnClickListener(v -> {
-
-            if(selectedTrack != null && selectedClip != null) {
-
-                List<Clip> others = new ArrayList<>();
-                for (Clip clip : selectedTrack.clips) if (clip != selectedClip) others.add(clip);
-                applyKeyframesUndoable(selectedClip, others);
-            }
-            else new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_a_track_first).show();
-
         });
         toolbarClip.findViewById(R.id.restateButton).setOnClickListener(v -> {
             if(selectedClip != null) {
@@ -2524,6 +2517,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         toolbarClips.findViewById(R.id.copyMediaButton).setOnClickListener(v -> handleCopy(false));
         toolbarClips.findViewById(R.id.cutMediaButton).setOnClickListener(v -> handleCut());
         toolbarClips.findViewById(R.id.pasteMediaButton).setOnClickListener(v -> handlePaste());
+        toolbarClips.findViewById(R.id.pasteKeyframesButton).setOnClickListener(v -> handlePasteKeyframes());
         toolbarClips.findViewById(R.id.editMediaButton).setOnClickListener(v -> {
             if(!selectedClips.isEmpty())
             {
@@ -2542,19 +2536,6 @@ public class EditingActivity extends AppCompatActivityImpl {
         toolbarClips.findViewById(R.id.groupClipsButton).setOnClickListener(v -> handleGroup());
         toolbarClips.findViewById(R.id.ungroupClipsButton).setOnClickListener(v -> handleUngroup());
         toolbarClips.findViewById(R.id.joinClipsButton).setOnClickListener(v -> joinSelected());
-        toolbarClips.findViewById(R.id.applyKeyframeToAllClip).setOnClickListener(v -> {
-
-            // TODO: Make a menu that choose the available clips in the track to clone,
-            //  temporary clone Keyframes from the first chosen clip.
-            if(selectedClips != null && !selectedClips.isEmpty()) {
-                Clip first = selectedClips.get(0);
-                List<Clip> others = new ArrayList<>();
-                for (Clip clip : selectedClips) if (clip != first) others.add(clip);
-                applyKeyframesUndoable(first, others);
-            }
-            else new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_a_track_first).show();
-
-        });
         toolbarClips.findViewById(R.id.restateButton).setOnClickListener(v -> {
             if(selectedClips != null && !selectedClips.isEmpty()) {
                 restateUndoable(new ArrayList<>(selectedClips));
@@ -2565,16 +2546,66 @@ public class EditingActivity extends AppCompatActivityImpl {
         // ===========================       CLIPS ZONE       ====================================
     }
 
-    /** Gives {@code targets} the keyframes of {@code source} as ONE undo step; undo gives each clip its own keyframes back. */
-    private void applyKeyframesUndoable(Clip source, List<Clip> targets) {
+    /** Every target gets its own copies of {@code source} in place of its keyframes, as ONE undo step. */
+    private void replaceKeyframesUndoable(String name, List<Keyframe> source, List<Clip> targets) {
         if (targets.isEmpty()) return;
-        final AnimatedProperty keys = new AnimatedProperty(source.keyframes);
+        final List<Keyframe> keys = new ArrayList<>();
+        for (Keyframe k : source) keys.add(k.copy());
         final List<Clip> clips = new ArrayList<>(targets);
-        final List<AnimatedProperty> before = new ArrayList<>();
-        for (Clip clip : clips) before.add(new AnimatedProperty(clip.keyframes));
-        executeCommand(new CommandUtils.GenericCommand(
-                () -> { for (int i = 0; i < clips.size(); i++) clips.get(i).importKeyframes(this, before.get(i)); },
-                () -> { for (Clip clip : clips) clip.importKeyframes(this, keys); }));
+        final List<KeyframeSnapshot> before = new ArrayList<>();
+        final List<Float> lengths = new ArrayList<>();
+        for (Clip clip : clips) {
+            before.add(KeyframeSnapshot.of(clip));
+            lengths.add(clip.duration);
+        }
+        final int frameRate = settings.frameRate;
+        executeCommand(new TransformGestureCommand(name, () -> {
+            for (Clip clip : clips) {
+                float length = clip.duration;
+                KeyframeClipboard.apply(clip, keys, frameRate);
+                keyframesReplaced(clip, length);
+            }
+        }, () -> {
+            for (int i = 0; i < clips.size(); i++) {
+                Clip clip = clips.get(i);
+                float length = clip.duration;
+                before.get(i).restoreInto(clip);
+                clip.duration = lengths.get(i);
+                keyframesReplaced(clip, length);
+            }
+        }));
+    }
+
+    /** A clip's keyframes were replaced: its block takes the new length when the speed changed, then knots, panels and preview follow. */
+    private void keyframesReplaced(Clip clip, float lengthBefore) {
+        if (Math.abs(clip.duration - lengthBefore) >= 1e-4f) {
+            if (clip.viewRef != null) {
+                revalidationClipView(clip);
+                clip.viewRef.requestLayout();
+            }
+            updateCurrentClipEnd();
+        }
+        keyframesRestored(clip);
+    }
+
+    /** "Copy keys": the selected clip's keyframes go on the clipboard, without going through a file. */
+    private void handleCopyKeyframes() {
+        if (!KeyframeClipboard.canCopy(selectedClip)) {
+            LoggingManager.LogToToast(this, getString(R.string.keyframes_none_to_copy));
+            return;
+        }
+        cancelPendingCut();   // the clipboard no longer holds the cut
+        putOnClipboard(KeyframeClipboard.toText(selectedClip));
+        LoggingManager.LogToToast(this, getString(R.string.keyframes_copied));
+    }
+
+    /** "Paste keys": every selected clip gets the copied keyframes in place of its own. */
+    private void handlePasteKeyframes() {
+        List<Keyframe> keys = KeyframeClipboard.parse(readClipboardText());
+        List<Clip> clips = orderedSelection();
+        if (keys == null) LoggingManager.LogToToast(this, getString(R.string.keyframes_none_on_clipboard));
+        else if (clips.isEmpty()) LoggingManager.LogToToast(this, getString(R.string.you_need_to_pick_a_clip_first));
+        else replaceKeyframesUndoable("Paste keyframes", keys, clips);
     }
 
     /** Resets the clips' properties as ONE undo step; undo gives each clip its properties back. */
@@ -4369,6 +4400,11 @@ public class EditingActivity extends AppCompatActivityImpl {
         }
     }
 
+    /** The project's frames per second. */
+    public int projectFrameRate() {
+        return settings.frameRate;
+    }
+
     private void splitAtPlayhead(boolean selectedOnly) {
         List<Clip> affectedClips = timeline.getClipsAtCurrentTime(currentTime);
         List<Clip> targets = new ArrayList<>();
@@ -4977,6 +5013,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         int height = clip.viewRef.getHeight() > 0 ? clip.viewRef.getHeight()
                 : (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 40, getResources().getDisplayMetrics());
         for (ClipMask.Key key : editedMask.keys) {
+            if (key.time < -0.01f) continue;   // before the clip's start (a split keeps it for the shape)
             View knot = new View(this);
             knot.setRotation(45f);
             knot.setPivotX(size / 2f);
@@ -9065,7 +9102,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         public void splitClip(EditingActivity activity, Timeline timeline, float currentGlobalTime)
         {
             Track currentTrack = timeline.tracks.get(trackIndex);
-            Clip secondaryClip = splitOff(currentGlobalTime);
+            Clip secondaryClip = splitOff(currentGlobalTime, activity.settings.frameRate);
             activity.addClipToTrack(currentTrack, secondaryClip);
             activity.revalidationClipView(this);
         }
@@ -9076,7 +9113,7 @@ public class EditingActivity extends AppCompatActivityImpl {
          * speed, a number or a curve, the same way Desktop and iOS cut. Every split path (the toolbars and
          * {@link com.vanvatcorporation.doubleclips.commands.SplitClipCommand}) goes through here.
          */
-        public Clip splitOff(float currentGlobalTime)
+        public Clip splitOff(float currentGlobalTime, int frameRate)
         {
             final ClipTimeMap map = timeMap();
             boolean constantSpeed = !(keyframes != null && keyframes.keyframes != null && keyframes.isAnimated(VideoProperties.ValueType.Speed));
@@ -9094,8 +9131,9 @@ public class EditingActivity extends AppCompatActivityImpl {
             secondaryClip.startClipTrim = r.right.startClipTrim;
             secondaryClip.endClipTrim = r.right.endClipTrim;
             secondaryClip.setDuration(r.right.duration);
-            MotionTrackApply.shiftForSplit(secondaryClip, r.left.duration);
-            if (secondaryClip.colorGrade != null) secondaryClip.colorGrade.shiftKeys(-r.left.duration);
+            // Keyframe times count from the clip's start: they move back with the cut, and the animation goes on instead of starting over.
+            KeyframeCut.shift(secondaryClip, -r.left.duration, frameRate);
+            KeyframeCut.foldStart(secondaryClip, frameRate);
             // The fade-in stays with the first part and the fade-out goes to the second: the cut itself is a plain join.
             secondaryClip.audioFadeIn = 0f;
             audioFadeOut = 0f;

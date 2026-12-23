@@ -164,7 +164,8 @@ public class MotionTrackingTest {
         Clip second = new Clip(c);
         second.startTime = 2f;
         second.duration = 3f;
-        MotionTrackApply.shiftForSplit(second, 2f);
+        KeyframeCut.shift(second, -2f, 30);
+        KeyframeCut.foldStart(second, 30);
         assertEquals(want[0], middle(second, 3.4f)[0], 1.5);
         assertEquals(want[1], middle(second, 3.4f)[1], 1.5);
         assertEquals(want[0], middle(c, 3.4f)[0], 0);
