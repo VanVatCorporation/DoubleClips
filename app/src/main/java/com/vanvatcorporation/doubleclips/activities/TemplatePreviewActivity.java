@@ -44,7 +44,10 @@ import com.vanvatcorporation.doubleclips.activities.main.TemplateAreaScreen;
 import com.vanvatcorporation.doubleclips.activities.template.CommentsAreaScreen;
 import com.vanvatcorporation.doubleclips.dynamiclibs.auth.AuthRepository;
 import com.vanvatcorporation.doubleclips.helper.TemplateApi;
+import com.vanvatcorporation.doubleclips.assets.AssetDetailSheet;
 import com.vanvatcorporation.doubleclips.helper.TemplateFeedSource;
+import com.vanvatcorporation.doubleclips.helper.TemplateLink;
+import com.vanvatcorporation.doubleclips.popups.ShareSheet;
 import com.vanvatcorporation.doubleclips.helper.TemplatePager;
 import com.vanvatcorporation.doubleclips.helper.AlgorithmHelper;
 import com.vanvatcorporation.doubleclips.helper.DateHelper;
@@ -252,7 +255,7 @@ public class TemplatePreviewActivity extends AppCompatActivityImpl {
         findViewById(R.id.backButton).setOnClickListener(v -> {
             finish();
         });
-        findViewById(R.id.moreButton).setOnClickListener(this::showMoreMenu);
+        TemplateApi.addStateListener(shareListener);
 
         setupSpecificEdit();
 
@@ -320,16 +323,63 @@ public class TemplatePreviewActivity extends AppCompatActivityImpl {
     }
 
 
-    /** The "..." menu: Hide this template. */
-    private void showMoreMenu(View anchor) {
-        android.widget.PopupMenu menu = new android.widget.PopupMenu(this, anchor);
-        menu.getMenu().add(0, 0, 0, R.string.template_hide);
-        menu.setOnMenuItemClickListener(item -> {
-            hideCurrentTemplate();
-            return true;
-        });
-        menu.show();
+    // ---- share, save, report, hide -----------------------------------------------------------------------------------
+
+    private void openShare(TemplateAreaScreen.TemplateData data) {
+        ShareSheet sheet = new ShareSheet(this, data.getTemplateId(), data.getTemplateTitle(), TemplateLink.pageOf(data.getTemplateId()));
+        sheet.action(R.drawable.baseline_save_alt_24, R.string.share_save, () -> saveVideo(data));
+        String me = TemplateApi.viewer(this);
+        if (me == null || !me.equalsIgnoreCase(data.getTemplateAuthor())) {
+            sheet.action(R.drawable.baseline_flag_24, R.string.share_report, () -> report(data));
+            sheet.action(R.drawable.baseline_not_interested_24, R.string.share_not_interested, this::hideCurrentTemplate);
+        }
+        sheet.show();
     }
+
+    /** The template's video goes to the phone's Movies folder; the system downloads it and shows how far it is. */
+    private void saveVideo(TemplateAreaScreen.TemplateData data) {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q && checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE}, 0);
+            android.widget.Toast.makeText(this, R.string.share_save_allow, android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        try {
+            String title = data.getTemplateTitle() == null ? "" : data.getTemplateTitle().replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", " ").trim();
+            if (title.length() > 60) title = title.substring(0, 60).trim();
+            android.app.DownloadManager.Request request = new android.app.DownloadManager.Request(android.net.Uri.parse(data.getTemplateVideoLink()))
+                    .setTitle(title.isEmpty() ? "OpenEditz" : title)
+                    .setMimeType("video/mp4")
+                    .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_MOVIES, "OpenEditz/" + (title.isEmpty() ? data.getTemplateId() : title) + ".mp4");
+            request.allowScanningByMediaScanner();
+            ((android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(request);
+            android.widget.Toast.makeText(this, R.string.share_saving, android.widget.Toast.LENGTH_LONG).show();
+        } catch (RuntimeException e) {      // no link, or no storage to write to
+            android.widget.Toast.makeText(this, R.string.share_save_failed, android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void report(TemplateAreaScreen.TemplateData data) {
+        if (!requireLogin("report")) return;
+        AssetDetailSheet.askReport(this, R.string.template_report_what, (reason, note) ->
+                TemplateApi.report(this, data.getTemplateId(), reason, note, new TemplateApi.ApiCallback<Boolean>() {
+                    @Override public void onSuccess(Boolean sent) { LoggingManager.LogToToast(TemplatePreviewActivity.this, getString(R.string.assets_report_thanks)); }
+                    @Override public void onError(String message) { LoggingManager.LogToToast(TemplatePreviewActivity.this, message); }
+                }));
+    }
+
+    /** The pages already made show the newest share count (the app the link was sent to is on top by then). */
+    private final TemplateApi.StateListener shareListener = id -> {
+        if (mediaViewPager == null) return;
+        RecyclerView pages = (RecyclerView) mediaViewPager.getChildAt(0);
+        for (int i = 0; i < pages.getChildCount(); i++) {
+            int position = pages.getChildViewHolder(pages.getChildAt(i)).getAdapterPosition();
+            if (position < 0 || position >= dataList.size() || !dataList.get(position).getTemplateId().equalsIgnoreCase(id)) continue;
+            TemplateApi.overlay(this, dataList.get(position));
+            ((TextView) pages.getChildAt(i).findViewById(R.id.shareCount)).setText("" + dataList.get(position).getShareCount());
+        }
+    };
 
     /** Asks, then hides the template on this phone and closes the preview (the list underneath drops its card). */
     private void hideCurrentTemplate() {
@@ -559,6 +609,7 @@ public class TemplatePreviewActivity extends AppCompatActivityImpl {
     protected void onDestroy() {
         super.onDestroy();
         com.vanvatcorporation.doubleclips.helper.CreatorApi.removeListener(followListener);
+        TemplateApi.removeStateListener(shareListener);
         if (exoPlayer.getExoPlayer() != null) {
             exoPlayer.release();
         }
@@ -720,6 +771,9 @@ public class TemplatePreviewActivity extends AppCompatActivityImpl {
                 setBookmark(holder, data, !data.isBookmarked);
             });
 
+
+            ((TextView) holder.itemView.findViewById(R.id.shareCount)).setText("" + data.getShareCount());
+            holder.itemView.findViewById(R.id.shareButton).setOnClickListener(v -> openShare(data));
 
             holder.previewSurfaceView.setOnClickListener(v -> {
                 if(exoPlayer.getExoPlayer() != null) {

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the share sheet of templates and assets -->
+<resources>
+    <string name="share">Chia sẻ</string>
+    <string name="share_title">Gửi đến</string>
+    <string name="share_more">Khác</string>
+    <string name="share_copy_link">Sao chép liên kết</string>
+    <string name="share_link_copied">Đã sao chép liên kết</string>
+    <string name="share_no_app">Không có ứng dụng nào trên điện thoại nhận được liên kết.</string>
+    <string name="share_report">Báo cáo</string>
+    <string name="share_save">Lưu</string>
+    <string name="share_not_interested">Không quan tâm</string>
+    <string name="share_saving">Đang lưu video. Video sẽ nằm trong thư mục Movies.</string>
+    <string name="share_save_failed">Không lưu được video.</string>
+    <string name="share_save_allow">Hãy cho phép truy cập tệp rồi chạm Lưu lại lần nữa.</string>
+    <string name="template_report_what">Mẫu này có vấn đề gì?</string>
+    <string name="asset_link_failed">Không mở được tài nguyên: %1$s</string>
+</resources>

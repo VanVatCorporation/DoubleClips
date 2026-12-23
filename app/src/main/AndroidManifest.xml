@@ -6,6 +6,11 @@
         <intent>
             <action android:name="android.intent.action.VIEW" />
         </intent>
+        <!-- which apps can take the link of a template or an asset (ShareSheet) -->
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="text/plain" />
+        </intent>
     </queries>
 
     <uses-permission android:name="android.permission.INTERNET"/>
@@ -107,13 +112,14 @@
             android:attributionTags="audioPlayback">
 
         </activity>
-        <!-- "Open in OpenEditz" on the web: openeditz://template/<id> (helper/TemplateLink) -->
+        <!-- "Open in OpenEditz" on the web: openeditz://template/<id>, openeditz://asset/<id> (helper/TemplateLink). singleTask: otherwise the link that started the app only brings the app forward when it is tapped again -->
         <activity android:name=".activities.TemplateLinkActivity"
             android:theme="@style/Theme.DoubleClips.Link"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
+            android:launchMode="singleTask"
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="openeditz" android:host="template" />
             </intent-filter>
@@ -121,8 +127,11 @@
         <activity android:name=".activities.TemplateCollectionActivity"
             android:exported="false">
         </activity>
+                <data android:scheme="openeditz" android:host="asset" />
         <activity android:name=".activities.CreatorActivity"
             android:exported="false">
+        <receiver android:name=".popups.ShareSheet$Chosen"
+            android:exported="false" />
         </activity>
         <activity android:name=".activities.CreatorPeopleActivity"
             android:exported="false">

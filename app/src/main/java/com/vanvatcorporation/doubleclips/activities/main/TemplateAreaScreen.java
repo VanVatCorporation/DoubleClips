@@ -214,6 +214,7 @@ public class TemplateAreaScreen extends BaseAreaScreen {
         private int heartCount;
         /** Comments on the template, as the server counts them (the list in `comments` is only filled once the panel is opened). */
         private int commentCount;
+        private int shareCount;
         /** false = the author turned comments off: the list can still be read, nothing new can be added. (Older servers send nothing = on.) */
         private boolean commentsEnabled = true;
         /** The author lets viewers open the filled template in the editor. Older servers send nothing = yes. */
@@ -329,13 +330,17 @@ public class TemplateAreaScreen extends BaseAreaScreen {
         public int getCommentCount() {
             return commentCount;
         }
+        public int getShareCount() {
+            return shareCount;
+        }
         /** Applies the numbers the server last reported (see TemplateApi.State). */
-        public void setStats(int view, int use, int heart, int bookmark, int comment) {
+        public void setStats(int view, int use, int heart, int bookmark, int comment, int share) {
             viewCount = view;
             useCount = use;
             heartCount = heart;
             bookmarkCount = bookmark;
             commentCount = comment;
+            shareCount = share;
         }
 
 

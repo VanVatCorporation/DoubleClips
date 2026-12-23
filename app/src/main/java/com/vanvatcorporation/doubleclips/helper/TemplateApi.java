@@ -99,12 +99,12 @@ public final class TemplateApi {
     /** What the server last said about one template, for this viewer. */
     public static final class State {
         public boolean isLiked, isBookmarked;
-        public int viewCount, useCount, heartCount, bookmarkCount, commentCount;
+        public int viewCount, useCount, heartCount, bookmarkCount, commentCount, shareCount;
 
         public void applyTo(TemplateData data) {
             data.isLiked = isLiked;
             data.isBookmarked = isBookmarked;
-            data.setStats(viewCount, useCount, heartCount, bookmarkCount, commentCount);
+            data.setStats(viewCount, useCount, heartCount, bookmarkCount, commentCount, shareCount);
         }
     }
 
@@ -149,6 +149,7 @@ public final class TemplateApi {
         s.heartCount = d.getHeartCount();
         s.bookmarkCount = d.getBookmarkCount();
         s.commentCount = d.getCommentCount();
+        s.shareCount = d.getShareCount();
         STATES.put(key(d.getTemplateId()), s);
         CreatorApi.learn(d.getTemplateAuthor(), d.isFollowingAuthor);
     }
@@ -259,15 +260,40 @@ public final class TemplateApi {
 
     /** The template came on screen. The server counts it once per viewer per 30 minutes. */
     public static void postView(Context context, String templateId) {
-        postCounter(context, "/increment-view", templateId, "newViewCount", true);
+        postCounter(context, "/increment-view", templateId, "newViewCount", (s, n) -> s.viewCount = n);
     }
 
     /** The template was actually used (exported). */
     public static void postUse(Context context, String templateId) {
-        postCounter(context, "/increment-use", templateId, "newUseCount", false);
+        postCounter(context, "/increment-use", templateId, "newUseCount", (s, n) -> s.useCount = n);
     }
 
-    private static void postCounter(Context context, String path, String templateId, String answerField, boolean isView) {
+    /** The link was sent to an app or copied. {@code id} = a template, or {@link #assetKey} of an asset. Listeners hear the new number. */
+    public static void postShare(Context context, String id) {
+        postCounter(context, "/templates/" + id + "/share", id, "newShareCount", (s, n) -> s.shareCount = n);
+    }
+
+    /** What the server calls an asset where templates and assets are counted together (comments, shares). */
+    public static String assetKey(String assetId) { return "asset-" + assetId; }
+
+    /** The share count learnt since the app started, or {@code otherwise} when there is none. */
+    public static int shareCountOf(String id, int otherwise) {
+        State s = STATES.get(key(id));
+        return s == null ? otherwise : s.shareCount;
+    }
+
+    /** Sends a report about a template; the reasons are those of the assets. Needs a signed-in user. */
+    public static void report(Context context, String templateId, String reason, String note, ApiCallback<Boolean> callback) {
+        JsonObject json = new JsonObject();
+        json.addProperty("reason", reason);
+        json.addProperty("note", note);
+        send(context.getApplicationContext(), new Request.Builder().url(BASE + "/templates/" + templateId + "/report")
+                .post(RequestBody.create(json.toString(), JSON)), body -> Boolean.TRUE, callback);
+    }
+
+    private interface CountSetter { void set(State s, int n); }
+
+    private static void postCounter(Context context, String path, String templateId, String answerField, CountSetter setter) {
         final Context app = context.getApplicationContext();
         ownerCheck(app);
         JsonObject json = new JsonObject();
@@ -279,8 +305,7 @@ public final class TemplateApi {
             JsonObject o = new JsonParser().parse(body).getAsJsonObject();
             if (o.has(answerField)) {
                 State s = copyOf(STATES.get(key(templateId)));
-                int n = o.get(answerField).getAsInt();
-                if (isView) s.viewCount = n; else s.useCount = n;
+                setter.set(s, o.get(answerField).getAsInt());
                 STATES.put(key(templateId), s);
                 notifyChanged(templateId);
             }
@@ -630,7 +655,7 @@ public final class TemplateApi {
         if (from != null) {
             s.isLiked = from.isLiked; s.isBookmarked = from.isBookmarked;
             s.viewCount = from.viewCount; s.useCount = from.useCount; s.heartCount = from.heartCount;
-            s.bookmarkCount = from.bookmarkCount; s.commentCount = from.commentCount;
+            s.bookmarkCount = from.bookmarkCount; s.commentCount = from.commentCount; s.shareCount = from.shareCount;
         }
         return s;
     }
@@ -641,6 +666,7 @@ public final class TemplateApi {
         if (o.has("heartCount")) s.heartCount = o.get("heartCount").getAsInt();
         if (o.has("bookmarkCount")) s.bookmarkCount = o.get("bookmarkCount").getAsInt();
         if (o.has("commentCount")) s.commentCount = o.get("commentCount").getAsInt();
+        if (o.has("shareCount")) s.shareCount = o.get("shareCount").getAsInt();
     }
 
     static <T> void send(Context app, Request.Builder request, Parser<T> parser, ApiCallback<T> callback) {

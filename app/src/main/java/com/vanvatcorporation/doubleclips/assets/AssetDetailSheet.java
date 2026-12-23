@@ -33,6 +33,9 @@ import com.vanvatcorporation.doubleclips.AssetLibrary;
 import com.vanvatcorporation.doubleclips.R;
 import com.vanvatcorporation.doubleclips.activities.main.MainAreaScreen;
 import com.vanvatcorporation.doubleclips.helper.BlockedAuthors;
+import com.vanvatcorporation.doubleclips.helper.TemplateApi;
+import com.vanvatcorporation.doubleclips.helper.TemplateLink;
+import com.vanvatcorporation.doubleclips.popups.ShareSheet;
 import com.vanvatcorporation.drivekit.AssetKind;
 import com.vanvatcorporation.drivekit.AssetsClient;
 import com.vanvatcorporation.drivekit.CommunityAsset;
@@ -220,7 +223,7 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
 
     // ---- hearts, bookmarks, comments ---------------------------------------------------------------------
 
-    private MaterialButton heartButton, bookmarkButton, commentsButton;
+    private MaterialButton heartButton, bookmarkButton, commentsButton, shareButton;
     private boolean hearted, bookmarked;
     private int heartCount, bookmarkCount;
 
@@ -228,6 +231,9 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
         heartButton = root.findViewById(R.id.detailHeartButton);
         bookmarkButton = root.findViewById(R.id.detailBookmarkButton);
         commentsButton = root.findViewById(R.id.detailCommentsButton);
+        shareButton = root.findViewById(R.id.detailShareButton);
+        shareButton.setOnClickListener(v -> new ShareSheet(requireActivity(), TemplateApi.assetKey(asset.id), asset.title, TemplateLink.pageOfAsset(asset.id))
+                .action(R.drawable.baseline_flag_24, R.string.share_report, this::report).show());
         heartCount = asset.heartCount;
         bookmarkCount = asset.bookmarkCount;
         drawSocial();
@@ -259,6 +265,7 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
         bookmarkButton.setText(AssetUi.count(bookmarkCount));
         bookmarkButton.setIconResource(bookmarked ? R.drawable.baseline_bookmark_24 : R.drawable.baseline_bookmark_border_24);
         commentsButton.setText(AssetUi.count(asset.commentCount));
+        shareButton.setText(AssetUi.count(TemplateApi.shareCountOf(TemplateApi.assetKey(asset.id), asset.shareCount)));
     }
 
     private void toggleSocial(boolean heart) {
@@ -288,9 +295,18 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
         });
     }
 
+    private final TemplateApi.StateListener shareListener = id -> { if (getView() != null && id.equalsIgnoreCase(TemplateApi.assetKey(asset.id))) drawSocial(); };
+
+    @Override
+    public void onStop() {
+        super.onStop();
+        TemplateApi.removeStateListener(shareListener);
+    }
+
     @Override
     public void onStart() {
         super.onStart();
+        if (asset != null && getView() != null) { TemplateApi.addStateListener(shareListener); drawSocial(); }
         // open fully: the actions are at the bottom of a tall sheet
         if (getDialog() instanceof BottomSheetDialog) {
             BottomSheetBehavior<?> behavior = ((BottomSheetDialog) getDialog()).getBehavior();
@@ -922,10 +938,24 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
 
     private void report() {
         if (!requireSignIn()) return;
-        Context context = requireContext();
+        final AssetsClient client = AssetsSession.get(requireContext());
+        askReport(requireContext(), R.string.assets_report_what, (reason, text) -> IO.execute(() -> {
+            try {
+                client.report(asset, reason, text);
+                onUi(() -> showNotice(getString(R.string.assets_report_thanks), false));
+            } catch (Exception e) {
+                onUi(() -> showNotice(describe(e), true));
+            }
+        }));
+    }
+
+    public interface ReportSender { void send(String reason, String note); }
+
+    /** The report form: why, and a note. Also for templates (the server takes the same reasons). */
+    public static void askReport(Context context, int question, ReportSender sender) {
         final String[] reasons = AssetsClient.REPORT_REASONS;
         String[] labels = new String[reasons.length];
-        for (int i = 0; i < labels.length; i++) labels[i] = reasonLabel(reasons[i]);
+        for (int i = 0; i < labels.length; i++) labels[i] = reasonLabel(context, reasons[i]);
 
         LinearLayout box = new LinearLayout(context);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -940,21 +970,10 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
 
         new AlertDialog.Builder(context)
                 .setTitle(R.string.assets_report)
-                .setMessage(R.string.assets_report_what)
+                .setMessage(question)
                 .setView(box)
-                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
-                    final String reason = reasons[Math.max(0, spinner.getSelectedItemPosition())];
-                    final String text = note.getText().toString();
-                    final AssetsClient client = AssetsSession.get(context);
-                    IO.execute(() -> {
-                        try {
-                            client.report(asset, reason, text);
-                            onUi(() -> showNotice(getString(R.string.assets_report_thanks), false));
-                        } catch (Exception e) {
-                            onUi(() -> showNotice(describe(e), true));
-                        }
-                    });
-                })
+                .setPositiveButton(android.R.string.ok, (dialog, which) ->
+                        sender.send(reasons[Math.max(0, spinner.getSelectedItemPosition())], note.getText().toString()))
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
     }

@@ -170,49 +170,64 @@
             android:orientation="vertical"
             android:visibility="gone" />
 
-        <!-- Heart, bookmark and comments (the counts are on the buttons). Heart / bookmark need an account. -->
-        <LinearLayout
+        <!-- Heart, bookmark and comments, share (the counts are on the buttons). Heart / bookmark need an account. -->
+        <HorizontalScrollView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:orientation="horizontal">
+            android:scrollbars="none">
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/detailHeartButton"
-                style="@style/Widget.Material3.Button.TextButton"
+            <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textAllCaps="false"
-                app:icon="@drawable/baseline_favorite_border_24" />
+                android:orientation="horizontal">
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/detailBookmarkButton"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textAllCaps="false"
-                app:icon="@drawable/baseline_bookmark_border_24" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/detailHeartButton"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textAllCaps="false"
+                    app:icon="@drawable/baseline_favorite_border_24" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/detailCommentsButton"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textAllCaps="false"
-                app:icon="@drawable/baseline_comment_24" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/detailBookmarkButton"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textAllCaps="false"
+                    app:icon="@drawable/baseline_bookmark_border_24" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/detailCollectButton"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:contentDescription="@string/packs_save_to"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="@string/packs_collection"
-                android:textAllCaps="false"
-                app:icon="@drawable/baseline_playlist_add_24" />
-        </LinearLayout>
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/detailCommentsButton"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textAllCaps="false"
+                    app:icon="@drawable/baseline_comment_24" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/detailShareButton"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:contentDescription="@string/share"
+                    android:textAllCaps="false"
+                    app:icon="@drawable/baseline_share_24" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/detailCollectButton"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:contentDescription="@string/packs_save_to"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/packs_collection"
+                    android:textAllCaps="false"
+                    app:icon="@drawable/baseline_playlist_add_24" />
+            </LinearLayout>
+        </HorizontalScrollView>
 
         <LinearLayout
             android:layout_width="match_parent"
