@@ -331,7 +331,11 @@
     <string name="paste">Paste</string>
     <string name="edit">Edit</string>
     <string name="multi">Multi</string>
-    <string name="all_keys">All Keys</string>
+    <string name="copy_keys">Copy keys</string>
+    <string name="paste_keys">Paste keys</string>
+    <string name="keyframes_copied">Keyframes copied</string>
+    <string name="keyframes_none_to_copy">This clip has no keyframes to copy</string>
+    <string name="keyframes_none_on_clipboard">Copy a clip\'s keyframes first</string>
     <string name="restate">Restate</string>
     <string name="add">Add</string>
     <string name="files">Files</string>

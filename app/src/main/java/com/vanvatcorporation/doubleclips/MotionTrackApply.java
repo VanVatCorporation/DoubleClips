@@ -236,6 +236,7 @@ public final class MotionTrackApply {
             write(clip, b.time, new double[]{b.posX, b.posY, b.scaleX, b.scaleY}, b.channels, easing(b.easing), frameRate);
         }
         clip.keyframes.sortKeyframe();
+        KeyframeCut.foldStart(clip, frameRate);   // a split clip's own keyframes can start before it
     }
 
     /** One keyframe of the position / scale; the caller sorts afterwards. */
@@ -401,38 +402,5 @@ public final class MotionTrackApply {
             k.scaleY *= (float) scaleY;
         }
         apply(clip, target, s, size);
-    }
-
-    /**
-     * The second half of a split clip: its keyframes are the whole clip's, so the ones that follow the object move to the new start
-     * (the picture goes on where the cut was).
-     */
-    public static void shiftForSplit(Clip second, float cut) {
-        MotionTracking m = second.motionTracking;
-        if (m == null || cut <= 0f) return;
-        if (m.baseKeys != null) for (MotionTracking.BaseKey k : m.baseKeys) k.time -= cut;
-        if (!m.isApplied()) return;
-        double[] atCut = new double[4];
-        for (int i = 0; i < 4; i++) atCut[i] = value(second, second.startTime + cut, TYPES[i]);
-        List<Keyframe> moved = new ArrayList<>();
-        List<String> held = new ArrayList<>();
-        for (Keyframe k : second.keyframes.keyframes) {
-            for (ValueType t : TYPES) if (k.animates(t) && !held.contains(t.channelName())) held.add(t.channelName());
-            if (k.getLocalTime() > cut + Constants.TRACK_CLIPS_MINIMUM_KEYFRAME_SPACE_SECONDS) moved.add(k.copy());
-        }
-        int rate = 30;
-        for (Keyframe k : second.keyframes.keyframes) {
-            if (k.getLocalTime() > 0.05f && k.getLocalFrame() > 0) rate = Math.max(1, Math.round(k.getLocalFrame() / k.getLocalTime()));
-        }
-        strip(second);
-        if (held.isEmpty()) return;
-        write(second, 0f, atCut, held, EasingType.LINEAR, rate);
-        for (Keyframe k : moved) {
-            List<String> own = new ArrayList<>();
-            for (ValueType t : TYPES) if (k.animates(t)) own.add(t.channelName());
-            if (own.isEmpty()) continue;
-            write(second, k.getLocalTime() - cut, new double[]{k.value.valuePosX, k.value.valuePosY, k.value.valueScaleX, k.value.valueScaleY},
-                    own, k.easing, rate);
-        }
     }
 }

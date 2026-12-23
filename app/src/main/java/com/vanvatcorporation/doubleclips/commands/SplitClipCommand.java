@@ -6,7 +6,7 @@ import com.vanvatcorporation.doubleclips.commands.base.CommandUtils;
 /**
  * Splits a clip at a timeline time as one undo step.
  * <p>
- * The cut itself is {@link EditingActivity.Clip#splitOff(float)}, the same maths as every other split path, so a clip
+ * The cut itself is {@link EditingActivity.Clip#splitOff(float, int)}, the same maths as every other split path, so a clip
  * with a speed (a number or a curve) or a reversed video is cut where the playhead shows it. Redo puts back the SAME
  * right-hand clip object, so commands recorded after the split that point at it stay valid.
  */
@@ -42,7 +42,7 @@ public class SplitClipCommand implements CommandUtils.Command {
             beforeDuration = originalClip.getDuration();
             beforeFadeOut = originalClip.audioFadeOut;
 
-            secondaryClip = originalClip.splitOff(splitTime);
+            secondaryClip = originalClip.splitOff(splitTime, activity.projectFrameRate());
 
             afterStartClipTrim = originalClip.startClipTrim;
             afterEndClipTrim = originalClip.endClipTrim;

@@ -194,11 +194,18 @@
             app:navText="@string/multi" />
 
         <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
-            android:id="@+id/applyKeyframeToAllClip"
+            android:id="@+id/copyKeyframesButton"
             android:layout_width="64dp"
             android:layout_height="match_parent"
-            app:navIcon="@drawable/baseline_merge_24"
-            app:navText="@string/all_keys" />
+            app:navIcon="@drawable/ic_copy_keyframes_24"
+            app:navText="@string/copy_keys" />
+
+        <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
+            android:id="@+id/pasteKeyframesButton"
+            android:layout_width="64dp"
+            android:layout_height="match_parent"
+            app:navIcon="@drawable/ic_paste_keyframes_24"
+            app:navText="@string/paste_keys" />
 
         <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
             android:id="@+id/restateButton"
