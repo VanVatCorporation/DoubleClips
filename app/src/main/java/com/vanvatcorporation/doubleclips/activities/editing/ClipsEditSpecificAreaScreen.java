@@ -41,6 +41,16 @@ public class ClipsEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     private final Map<ValueType, TextView> multiValueLabels = new LinkedHashMap<>();
     private final Map<ValueType, float[]> multiRanges = new LinkedHashMap<>();
     private boolean syncing;
+    /** A keyframe diamond per property; the editor answers a tap and draws their states. */
+    public final Map<ValueType, android.widget.ImageView> multiDiamonds = new LinkedHashMap<>();
+    public java.util.function.Consumer<ValueType> onDiamond;
+    /** Auto Remove Background (three-way, like mute) and its edge: feather, shift, sharpness ("-" while the clips differ). */
+    public Spinner cutoutSpinner;
+    public View cutoutRow;
+    public int cutoutShown;
+    public final EditText[] cutoutEdge = new EditText[3];
+    public final View[] cutoutEdgeRows = new View[3];
+    public final String[] cutoutEdgeShown = new String[3];
     /** Uniform scale: while on, editing Scale X / Y of several clips scales the other axis by the same factor (per clip). */
     public boolean isUniformScale() { return modePrefs != null && modePrefs.getBoolean("uniform_scale", true); }
 
@@ -70,6 +80,7 @@ public class ClipsEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         onClose.add(() -> {
             clipsDurationContent.clearFocus();
             for (EditText field : multiFields.values()) field.clearFocus();
+            for (EditText field : cutoutEdge) if (field != null) field.clearFocus();
         });
         buildMultiProperties();
     }
@@ -119,17 +130,22 @@ public class ClipsEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             lp.setMarginStart(dp(34));
             lp.addRule(RelativeLayout.CENTER_VERTICAL);
             line.addView(label, lp);
-            EditText field = new EditText(getContext());
-            field.setBackground(null);
-            field.setGravity(android.view.Gravity.END);
-            field.setTextSize(15);
-            field.setSingleLine(true);
-            field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+            EditText field = numberBox();
+            android.widget.ImageView diamond = new android.widget.ImageView(getContext());
+            diamond.setId(View.generateViewId());
+            diamond.setPadding(dp(5), dp(5), dp(5), dp(5));
+            diamond.setContentDescription(getContext().getString((int) row[1]) + " keyframe");
+            diamond.setOnClickListener(v -> { if (onDiamond != null) onDiamond.accept(type); });
+            RelativeLayout.LayoutParams dl = new RelativeLayout.LayoutParams(dp(32), dp(32));
+            dl.addRule(RelativeLayout.ALIGN_PARENT_END);
+            dl.addRule(RelativeLayout.CENTER_VERTICAL);
+            line.addView(diamond, dl);
+            multiDiamonds.put(type, diamond);
             RelativeLayout.LayoutParams fp = new RelativeLayout.LayoutParams(dp(100), RelativeLayout.LayoutParams.WRAP_CONTENT);
-            fp.addRule(RelativeLayout.ALIGN_PARENT_END);
+            fp.addRule(RelativeLayout.START_OF, diamond.getId());
             fp.addRule(RelativeLayout.CENTER_VERTICAL);
             line.addView(field, fp);
-            addSlider(line, type, field, label);
+            addSlider(line, type, field, diamond.getId());
             list.addView(line);
             multiFields.put(type, field);
             multiRows.put(type, line);
@@ -138,6 +154,54 @@ public class ClipsEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         applyMode();
         muteRow = toggleRow(list, R.string.mute_audio, true);
         lockRow = toggleRow(list, R.string.lock_for_template, false);
+        View lock = lockRow;
+        Spinner lockChoice = lockSpinner;
+        cutoutRow = toggleRow(list, R.string.remove_background_auto, false);
+        cutoutSpinner = lockSpinner;
+        lockSpinner = lockChoice;
+        lockRow = lock;
+        int[] names = {R.string.remove_background_feather, R.string.remove_background_edge, R.string.remove_background_sharpness};
+        for (int i = 0; i < 3; i++) {
+            RelativeLayout line = new RelativeLayout(getContext());
+            line.setPadding(0, dp(8), dp(16), dp(8));
+            TextView label = new TextView(getContext());
+            label.setText(names[i]);
+            label.setTextSize(15);
+            RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams(RelativeLayout.LayoutParams.WRAP_CONTENT, RelativeLayout.LayoutParams.WRAP_CONTENT);
+            lp.setMarginStart(dp(50));
+            lp.addRule(RelativeLayout.CENTER_VERTICAL);
+            line.addView(label, lp);
+            EditText field = numberBox();
+            RelativeLayout.LayoutParams fp = new RelativeLayout.LayoutParams(dp(100), RelativeLayout.LayoutParams.WRAP_CONTENT);
+            fp.addRule(RelativeLayout.ALIGN_PARENT_END);
+            fp.addRule(RelativeLayout.CENTER_VERTICAL);
+            line.addView(field, fp);
+            list.addView(line);
+            cutoutEdge[i] = field;
+            cutoutEdgeRows[i] = line;
+        }
+    }
+
+    private EditText numberBox() {
+        EditText field = new EditText(getContext());
+        field.setBackground(null);
+        field.setGravity(android.view.Gravity.END);
+        field.setTextSize(15);
+        field.setSingleLine(true);
+        field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+        return field;
+    }
+
+    public void showDiamond(ValueType type, ClipEditSpecificAreaScreen.KeyMode mode, boolean enabled) {
+        android.widget.ImageView d = multiDiamonds.get(type);
+        if (d == null) return;
+        boolean off = mode == ClipEditSpecificAreaScreen.KeyMode.OFF;
+        d.setImageResource(off ? R.drawable.ic_key_off : mode == ClipEditSpecificAreaScreen.KeyMode.ON_KEY ? R.drawable.ic_key_on : R.drawable.ic_key_animated);
+        android.content.res.TypedArray a = getContext().obtainStyledAttributes(new int[]{android.R.attr.textColorSecondary});
+        d.setImageTintList(off ? a.getColorStateList(0) : android.content.res.ColorStateList.valueOf(getContext().getColor(R.color.keyframe_active)));
+        a.recycle();
+        d.setEnabled(enabled);
+        d.setAlpha(enabled ? 1f : 0.3f);
     }
 
     private static float[] rangeOf(ValueType type) {
@@ -163,13 +227,13 @@ public class ClipsEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     }
 
     /** The slider of Simple mode: it writes into the property's text box, which the sheet reads when it closes (so the apply logic is one). */
-    private void addSlider(RelativeLayout line, ValueType type, EditText field, TextView label) {
+    private void addSlider(RelativeLayout line, ValueType type, EditText field, int diamond) {
         final float[] range = rangeOf(type);
         final android.widget.SeekBar seek = new android.widget.SeekBar(getContext());
         seek.setMax(1000);
         seek.setId(View.generateViewId());
         RelativeLayout.LayoutParams sp = new RelativeLayout.LayoutParams(dp(150), RelativeLayout.LayoutParams.WRAP_CONTENT);
-        sp.addRule(RelativeLayout.ALIGN_PARENT_END);
+        sp.addRule(RelativeLayout.START_OF, diamond);
         sp.addRule(RelativeLayout.CENTER_VERTICAL);
         line.addView(seek, sp);
         final TextView value = new TextView(getContext());

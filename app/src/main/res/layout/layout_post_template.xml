@@ -260,6 +260,33 @@
                     android:textColor="@android:color/white"
                     android:textSize="16sp" />
 
+                <!-- Its child: greyed out when editing isn't allowed -->
+                <LinearLayout
+                    android:id="@+id/shareProjectSection"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="28dp"
+                    android:layout_marginBottom="8dp"
+                    android:orientation="vertical">
+
+                    <CheckBox
+                        android:id="@+id/shareProjectCheckBox"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/edit_with_resources"
+                        android:textColor="@android:color/white"
+                        android:textSize="16sp" />
+
+                    <TextView
+                        android:id="@+id/shareProjectHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="32dp"
+                        android:text="@string/edit_with_resources_hint"
+                        android:textColor="#B3FFFFFF"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
                 <!-- Location Mockup -->
                 <LinearLayout
                     android:layout_width="match_parent"

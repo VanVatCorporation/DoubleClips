@@ -298,6 +298,8 @@ public class OpenGLEdit {
         public int blendMode;
         /** Internal crop at this frame (keyframes read): zoom >= 1, pans -1 ... 1; see OpenGLEditNative.setCrop. */
         public float cropZoom = 1f, cropPanX, cropPanY;
+        /** The picture is cut to the frame of a template's clip ({@link FrameFill}); 1, 1 = it has the frame's shape. */
+        public float[] frameFill = {1f, 1f};
         /** The clip's colour grading at this frame, null = none. */
         public ColorGrade.Look grade;
         /** Where to seek/advance this clip's decoder to, in the clip's OWN source time. */
@@ -1215,6 +1217,7 @@ public class OpenGLEdit {
             command.cropZoom = readAtTime(clip, outputTimeSeconds, EditingActivity.VideoProperties.ValueType.CropZoom);
             command.cropPanX = readAtTime(clip, outputTimeSeconds, EditingActivity.VideoProperties.ValueType.CropPanX);
             command.cropPanY = readAtTime(clip, outputTimeSeconds, EditingActivity.VideoProperties.ValueType.CropPanY);
+            if (!stretchToFull) command.frameFill = FrameFill.of(clip);
         }
         command.mask = maskFrameOf(clip, outputTimeSeconds, box[0], box[1]);
         if (!isText) command.grade = ColorGrade.look(clip.colorGrade, outputTimeSeconds - clip.startTime);

@@ -218,6 +218,8 @@ public class TemplateAreaScreen extends BaseAreaScreen {
         private boolean commentsEnabled = true;
         /** The author lets viewers open the filled template in the editor. Older servers send nothing = yes. */
         private boolean editable = true;
+        /** Address of the author's project as a ZIP ("Edit with my resources"). Null/empty = the author didn't share it. */
+        private String templateProjectLink;
         private ArrayList<TemplateComment> comments = new ArrayList<>();
         public boolean isLiked;
         public boolean isBookmarked;
@@ -245,6 +247,12 @@ public class TemplateAreaScreen extends BaseAreaScreen {
         public boolean isCommentsEnabled() { return commentsEnabled; }
         public boolean isEditable() { return editable; }
         public void setEditable(boolean on) { editable = on; }
+        /** The author's whole project to open in the editor, or "" when there is none (or editing is off). */
+        public String getTemplateProjectLink() {
+            String link = !editable || templateProjectLink == null ? "" : templateProjectLink.trim();
+            String lower = link.toLowerCase(java.util.Locale.ROOT);
+            return lower.startsWith("http://") || lower.startsWith("https://") ? link : "";
+        }
         public void setCommentsEnabled(boolean enabled) { commentsEnabled = enabled; }
 
         public String getTemplateAuthor() {

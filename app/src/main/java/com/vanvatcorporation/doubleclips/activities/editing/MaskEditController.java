@@ -30,7 +30,9 @@ public final class MaskEditController {
 
     /** What the editor provides. */
     public interface Host {
-        EditingActivity.Clip selectedClip();
+        PanelClips clips();
+
+        default EditingActivity.Clip selectedClip() { return clips().shown(); }
 
         float currentTime();
 
@@ -68,17 +70,65 @@ public final class MaskEditController {
         this.host = host;
         panel.onOpen.add(this::refresh);
         panel.setListener(new MaskEditSpecificAreaScreen.Listener() {
-            @Override public void onShape(String shapeOrNull) { pickShape(shapeOrNull); }
+            @Override public void onShape(String shapeOrNull) { all(() -> pickShape(shapeOrNull)); }
             @Override public void onValueStart() { begin(); }
             @Override public void onValueChanging(String param, float value) { liveValue(param, value); }
-            @Override public void onValueCommit(String param, float value) { commitValue(param, value); }
-            @Override public void onDiamond(String param) { toggleKey(param); }
-            @Override public void onReset() { reset(); }
-            @Override public void onInvert(boolean invert) { setInvert(invert); }
+            @Override public void onValueCommit(String param, float value) { all(() -> commitValue(param, value)); }
+            @Override public void onDiamond(String param) { toggleKeys(param); }
+            @Override public void onReset() { all(MaskEditController.this::reset); }
+            @Override public void onInvert(boolean invert) { all(() -> setInvert(invert)); }
             @Override public void onSelectMask(int index) { selectMask(index); }
-            @Override public void onAddMask() { addMask(); }
-            @Override public void onMode(String mode) { setMode(mode); }
+            @Override public void onAddMask() { all(MaskEditController.this::addMask); }
+            @Override public void onMode(String mode) { all(() -> setMode(mode)); }
         });
+    }
+
+    /** The edit on every selected clip that can have a mask: always the mask at the same place in the clip's list. */
+    private void all(Runnable edit) {
+        final EditingActivity.Clip shown = host.selectedClip();
+        final int index = selected;
+        final int[] now = {index};
+        host.clips().each(() -> {
+            EditingActivity.Clip clip = host.selectedClip();
+            followed = clip;
+            selected = index;
+            edit.run();
+            if (clip == shown) now[0] = selected;
+        });
+        if (!host.clips().several()) return;
+        followed = shown;
+        selected = now[0];
+        host.maskChanged(shown);
+        refresh();
+        host.requestRender();
+    }
+
+    private void toggleKeys(String param) {
+        final EditingActivity.Clip shown = host.selectedClip();
+        final int index = selected;
+        host.clips().toggleKeys(c -> insideClip(c) && maskAt(c, index) != null && takes(maskAt(c, index), param),
+                c -> keyIndexAt(maskAt(c, index), param, snappedLocal(c)) >= 0, () -> {
+                    followed = host.selectedClip();
+                    selected = index;
+                    toggleKey(param);
+                });
+        if (!host.clips().several()) return;
+        followed = shown;
+        selected = index;
+        host.maskChanged(shown);
+        refresh();
+        host.requestRender();
+    }
+
+    private static ClipMask maskAt(EditingActivity.Clip clip, int index) {
+        return clip.hasMasks() && index >= 0 && index < clip.masks.size() ? clip.masks.get(index) : null;
+    }
+
+    /** Does a mask of this shape have the value? */
+    private static boolean takes(ClipMask mask, String param) {
+        if (ClipMaskResolver.ROUNDNESS.equals(param)) return ClipMask.RECTANGLE.equals(mask.shape);
+        if (ClipMaskResolver.WIDTH.equals(param)) return !ClipMask.LINEAR.equals(mask.shape) && !ClipMask.MIRROR.equals(mask.shape);
+        return !ClipMaskResolver.HEIGHT.equals(param) || !ClipMask.LINEAR.equals(mask.shape);
     }
 
     public static boolean supports(EditingActivity.Clip clip) {
@@ -96,7 +146,10 @@ public final class MaskEditController {
             selected = 0;
         }
         if (clip == null || !clip.hasMasks()) return null;
-        if (selected >= clip.masks.size()) selected = clip.masks.size() - 1;
+        if (selected >= clip.masks.size()) {
+            if (host.clips().busy()) return null; // one of several clips, without a mask at this place: left alone
+            selected = clip.masks.size() - 1;
+        }
         if (selected < 0) selected = 0;
         return clip.masks.get(selected);
     }
@@ -126,6 +179,7 @@ public final class MaskEditController {
             host.message("Masks work on picture, text and effect clips.");
             return;
         }
+        host.clips().forget();
         panel.open();
     }
 
@@ -147,7 +201,7 @@ public final class MaskEditController {
 
     /** Shows the selected clip's mask at the playhead. */
     public void refresh() {
-        if (!isOpen()) return;
+        if (!isOpen() || host.clips().busy()) return;
         showInPanel();
     }
 
@@ -212,12 +266,19 @@ public final class MaskEditController {
         float[] values = new float[PARAMS.length];
         ClipEditSpecificAreaScreen.KeyMode[] modes = new ClipEditSpecificAreaScreen.KeyMode[PARAMS.length];
         for (int i = 0; i < PARAMS.length; i++) {
-            values[i] = panelValueOf(state, PARAMS[i]);
-            modes[i] = !isAnimated(mask, PARAMS[i]) ? ClipEditSpecificAreaScreen.KeyMode.OFF
-                    : (keyIndexAt(mask, PARAMS[i], local) >= 0 ? ClipEditSpecificAreaScreen.KeyMode.ON_KEY
-                    : ClipEditSpecificAreaScreen.KeyMode.ANIMATED);
+            final String param = PARAMS[i];
+            values[i] = host.clips().number(c -> {
+                ClipMask m = maskAt(c, selected);
+                return m == null || !takes(m, param) ? null : panelValueOf(ClipMaskResolver.resolve(m, m.keys, localTime(c), host.easing()), param);
+            });
+            modes[i] = host.clips().keyMode(this::insideClip, c -> {
+                ClipMask m = maskAt(c, selected);
+                return m == null ? null : !isAnimated(m, param) ? ClipEditSpecificAreaScreen.KeyMode.OFF
+                        : keyIndexAt(m, param, localTime(c)) >= 0 ? ClipEditSpecificAreaScreen.KeyMode.ON_KEY : ClipEditSpecificAreaScreen.KeyMode.ANIMATED;
+            });
         }
-        panel.show(state.shape, state.invert, values, modes, insideClip(clip));
+        panel.show(state.shape, state.invert, values, modes, host.clips().any(this::insideClip));
+        panel.showShapesDiffer(host.clips().mixed(c -> maskAt(c, selected) == null ? "" : maskAt(c, selected).shape));
     }
 
     private static String[] shapesOf(EditingActivity.Clip clip) {
@@ -243,9 +304,9 @@ public final class MaskEditController {
                 dropUnreadableRaw(clip);
             }
         } else if (mask == null) {
-            clip.masks = new ArrayList<>();
+            if (clip.masks == null) clip.masks = new ArrayList<>(); // (one of several clips may have fewer masks: it gets one more)
             clip.masks.add(ClipMask.of(shape));
-            selected = 0;
+            selected = clip.masks.size() - 1;
             dropUnreadableRaw(clip);
         } else {
             mask.switchShape(shape); // keeps centre, rotation, feather, invert, mode and keyframes; the new shape's size

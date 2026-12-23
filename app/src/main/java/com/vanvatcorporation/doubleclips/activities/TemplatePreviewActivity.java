@@ -676,6 +676,14 @@ public class TemplatePreviewActivity extends AppCompatActivityImpl {
             // Rabbit (OpenGL, the template's timeline) or Turtle (FFmpeg, the template's command): the user chooses, like Desktop.
             holder.itemView.findViewById(R.id.useTemplateButton).setOnClickListener(v ->
                     TemplateEnginePicker.show(TemplatePreviewActivity.this, data));
+
+            // "Edit template": the author shared the project itself; it opens as it is, nothing to fill in first.
+            View edit = holder.itemView.findViewById(R.id.editTemplateButton);
+            edit.setVisibility(data.getTemplateProjectLink().isEmpty() ? View.GONE : View.VISIBLE);
+            edit.setOnClickListener(v -> {
+                pausePlayer();
+                com.vanvatcorporation.doubleclips.helper.TemplateProjectOpener.open(TemplatePreviewActivity.this, data);
+            });
         }
 
         @Override

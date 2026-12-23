@@ -110,15 +110,10 @@ public final class MotionTrackApply {
      */
     public static double[] pictureToCanvas(Clip target, float t, Stage s) {
         double[] q = quad(target, t, s, null);
-        double zoom = value(target, t, ValueType.CropZoom), slideX = 0, slideY = 0;
-        if (zoom > 1.0001) {
-            zoom = Math.min(zoom, 20);
-            double room = 0.5 * (1 - 1 / zoom);
-            slideX = Math.max(-1, Math.min(1, value(target, t, ValueType.CropPanX))) * room;
-            slideY = Math.max(-1, Math.min(1, value(target, t, ValueType.CropPanY))) * room;
-        } else zoom = 1;
+        float[] w = FrameFill.window(s.stretch ? new float[]{1f, 1f} : FrameFill.of(target), (float) value(target, t, ValueType.CropZoom),
+                (float) value(target, t, ValueType.CropPanX), (float) value(target, t, ValueType.CropPanY));
         // picture -> the clip's frame: magnified about the visible window, then mirrored
-        double ax = zoom, bx = 0.5 - (0.5 + slideX) * zoom, ay = zoom, by = 0.5 - (0.5 + slideY) * zoom;
+        double ax = w[0], bx = 0.5 - (0.5 + w[2]) * w[0], ay = w[1], by = 0.5 - (0.5 + w[3]) * w[1];
         if (target.videoProperties.flipH) { ax = -ax; bx = 1 - bx; }
         if (target.videoProperties.flipV) { ay = -ay; by = 1 - by; }
         double rx = q[2] - q[0], ry = q[3] - q[1], dx = q[6] - q[0], dy = q[7] - q[1];   // along the top, down the left side

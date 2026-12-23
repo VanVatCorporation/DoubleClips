@@ -23,6 +23,7 @@ import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
+import com.vanvatcorporation.doubleclips.FrameFill;
 import com.vanvatcorporation.doubleclips.R;
 import com.vanvatcorporation.doubleclips.activities.EditingActivity;
 import com.vanvatcorporation.doubleclips.activities.EditingActivity.VideoProperties.ValueType;
@@ -100,10 +101,23 @@ public final class ClipCropWindow {
         return times;
     }
 
+    /** The picture is cut to a template's frame: it can be moved inside the frame even without a zoom. */
+    private float[] fill() { return FrameFill.of(clip); }
+
+    private float roomX(float z) { return FrameFill.room(z * fill()[0]); }
+
+    private float roomY(float z) { return FrameFill.room(z * fill()[1]); }
+
+    /** The pan (-1 ... 1) that puts the box's middle there. */
+    private static float pan(float middle, float start, float length, float room) {
+        return room <= 0 ? 0 : ((middle - start) / length - 0.5f) / room;
+    }
+
     private void write(float zoom, float panX, float panY) {
         float z = Math.max(1f, Math.min(MAX_ZOOM, zoom));
         float px = Math.max(-1f, Math.min(1f, panX)), py = Math.max(-1f, Math.min(1f, panY));
-        if (z <= 1.0001f) { px = 0f; py = 0f; }
+        if (roomX(z) <= 0f) px = 0f;
+        if (roomY(z) <= 0f) py = 0f;
         if (animated()) {
             clip.keyframes.setKey(ValueType.CropZoom, localTime, z, clip, host.frameRate(), host.easing());
             clip.keyframes.setKey(ValueType.CropPanX, localTime, px, clip, host.frameRate(), host.easing());
@@ -262,9 +276,8 @@ public final class ClipCropWindow {
             zoomField.setText(String.format(Locale.US, "%.2f", z));
             xField.setText(String.format(Locale.US, "%.0f", value(ValueType.CropPanX) * 100f));
             yField.setText(String.format(Locale.US, "%.0f", value(ValueType.CropPanY) * 100f));
-            boolean can = z > 1.0001f;
-            xField.setEnabled(can);
-            yField.setEnabled(can);
+            xField.setEnabled(roomX(Math.max(1f, z)) > 0);
+            yField.setEnabled(roomY(Math.max(1f, z)) > 0);
             timeBar.setProgress(clip.duration <= 0 ? 0 : Math.round(localTime / clip.duration * 1000f));
             timeLabel.setText(String.format(Locale.US, "%.2fs / %.2fs", localTime, clip.duration));
             removeKey.setEnabled(keyHere());
@@ -359,10 +372,9 @@ public final class ClipCropWindow {
         }
 
         private RectF boxRect() {
-            float room = 0.5f * (1f - 1f / zoom);
-            float w = image.width() / zoom, h = image.height() / zoom;
-            float cx = image.left + image.width() * (0.5f + panX * room);
-            float cy = image.top + image.height() * (0.5f + panY * room);
+            float w = image.width() / (zoom * fill()[0]), h = image.height() / (zoom * fill()[1]);
+            float cx = image.left + image.width() * (0.5f + panX * roomX(zoom));
+            float cy = image.top + image.height() * (0.5f + panY * roomY(zoom));
             return new RectF(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f);
         }
 
@@ -386,8 +398,6 @@ public final class ClipCropWindow {
         private float[][] corners(RectF b) {
             return new float[][]{{b.left, b.top}, {b.right, b.top}, {b.left, b.bottom}, {b.right, b.bottom}};
         }
-
-        private float room(float z) { return 0.5f * (1f - 1f / z); }
 
         @Override public boolean onTouchEvent(MotionEvent e) {
             pinch.onTouchEvent(e);
@@ -416,20 +426,19 @@ public final class ClipCropWindow {
                 case MotionEvent.ACTION_MOVE: {
                     if (mode == 0) return true;
                     if (mode == 1) {
-                        if (zoom <= 1.0001f) return true;
-                        float w = image.width() / zoom, h = image.height() / zoom;
+                        if (roomX(zoom) <= 0 && roomY(zoom) <= 0) return true;
+                        float w = image.width() / (zoom * fill()[0]), h = image.height() / (zoom * fill()[1]);
                         float cx = Math.max(image.left + w / 2f, Math.min(image.right - w / 2f, x - grabDx));
                         float cy = Math.max(image.top + h / 2f, Math.min(image.bottom - h / 2f, y - grabDy));
-                        float rm = room(zoom);
-                        write(zoom, rm <= 0 ? 0 : ((cx - image.left) / image.width() - 0.5f) / rm, rm <= 0 ? 0 : ((cy - image.top) / image.height() - 0.5f) / rm);
+                        write(zoom, pan(cx, image.left, image.width(), roomX(zoom)), pan(cy, image.top, image.height(), roomY(zoom)));
                     } else {
-                        float w = Math.max(image.width() / MAX_ZOOM, Math.min(image.width(), Math.abs(x - anchorX)));
-                        float nz = Math.max(1f, Math.min(MAX_ZOOM, image.width() / w));
-                        float nw = image.width() / nz, nh = image.height() / nz;
+                        float full = image.width() / fill()[0];                       // the box's width without a zoom
+                        float w = Math.max(full / MAX_ZOOM, Math.min(full, Math.abs(x - anchorX)));
+                        float nz = Math.max(1f, Math.min(MAX_ZOOM, full / w));
+                        float nw = full / nz, nh = image.height() / (nz * fill()[1]);
                         float cx = Math.max(image.left + nw / 2f, Math.min(image.right - nw / 2f, anchorX + sx * nw / 2f));
                         float cy = Math.max(image.top + nh / 2f, Math.min(image.bottom - nh / 2f, anchorY + sy * nh / 2f));
-                        float rm = room(nz);
-                        write(nz, rm <= 0 ? 0 : ((cx - image.left) / image.width() - 0.5f) / rm, rm <= 0 ? 0 : ((cy - image.top) / image.height() - 0.5f) / rm);
+                        write(nz, pan(cx, image.left, image.width(), roomX(nz)), pan(cy, image.top, image.height(), roomY(nz)));
                     }
                     refresh(false);
                     return true;

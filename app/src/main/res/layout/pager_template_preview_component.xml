@@ -158,6 +158,27 @@
         android:layout_marginStart="16dp"
         android:orientation="vertical">
 
+        <!-- "Edit template": only when the author shared the project -->
+        <TextView
+            android:id="@+id/editTemplateButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:background="?attr/selectableItemBackground"
+            android:drawablePadding="6dp"
+            android:gravity="center_vertical"
+            android:shadowColor="#80000000"
+            android:shadowDx="1"
+            android:shadowDy="1"
+            android:shadowRadius="2"
+            android:text="@string/edit_template"
+            android:textColor="@android:color/white"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:visibility="gone"
+            app:drawableStartCompat="@drawable/baseline_edit_square_24"
+            app:drawableTint="@android:color/white" />
+
         <!-- User Info -->
         <TextView
             android:id="@+id/usernameText"

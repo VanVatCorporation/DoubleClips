@@ -310,6 +310,8 @@ public class ChromaEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     private final class ParamRow {
         final int key, param;
         final LinearLayout view;
+        /** What the box said before anyone typed ("-" while several clips differ). */
+        private String said = "";
         final RulerSliderView slider;
         final EditText number;
         final ImageView diamond;
@@ -385,11 +387,11 @@ public class ChromaEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             try {
                 typed = Float.parseFloat(number.getText().toString().trim());
             } catch (NumberFormatException e) {
-                number.setText(format(slider.getValue()));
+                number.setText(said);
                 return;
             }
             float clamped = Math.max(0f, Math.min(ChromaKey.SCALE_MAX, typed));
-            if (Math.abs(clamped - slider.getValue()) < 0.0005f) {
+            if (!"-".equals(said) && Math.abs(clamped - slider.getValue()) < 0.0005f) {
                 number.setText(format(clamped));
                 return;
             }
@@ -402,8 +404,8 @@ public class ChromaEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         }
 
         void set(float value, ClipEditSpecificAreaScreen.KeyMode mode, boolean diamondEnabled) {
-            slider.setValue(value);
-            if (!number.hasFocus()) number.setText(format(value));
+            PanelClips.show(slider, number, value, 0f, ChromaKey.SCALE_MAX, ChromaEditSpecificAreaScreen::format);
+            said = Float.isNaN(value) ? "-" : format(value);
             setKeyMode(mode, diamondEnabled);
         }
 

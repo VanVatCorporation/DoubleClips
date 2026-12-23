@@ -117,6 +117,7 @@ import com.vanvatcorporation.doubleclips.PreviewEngine;
 import com.vanvatcorporation.doubleclips.activities.editing.ChromaEditController;
 import com.vanvatcorporation.doubleclips.activities.editing.ChromaEditSpecificAreaScreen;
 import com.vanvatcorporation.doubleclips.activities.editing.MotionEditController;
+import com.vanvatcorporation.doubleclips.activities.editing.PanelClips;
 import com.vanvatcorporation.doubleclips.activities.editing.AudioEditSpecificAreaScreen;
 import com.vanvatcorporation.doubleclips.activities.editing.MotionEditSpecificAreaScreen;
 import com.vanvatcorporation.doubleclips.ClipMotionBlur;
@@ -1517,8 +1518,13 @@ public class EditingActivity extends AppCompatActivityImpl {
                     clip.endClipTrim = Math.max(0f, source - clip.startClipTrim - (float) clip.timeMap().sourceOffset(clip.duration));
                 }
                 if (!kind.isAudio() && width > 0 && height > 0) {
-                    clip.width = width;
-                    clip.height = height;
+                    if (clip.mediaWidth > 0 && clip.mediaHeight > 0) {   // a template's frame: it stays, the new picture is cut to it
+                        clip.mediaWidth = width;
+                        clip.mediaHeight = height;
+                    } else {
+                        clip.width = width;
+                        clip.height = height;
+                    }
                 }
                 if (kind.isVideo()) clip.isClipHasAudio = hasAudio;
                 attachClipUi(track, clip);  // fresh thumbnails / waveform at the new length
@@ -1562,7 +1568,8 @@ public class EditingActivity extends AppCompatActivityImpl {
         com.vanvatcorporation.doubleclips.ClipBlendMode[] modes = com.vanvatcorporation.doubleclips.ClipBlendMode.values();
         String[] titles = getResources().getStringArray(R.array.blend_mode_titles);
         com.vanvatcorporation.doubleclips.ClipBlendMode current =
-                clip.blendMode == null ? com.vanvatcorporation.doubleclips.ClipBlendMode.NORMAL : clip.blendMode;
+                blendClips.mixed(c -> c.blendMode == null ? com.vanvatcorporation.doubleclips.ClipBlendMode.NORMAL : c.blendMode) ? null
+                        : clip.blendMode == null ? com.vanvatcorporation.doubleclips.ClipBlendMode.NORMAL : clip.blendMode;
 
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -1611,7 +1618,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             cell.addView(label, new LinearLayout.LayoutParams(tile + Math.round(8 * d), LinearLayout.LayoutParams.WRAP_CONTENT));
             cell.setOnClickListener(v -> {
                 dialog.dismiss();
-                setBlendMode(clip, mode);
+                blendClips.each(() -> setBlendMode(blendClips.shown(), mode));
             });
             grid.addView(cell);
         }
@@ -2115,6 +2122,7 @@ public class EditingActivity extends AppCompatActivityImpl {
                 if (motionController != null) motionController.onPlayheadMoved();   // and the Motion panel
                 if (speedPanel != null) speedPanel.onPlayheadMoved();
                 if (colorPanel != null) colorPanel.onPlayheadMoved();
+                if (looksPanel != null) looksPanel.onPlayheadMoved();
                 if (audioEditSpecificAreaScreen != null) audioEditSpecificAreaScreen.onPlayheadMoved();   // and the Audio panel
                 refreshJoinButton();                                                // and the Split button, which says Join on a seam
             }
@@ -2423,7 +2431,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         toolbarClip.findViewById(R.id.chromaMediaButton).setOnClickListener(v -> {
             if (chromaController != null) chromaController.open();
         });
-        toolbarClip.findViewById(R.id.blendMediaButton).setOnClickListener(v -> showBlendPicker(selectedClip));
+        toolbarClip.findViewById(R.id.blendMediaButton).setOnClickListener(v -> showBlendPicker(blendClips.shown()));
         toolbarClip.findViewById(R.id.detachAudioButton).setOnClickListener(v -> detachAudioUndoable(selectedClip));
         toolbarClip.findViewById(R.id.audioMediaButton).setOnClickListener(v -> {
             if (audioEditSpecificAreaScreen != null) audioEditSpecificAreaScreen.openForSelection();
@@ -2533,6 +2541,23 @@ public class EditingActivity extends AppCompatActivityImpl {
 
             //((NavigationIconLayout) toolbarClips.findViewById(R.id.selectMultipleButton)).getIconView().setColorFilter((isClipSelectMultiple ? 0xFFFF0000 : 0xFFFFFFFF), PorterDuff.Mode.SRC_ATOP);
         });
+        // The panels of one clip, for all selected clips (each says so when none of them suits it).
+        clipsTool(R.id.maskMediaButton, () -> { if (maskController != null) maskController.open(); });
+        clipsTool(R.id.chromaMediaButton, () -> { if (chromaController != null) chromaController.open(); });
+        clipsTool(R.id.blendMediaButton, () -> { blendClips.forget(); showBlendPicker(blendClips.shown()); });
+        clipsTool(R.id.audioMediaButton, () -> { if (audioEditSpecificAreaScreen != null) audioEditSpecificAreaScreen.openForSelection(); });
+        clipsTool(R.id.adjustMediaButton, () -> { if (colorPanel != null) colorPanel.open(); });
+        clipsTool(R.id.speedMediaButton, () -> { if (speedPanel != null) speedPanel.open(); });
+        clipsTool(R.id.motionMediaButton, () -> { if (motionController != null) motionController.open(); });
+        clipsTool(R.id.animationButton, () -> looksPanel.open(com.vanvatcorporation.doubleclips.activities.editing.LooksPanel.Kind.ANIMATION));
+        clipsTool(R.id.effectButton, () -> looksPanel.open(com.vanvatcorporation.doubleclips.activities.editing.LooksPanel.Kind.EFFECT));
+        clipsTool(R.id.textStyleButton, () -> {
+            textClips.forget();
+            List<Clip> texts = textClips.all();
+            if (texts.isEmpty()) { LoggingManager.LogToToast(this, getString(R.string.text_style_needs_text)); return; }
+            severalTexts = texts;
+            textEditSpecificAreaScreen.open();
+        });
         toolbarClips.findViewById(R.id.groupClipsButton).setOnClickListener(v -> handleGroup());
         toolbarClips.findViewById(R.id.ungroupClipsButton).setOnClickListener(v -> handleUngroup());
         toolbarClips.findViewById(R.id.joinClipsButton).setOnClickListener(v -> joinSelected());
@@ -2544,6 +2569,13 @@ public class EditingActivity extends AppCompatActivityImpl {
         });
 
         // ===========================       CLIPS ZONE       ====================================
+    }
+
+    private void clipsTool(int button, Runnable open) {
+        toolbarClips.findViewById(button).setOnClickListener(v -> {
+            if (selectedClips.isEmpty()) new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_clips_first).show();
+            else open.run();
+        });
     }
 
     /** Every target gets its own copies of {@code source} in place of its keyframes, as ONE undo step. */
@@ -2626,6 +2658,30 @@ public class EditingActivity extends AppCompatActivityImpl {
                 }));
     }
 
+    /** What each panel edits: the selected clip, or every selected clip it suits (they show one that already uses the feature). */
+    private final PanelClips.Editor panelEditor = new PanelClips.Editor() {
+        @Override public Clip one() { return isClipSelectMultiple ? null : selectedClip; }
+        @Override public List<Clip> several() { return isClipSelectMultiple ? new ArrayList<>(selectedClips) : java.util.Collections.emptyList(); }
+        @Override public void asOneStep(Runnable edits) { EditingActivity.this.asOneStep(edits); }
+    };
+    private final PanelClips maskClips = new PanelClips(panelEditor, MaskEditController::supports, Clip::hasMasks);
+    private final PanelClips chromaClips = new PanelClips(panelEditor, ChromaEditController::supports, c -> c.chromaKeys != null && !c.chromaKeys.isEmpty());
+    private final PanelClips audioClips = new PanelClips(panelEditor, AudioEditSpecificAreaScreen::supports, c -> c.audioDuck || c.audioDenoise);
+    private final PanelClips motionClips = new PanelClips(panelEditor, MotionEditController::supports, c -> c.hasOpticalFlow() || c.hasMotionBlur());
+    private final PanelClips speedClips = new PanelClips(panelEditor, com.vanvatcorporation.doubleclips.activities.editing.SpeedPanel::supports,
+            c -> com.vanvatcorporation.doubleclips.SpeedCurveKeys.read(c) != null);
+    private final PanelClips colorClips = new PanelClips(panelEditor, com.vanvatcorporation.doubleclips.activities.editing.ColorPanel::supports, c -> c.colorGrade != null);
+    private final PanelClips animationClips = new PanelClips(panelEditor, com.vanvatcorporation.doubleclips.activities.editing.LooksPanel::supports,
+            c -> com.vanvatcorporation.doubleclips.activities.editing.LooksPanel.hasAnimation(c, true) || com.vanvatcorporation.doubleclips.activities.editing.LooksPanel.hasAnimation(c, false));
+    private final PanelClips effectClips = new PanelClips(panelEditor, com.vanvatcorporation.doubleclips.activities.editing.LooksPanel::supports,
+            com.vanvatcorporation.doubleclips.activities.editing.LooksPanel::hasEffect);
+    private final PanelClips textClips = new PanelClips(panelEditor, c -> c.type == ClipType.TEXT, c -> c.textStyle != null);
+    private final PanelClips cutoutClips = new PanelClips(panelEditor, c -> c.type == ClipType.VIDEO || c.type == ClipType.IMAGE, c -> c.removeBackground);
+    private com.vanvatcorporation.doubleclips.activities.editing.LooksPanel looksPanel;
+    /** The text clips the open text screen changes together; null while it edits one clip. */
+    private List<Clip> severalTexts;
+    private final PanelClips blendClips = new PanelClips(panelEditor, c -> c.type == ClipType.VIDEO || c.type == ClipType.IMAGE || c.type == ClipType.TEXT, c -> false);
+
     private void setupSpecificEdit()
     {
         // ===========================       TEXT ZONE       ====================================
@@ -2649,7 +2705,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         maskEditSpecificAreaScreen = (MaskEditSpecificAreaScreen) LayoutInflater.from(this).inflate(R.layout.view_edit_specific_mask, null);
         editingZone.addView(maskEditSpecificAreaScreen);
         maskController = new MaskEditController(maskEditSpecificAreaScreen, new MaskEditController.Host() {
-            @Override public Clip selectedClip() { return selectedClip; }
+            @Override public PanelClips clips() { return maskClips; }
             @Override public float currentTime() { return currentTime; }
             @Override public int frameRate() { return settings.frameRate; }
             @Override public ClipMaskResolver.Easing easing() { return OpenGLEdit.MASK_EASING; }
@@ -2662,7 +2718,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             @Override public void message(String text) { LoggingManager.LogToToast(EditingActivity.this, text); }
         });
         // Opening the panel turns on canvas editing of the mask (outline and handles over the preview); closing it turns it off.
-        maskEditSpecificAreaScreen.onOpen.add(() -> { if (timelineRenderer != null) timelineRenderer.setMaskEditing(true); });
+        maskEditSpecificAreaScreen.onOpen.add(() -> { if (timelineRenderer != null) timelineRenderer.setMaskEditing(!isClipSelectMultiple); }); // (its handles are for one clip)
         maskEditSpecificAreaScreen.onClose.add(() -> { if (timelineRenderer != null) timelineRenderer.setMaskEditing(false); });
         // ===========================       MASK ZONE       ====================================
 
@@ -2671,7 +2727,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         chromaEditSpecificAreaScreen = (ChromaEditSpecificAreaScreen) LayoutInflater.from(this).inflate(R.layout.view_edit_specific_chroma, null);
         editingZone.addView(chromaEditSpecificAreaScreen);
         chromaController = new ChromaEditController(chromaEditSpecificAreaScreen, new ChromaEditController.Host() {
-            @Override public Clip selectedClip() { return selectedClip; }
+            @Override public PanelClips clips() { return chromaClips; }
             @Override public float currentTime() { return currentTime; }
             @Override public int frameRate() { return settings.frameRate; }
             @Override public EasingType easing() { return KEYFRAME_DEFAULT_EASING; }
@@ -2696,7 +2752,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         editingZone.addView(audioEditSpecificAreaScreen);
         AudioDuck.provider = () -> AudioDuck.zonesOf(timeline);
         audioEditSpecificAreaScreen.setHost(new AudioEditSpecificAreaScreen.Host() {
-            @Override public Clip selectedClip() { return selectedClip; }
+            @Override public PanelClips clips() { return audioClips; }
             @Override public void execute(CommandUtils.Command command) { executeCommand(command); }
             @Override public void audioChanged(Clip clip) {
                 if (timelineRenderer != null) timelineRenderer.renderNow(currentTime);
@@ -2716,7 +2772,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         motionEditSpecificAreaScreen = (MotionEditSpecificAreaScreen) LayoutInflater.from(this).inflate(R.layout.view_edit_specific_motion, null);
         editingZone.addView(motionEditSpecificAreaScreen);
         motionController = new MotionEditController(motionEditSpecificAreaScreen, new MotionEditController.Host() {
-            @Override public Clip selectedClip() { return selectedClip; }
+            @Override public PanelClips clips() { return motionClips; }
             @Override public float currentTime() { return currentTime; }
             @Override public int frameRate() { return settings.frameRate; }
             @Override public EasingType easing() { return KEYFRAME_DEFAULT_EASING; }
@@ -2735,7 +2791,7 @@ public class EditingActivity extends AppCompatActivityImpl {
                 (com.vanvatcorporation.doubleclips.activities.editing.PanelScreen) LayoutInflater.from(this).inflate(R.layout.view_edit_specific_panel, null);
         editingZone.addView(speedScreen);
         speedPanel = new com.vanvatcorporation.doubleclips.activities.editing.SpeedPanel(speedScreen, new com.vanvatcorporation.doubleclips.activities.editing.SpeedPanel.Host() {
-            @Override public Clip selectedClip() { return selectedClip; }
+            @Override public PanelClips clips() { return speedClips; }
             @Override public float currentTime() { return currentTime; }
             @Override public int frameRate() { return settings.frameRate; }
             @Override public void edit(String name, Clip clip, Runnable change) {
@@ -2747,15 +2803,31 @@ public class EditingActivity extends AppCompatActivityImpl {
         });
         // ===========================       SPEED CURVE ZONE       ====================================
 
+        // ===========================       ANIMATION / EFFECT OF SEVERAL CLIPS ZONE       ====================================
+        com.vanvatcorporation.doubleclips.activities.editing.PanelScreen looksScreen =
+                (com.vanvatcorporation.doubleclips.activities.editing.PanelScreen) LayoutInflater.from(this).inflate(R.layout.view_edit_specific_panel, null);
+        editingZone.addView(looksScreen);
+        looksPanel = new com.vanvatcorporation.doubleclips.activities.editing.LooksPanel(looksScreen, new com.vanvatcorporation.doubleclips.activities.editing.LooksPanel.Host() {
+            @Override public PanelClips clips(com.vanvatcorporation.doubleclips.activities.editing.LooksPanel.Kind kind) {
+                return kind == com.vanvatcorporation.doubleclips.activities.editing.LooksPanel.Kind.EFFECT ? effectClips : animationClips;
+            }
+            @Override public float currentTime() { return currentTime; }
+            @Override public float effectStrength(Clip clip) { return clipFxStrengthAt(clip, currentTime); }
+            @Override public void setKey(Clip clip, VideoProperties.ValueType type, float localTime, float value) {
+                clip.keyframes.setKey(type, localTime, value, clip, settings.frameRate, KEYFRAME_DEFAULT_EASING);
+            }
+            @Override public void edit(String name, Clip clip, Runnable change) { editLook(name, clip, change); }
+        });
+
         // ===========================       ADJUST (COLOUR GRADING) ZONE       ====================================
         com.vanvatcorporation.doubleclips.activities.editing.PanelScreen colorScreen =
                 (com.vanvatcorporation.doubleclips.activities.editing.PanelScreen) LayoutInflater.from(this).inflate(R.layout.view_edit_specific_panel, null);
         editingZone.addView(colorScreen);
         colorPanel = new com.vanvatcorporation.doubleclips.activities.editing.ColorPanel(colorScreen, new com.vanvatcorporation.doubleclips.activities.editing.ColorPanel.Host() {
-            @Override public Clip selectedClip() { return selectedClip; }
+            @Override public PanelClips clips() { return colorClips; }
             @Override public float currentTime() { return currentTime; }
             @Override public int frameRate() { return settings.frameRate; }
-            @Override public List<Clip> clips() {
+            @Override public List<Clip> projectClips() {
                 List<Clip> all = new ArrayList<>();
                 for (Track t : timeline.tracks) all.addAll(t.clips);
                 return all;
@@ -2831,6 +2903,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         // ===========================       TEXT ZONE       ====================================
 
         textEditSpecificAreaScreen.onClose.add(() -> {
+            if (severalTexts != null) { applySeveralTexts(); return; }
             if(selectedClip != null)
             {
                 selectedClip.textContent = textEditSpecificAreaScreen.textEditContent.getText().toString();
@@ -2866,6 +2939,8 @@ public class EditingActivity extends AppCompatActivityImpl {
             }
         });
         textEditSpecificAreaScreen.onOpen.add(() -> {
+            if (severalTexts != null) { textEditSpecificAreaScreen.showSeveral(textClips); return; }
+            textEditSpecificAreaScreen.prepareForOne();
             if (selectedClip != null && selectedClip.type == ClipType.TEXT) {
                 textEditSpecificAreaScreen.textEditContent.setText(selectedClip.textContent);
                 textEditSpecificAreaScreen.textSizeContent.setText(String.valueOf(selectedClip.fontSize));
@@ -3008,19 +3083,22 @@ public class EditingActivity extends AppCompatActivityImpl {
             if(!selectedClips.isEmpty())
             {
                 applyMultiProperties();
-                for (Clip clip : selectedClips) {
-                    float defaultValue = clip.duration;
-                    clip.setDuration(ParserHelper.TryParse(clipsEditSpecificAreaScreen.clipsDurationContent.getText().toString(), defaultValue));
-                }
+                applyMultiDuration();
+                applyMultiCutout();
                 updateClipLayouts();
                 updateCurrentClipEnd();
             }
         });
         clipsEditSpecificAreaScreen.onOpen.add(() -> {
             // TODO: Didn't change following the endClipTrim/startClipTrim rule yet.
-            clipsEditSpecificAreaScreen.clipsDurationContent.setText(String.valueOf(selectedClips.get(0).duration));
+            boolean sameLength = true;
+            for (Clip c : selectedClips) if (Math.abs(c.duration - selectedClips.get(0).duration) > 1e-3f) sameLength = false;
+            multiDurationShown = sameLength ? String.valueOf(selectedClips.get(0).duration) : "-";
+            clipsEditSpecificAreaScreen.clipsDurationContent.setText(multiDurationShown);
             populateMultiProperties();
+            populateMultiCutout();
         });
+        clipsEditSpecificAreaScreen.onDiamond = this::onMultiKeyDiamond;
 
 
         // ===========================       MULTIPLE CLIPS ZONE       ====================================
@@ -4164,7 +4242,38 @@ public class EditingActivity extends AppCompatActivityImpl {
     }
 
     public void executeCommand(CommandUtils.Command cmd) {
+        if (gathered != null) {
+            cmd.execute();
+            gathered.add(cmd);
+            return;
+        }
         actionManager.executeCommand(cmd);
+    }
+
+    /** While edits of several clips run: their commands, which become one undo step. */
+    private List<CommandUtils.Command> gathered;
+
+    private void asOneStep(Runnable edits) {
+        if (gathered != null) { edits.run(); return; }
+        gathered = new ArrayList<>();
+        List<CommandUtils.Command> made;
+        try {
+            edits.run();
+        } finally {
+            made = gathered;
+            gathered = null;
+        }
+        if (made.isEmpty()) return;
+        final List<CommandUtils.Command> steps = made;
+        actionManager.executeCommand(new CommandUtils.Command() {
+            private boolean ran = true;   // they ran while they were gathered: only a redo runs them again
+            @Override public void execute() {
+                if (ran) { ran = false; return; }
+                for (CommandUtils.Command c : steps) c.execute();
+            }
+            @Override public void undo() { for (int i = steps.size() - 1; i >= 0; i--) steps.get(i).undo(); }
+            @Override public String toString() { return steps.size() == 1 ? steps.get(0).toString() : "Edit " + steps.size() + " clips"; }
+        });
     }
 
     /** Below this (seconds) a cut would leave a half with no length: such a clip is not split. */
@@ -4877,6 +4986,99 @@ public class EditingActivity extends AppCompatActivityImpl {
         }
     }
 
+    /** A clip's animations, effect and text look (with its keyframes), for undo. */
+    private static final class LookSnapshot {
+        final AnimationClip in, out, textIn, textOut, textLoop;
+        final EffectTemplate effect;
+        final TextStyle style;
+        final float fontSize;
+        final KeyframeSnapshot keys;
+
+        LookSnapshot(Clip c) {
+            in = copy(c.inAnimation);
+            out = copy(c.outAnimation);
+            textIn = copy(c.textInAnimation);
+            textOut = copy(c.textOutAnimation);
+            textLoop = copy(c.textLoopAnimation);
+            effect = copy(c.clipEffect);
+            style = c.textStyle == null ? null : new TextStyle(c.textStyle);
+            fontSize = c.fontSize;
+            keys = KeyframeSnapshot.of(c);
+        }
+
+        private static AnimationClip copy(AnimationClip a) { return a == null ? null : new AnimationClip(a); }
+
+        private static EffectTemplate copy(EffectTemplate e) {
+            if (e == null) return null;
+            EffectTemplate made = new EffectTemplate(e.style, e.duration, e.offset);
+            made.type = e.type;
+            made.params = e.params == null ? null : new java.util.HashMap<>(e.params);
+            made.setUnknownKeys(e.getUnknownKeys());
+            return made;
+        }
+
+        void restoreInto(Clip c) {
+            c.inAnimation = copy(in);
+            c.outAnimation = copy(out);
+            c.textInAnimation = copy(textIn);
+            c.textOutAnimation = copy(textOut);
+            c.textLoopAnimation = copy(textLoop);
+            c.clipEffect = copy(effect);
+            c.textStyle = style == null ? null : new TextStyle(style);
+            c.fontSize = fontSize;
+            keys.restoreInto(c);
+        }
+
+        private static boolean same(AnimationClip a, AnimationClip b) {
+            return a == null || b == null ? a == b : java.util.Objects.equals(a.type, b.type) && a.duration == b.duration && a.strength == b.strength;
+        }
+
+        boolean sameAs(LookSnapshot o) {
+            boolean effects = effect == null || o.effect == null ? effect == o.effect : java.util.Objects.equals(effect.style, o.effect.style)
+                    && effect.duration == o.effect.duration && effect.offset == o.effect.offset && java.util.Objects.equals(effect.params, o.effect.params);
+            boolean styles = style == null || o.style == null ? style == o.style : style.sameLookAs(o.style) && java.util.Objects.equals(style.name, o.style.name);
+            return effects && styles && fontSize == o.fontSize && same(in, o.in) && same(out, o.out)
+                    && same(textIn, o.textIn) && same(textOut, o.textOut) && same(textLoop, o.textLoop) && keys.sameAs(o.keys);
+        }
+    }
+
+    /** Runs {@code change} on the clip's look as one undo step (nothing is recorded when nothing changed). */
+    private void editLook(String name, Clip clip, Runnable change) {
+        final LookSnapshot before = new LookSnapshot(clip);
+        change.run();
+        final LookSnapshot after = new LookSnapshot(clip);
+        if (before.sameAs(after)) return;
+        executeCommand(new TransformGestureCommand(name + ": " + clip.getClipName(),
+                () -> { after.restoreInto(clip); lookRestored(clip); }, () -> { before.restoreInto(clip); lookRestored(clip); }));
+    }
+
+    private void lookRestored(Clip clip) {
+        keyframesRestored(clip);
+        if (timelineRenderer != null) timelineRenderer.refreshGizmo();   // a text's box follows its size
+    }
+
+    /** What the text screen changed, put on every text clip it was opened for: one undo step. */
+    private void applySeveralTexts() {
+        final List<Clip> targets = severalTexts;
+        severalTexts = null;
+        final TextEditSpecificAreaScreen screen = textEditSpecificAreaScreen;
+        if (targets == null || !screen.showsSeveral()) return;
+        final Float size = screen.sizeForAll();
+        final boolean look = screen.lookChanged();
+        final TextStyle animated = screen.takePendingAnimationStyle();
+        if (size == null && !look && animated == null) return;
+        asOneStep(() -> {
+            for (Clip c : targets) editLook("Text style", c, () -> {
+                if (size != null) c.fontSize = size;
+                if (look) c.textStyle = screen.applyChangesTo(c.textStyle);
+                if (animated != null) {
+                    if (animated.inAnimationId != null) applyStyleAnimation(animSlot(c, true), animated.inAnimationId);
+                    if (animated.outAnimationId != null) applyStyleAnimation(animSlot(c, false), animated.outAnimationId);
+                }
+            });
+        });
+    }
+
     /** Records one undo step if the clip's properties / keyframes differ from {@code before}. */
     private void commitKeyframeEdit(String name, Clip clip, KeyframeSnapshot before) {
         if (clip == null || before == null) return;
@@ -4911,9 +5113,10 @@ public class EditingActivity extends AppCompatActivityImpl {
 
     private void keyframesRestored(Clip clip) {
         syncKeyframeKnots(clip);
-        if (speedPanel != null && selectedClip == clip) speedPanel.refresh();
+        if (speedPanel != null && (selectedClip == clip || isClipSelectMultiple)) speedPanel.refresh();
         if (colorPanel != null) colorPanel.refresh();
-        if (motionController != null && selectedClip == clip) motionController.refresh();
+        if (motionController != null && (selectedClip == clip || isClipSelectMultiple)) motionController.refresh();
+        if (looksPanel != null) looksPanel.refresh();
         if (timelineRenderer != null) timelineRenderer.renderNow(currentTime);
         if (selectedClip == clip && clipEditSpecificAreaScreen != null && clipEditSpecificAreaScreen.getVisibility() == View.VISIBLE) {
             rebuildSheetKeyframeList();
@@ -5169,8 +5372,133 @@ public class EditingActivity extends AppCompatActivityImpl {
             sheet.multiShown.put(type, shown);
         }
         sheet.syncSliders();
+        for (VideoProperties.ValueType type : sheet.multiFields.keySet()) {
+            int under = 0, on = 0;
+            boolean animated = false;
+            for (Clip c : multiTargets(type)) {
+                animated |= c.keyframes.isAnimated(type);
+                if (!playheadInside(c)) continue;
+                under++;
+                if (c.keyframes.keyframeIndex(currentTime - c.startTime, type) >= 0) on++;
+            }
+            sheet.showDiamond(type, under > 0 && on == under ? ClipEditSpecificAreaScreen.KeyMode.ON_KEY
+                    : animated ? ClipEditSpecificAreaScreen.KeyMode.ANIMATED : ClipEditSpecificAreaScreen.KeyMode.OFF, under > 0);
+        }
         sheet.muteShown = populateMultiToggle(sheet.muteSpinner, sheet.muteRow, true);
         sheet.lockShown = populateMultiToggle(sheet.lockSpinner, sheet.lockRow, false);
+    }
+
+    private boolean playheadInside(Clip c) { return currentTime >= c.startTime - 0.001f && currentTime <= c.startTime + c.duration + 0.001f; }
+
+    /** A diamond of the several-clips sheet: the clips under the playhead all lose their key there, or those without get one. */
+    private void onMultiKeyDiamond(VideoProperties.ValueType type) {
+        applyMultiProperties();   // what was typed comes first
+        List<Clip> under = new ArrayList<>(), some = new ArrayList<>();
+        for (Clip c : multiTargets(type)) if (playheadInside(c)) under.add(c);
+        boolean every = true;
+        for (Clip c : under) every &= c.keyframes.keyframeIndex(currentTime - c.startTime, type) >= 0;
+        for (Clip c : under) if ((c.keyframes.keyframeIndex(currentTime - c.startTime, type) >= 0) == every) some.add(c);
+        final boolean remove = every;
+        asOneStep(() -> {
+            for (Clip c : some) {
+                KeyframeSnapshot before = KeyframeSnapshot.of(c);
+                float local = Math.min(Math.max(currentTime - c.startTime, 0f), c.duration);
+                if (remove) {
+                    Float removed = c.keyframes.removeKey(type, local);
+                    if (removed != null && !c.keyframes.isAnimated(type)) c.videoProperties.setValue(removed, type);
+                } else {
+                    VideoProperties.ValueType partner = linkedPartner(type);
+                    float value = c.keyframes.getValueAtTime(c, currentTime, type), other = partner == null ? 0f : c.keyframes.getValueAtTime(c, currentTime, partner);
+                    boolean both = partner != null && !c.keyframes.isAnimated(partner);
+                    c.keyframes.setKey(type, local, value, c, settings.frameRate, KEYFRAME_DEFAULT_EASING);
+                    if (both) c.keyframes.setKey(partner, local, other, c, settings.frameRate, KEYFRAME_DEFAULT_EASING);
+                }
+                commitKeyframeEdit("Keyframe: " + c.getClipName(), c, before);
+            }
+        });
+        populateMultiProperties();
+    }
+
+    private String multiDurationShown = "";
+
+    /** The length typed for all clips. Left alone (or "-"), every clip keeps its own. */
+    private void applyMultiDuration() {
+        String text = clipsEditSpecificAreaScreen.clipsDurationContent.getText().toString().trim();
+        final float seconds = text.equals(multiDurationShown) ? Float.NaN : ParserHelper.TryParse(text, Float.NaN);
+        if (Float.isNaN(seconds) || seconds <= 0f) return;
+        final List<Clip> clips = new ArrayList<>(selectedClips);
+        final float[] before = new float[clips.size()];
+        for (int i = 0; i < before.length; i++) before[i] = clips.get(i).duration;
+        final Runnable shown = () -> { updateClipLayouts(); updateCurrentClipEnd(); };
+        executeCommand(new TransformGestureCommand("Change length of " + clips.size() + " clips",
+                () -> { for (Clip c : clips) c.setDuration(seconds); shown.run(); },
+                () -> { for (int i = 0; i < before.length; i++) clips.get(i).setDuration(before[i]); shown.run(); }));
+    }
+
+    private static float cutoutEdgeOf(Clip c, int i) { return i == 0 ? c.removeBackgroundFeather : i == 1 ? c.removeBackgroundShift : c.removeBackgroundSharpness; }
+
+    private void populateMultiCutout() {
+        ClipsEditSpecificAreaScreen sheet = clipsEditSpecificAreaScreen;
+        List<Clip> targets = cutoutClips.all();
+        sheet.cutoutRow.setVisibility(targets.isEmpty() ? View.GONE : View.VISIBLE);
+        int on = 0;
+        boolean any = false;
+        for (Clip c : targets) {
+            any |= c.removeBackground;
+            if (c.removeBackground && !BackgroundRemover.isManual(c, properties)) on++;
+        }
+        sheet.cutoutShown = on == 0 ? 1 : on == targets.size() ? 2 : 0;
+        sheet.cutoutSpinner.setSelection(sheet.cutoutShown);
+        cutoutClips.forget();
+        for (int i = 0; i < 3; i++) {
+            final int at = i;
+            sheet.cutoutEdgeRows[i].setVisibility(any ? View.VISIBLE : View.GONE);
+            float v = any ? cutoutClips.number(c -> c.removeBackground ? (Float) cutoutEdgeOf(c, at) : null) : 0f;
+            sheet.cutoutEdgeShown[i] = Float.isNaN(v) ? "-" : String.valueOf(Math.round(v));
+            sheet.cutoutEdge[i].setText(sheet.cutoutEdgeShown[i]);
+        }
+    }
+
+    /** Remove Background for all selected pictures and videos: on / off and the edge, one undo step. The cut-outs are made one after another. */
+    private void applyMultiCutout() {
+        ClipsEditSpecificAreaScreen sheet = clipsEditSpecificAreaScreen;
+        final List<Clip> targets = cutoutClips.all();
+        final int choice = sheet.cutoutSpinner.getSelectedItemPosition();
+        final boolean switched = choice != sheet.cutoutShown && choice != 0, on = choice == 2;
+        final float[] typed = {Float.NaN, Float.NaN, Float.NaN};
+        final float[] min = {0f, -100f, 0f};
+        boolean edge = false;
+        for (int i = 0; i < 3; i++) {
+            String text = sheet.cutoutEdge[i].getText().toString().trim();
+            if (!text.equals(sheet.cutoutEdgeShown[i])) typed[i] = Math.max(min[i], Math.min(100f, ParserHelper.TryParse(text, Float.NaN)));
+            edge |= !Float.isNaN(typed[i]);
+        }
+        if (!switched && !edge) return;
+        final boolean edges = edge;
+        asOneStep(() -> {
+            for (Clip c : targets) {
+                final java.io.File strokesFile = BackgroundRemover.strokesFile(c, properties);
+                final byte[] strokes = readFileBytes(strokesFile);
+                final boolean before = c.removeBackground, wasAuto = before && strokes == null, turn = switched && wasAuto != on;
+                if (!turn && !(edges && before)) continue;
+                final float f0 = c.removeBackgroundFeather, s0 = c.removeBackgroundShift, h0 = c.removeBackgroundSharpness;
+                executeCommand(new CutoutEditCommand(c, "Remove Background", () -> {
+                    if (turn) {
+                        c.removeBackground = on;
+                        writeFileBytes(strokesFile, null);   // the brush work is dropped, as for one clip
+                    }
+                    if (!Float.isNaN(typed[0])) c.removeBackgroundFeather = typed[0];
+                    if (!Float.isNaN(typed[1])) c.removeBackgroundShift = typed[1];
+                    if (!Float.isNaN(typed[2])) c.removeBackgroundSharpness = typed[2];
+                }, () -> {
+                    c.removeBackground = before;
+                    if (turn) writeFileBytes(strokesFile, strokes);
+                    c.removeBackgroundFeather = f0;
+                    c.removeBackgroundShift = s0;
+                    c.removeBackgroundSharpness = h0;
+                }));
+            }
+        });
     }
 
     private int populateMultiToggle(android.widget.Spinner spinner, View row, boolean mute) {
@@ -7329,6 +7657,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         if (speedPanel != null) speedPanel.onSelectionChanged();
         if (colorPanel != null) colorPanel.onSelectionChanged();
         if (audioEditSpecificAreaScreen != null) audioEditSpecificAreaScreen.onSelectionChanged();
+        if (looksPanel != null) looksPanel.onSelectionChanged();
         refreshJoinButton();
 
         if(timelineRenderer != null) timelineRenderer.refreshGizmo();
@@ -8224,6 +8553,12 @@ public class EditingActivity extends AppCompatActivityImpl {
         public int width;
         @Expose
         public int height;
+        /** The size of the picture when the clip's frame (width x height) has another shape and the picture is cut to fill it; 0 = the
+         *  frame is the picture's own. See {@link com.vanvatcorporation.doubleclips.FrameFill}. */
+        @Expose
+        public int mediaWidth;
+        @Expose
+        public int mediaHeight;
 
         @Expose
         public String additionalFFmpegCommand;
@@ -8470,6 +8805,8 @@ public class EditingActivity extends AppCompatActivityImpl {
 
             this.width = clip.width;
             this.height = clip.height;
+            this.mediaWidth = clip.mediaWidth;
+            this.mediaHeight = clip.mediaHeight;
 
             this.videoProperties = new VideoProperties(clip.videoProperties);
             this.isMute = clip.isMute;

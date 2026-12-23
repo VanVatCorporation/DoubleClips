@@ -40,7 +40,8 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
 
     /** What the panel needs from the editor. */
     public interface Host {
-        Clip selectedClip();
+        PanelClips clips();
+        default Clip selectedClip() { return clips().shown(); }
         void execute(CommandUtils.Command command);
         /** The audio effects of {@code clip} changed (a drag, a typed number, undo, redo): redraw what shows them (the waveform). */
         void audioChanged(Clip clip);
@@ -105,6 +106,7 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         Clip clip = host == null ? null : host.selectedClip();
         if (clip == null) { if (host != null) host.message(R.string.you_need_to_pick_a_clip_first); return; }
         if (!supports(clip)) { host.message(R.string.audio_clip_only); return; }
+        host.clips().forget();
         open();
     }
 
@@ -116,36 +118,44 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     }
 
     public void refresh() {
-        Clip clip = host == null ? null : host.selectedClip();
+        Clip clip = host == null || host.clips().busy() ? null : host.selectedClip();
         if (clip == null || rows[0] == null) return;
         suppress = true;
         try {
-            float dur = Math.max(0.1f, clip.duration);
+            float longest = 0.1f;
+            for (Clip c : host.clips().all()) longest = Math.max(longest, c.duration);
+            final float dur = longest;
             rows[FADE_IN].slider.setRange(0f, dur);
             rows[FADE_OUT].slider.setRange(0f, dur);
             float t = host.currentTime();
             for (int i = 0; i < rows.length; i++) {
-                rows[i].set(shown(clip, i, t));
-                rows[i].setKeyMode(modeOf(clip, i, t), inside(clip, t));
+                final int row = i;
+                rows[i].set(host.clips().number(c -> row == DUCK && !c.audioDuck && c != clip || row == DENOISE && !c.audioDenoise && c != clip ? null : shown(c, row, t)));
+                rows[i].setKeyMode(host.clips().keyMode(c -> inside(c, t), c -> modeOf(c, row, t)), host.clips().any(c -> inside(c, t)));
             }
             boolean oneKey = rows[PITCH] != null && pitchNoteView != null && countKeys(clip, ValueType.AudioPitch) == 1;
             if (pitchNoteView != null) pitchNoteView.setVisibility(oneKey ? View.VISIBLE : View.GONE);
-            reset.setEnabled(!AudioFx.isDefault(clip) || clip.videoProperties.valueAudioPitch != 0f || AudioFx.isKeyed(clip, ValueType.AudioPitch)
-                    || clip.audioNormalize || clip.audioDuck || clip.audioDenoise);
-            adjustSwitch.setChecked(AudioFx.adjustPitch(clip));
-            normalizeSwitch.setChecked(clip.audioNormalize);
-            normalizeInfo.setText(clip.audioNormalize ? String.format(Locale.US, "%+.1f dB", clip.audioNormalizeDb) : "");
-            duckSwitch.setChecked(clip.audioDuck);
+            reset.setEnabled(host.clips().any(c -> !AudioFx.isDefault(c) || c.videoProperties.valueAudioPitch != 0f || AudioFx.isKeyed(c, ValueType.AudioPitch)
+                    || c.audioNormalize || c.audioDuck || c.audioDenoise));
+            adjustSwitch.setChecked(AudioFx.adjustPitch(clip) && !host.clips().mixed(AudioFx::adjustPitch));
+            final boolean gains = host.clips().mixed(c -> c.audioNormalize ? String.format(Locale.US, "%.1f", c.audioNormalizeDb) : "");
+            normalizeSwitch.setChecked(clip.audioNormalize && !host.clips().mixed(c -> c.audioNormalize));
+            normalizeInfo.setText(gains ? "-" : clip.audioNormalize ? String.format(Locale.US, "%+.1f dB", clip.audioNormalizeDb) : "");
+            duckSwitch.setChecked(clip.audioDuck && !host.clips().mixed(c -> c.audioDuck));
             rows[DUCK].view.setVisibility(clip.audioDuck ? View.VISIBLE : View.GONE);
-            denoiseSwitch.setChecked(clip.audioDenoise);
-            boolean audioClip = clip.type == com.vanvatcorporation.doubleclips.activities.EditingActivity.ClipType.AUDIO;
+            denoiseSwitch.setChecked(clip.audioDenoise && !host.clips().mixed(c -> c.audioDenoise));
+            Clip audio = null;   // the clean-up is for audio clips; of several, the first one is shown
+            for (Clip c : host.clips().all()) if (audio == null && c.type == com.vanvatcorporation.doubleclips.activities.EditingActivity.ClipType.AUDIO) audio = c;
+            boolean audioClip = audio != null;
             cleanupTitle.setVisibility(audioClip ? View.VISIBLE : View.GONE);
             cleanupGroup.setVisibility(audioClip ? View.VISIBLE : View.GONE);
             cleanupNote.setVisibility(audioClip ? View.VISIBLE : View.GONE);
-            String mode = com.vanvatcorporation.doubleclips.VoiceCleanup.mode(clip);
-            cleanupGroup.check(mode == null ? cleanupIds[0] : com.vanvatcorporation.doubleclips.VoiceCleanup.ENHANCE.equals(mode) ? cleanupIds[2] : cleanupIds[1]);
+            String mode = audio == null ? null : com.vanvatcorporation.doubleclips.VoiceCleanup.mode(audio);
+            boolean modes = host.clips().mixed(c -> c.type != com.vanvatcorporation.doubleclips.activities.EditingActivity.ClipType.AUDIO ? null : String.valueOf(com.vanvatcorporation.doubleclips.VoiceCleanup.mode(c)));
+            if (modes) cleanupGroup.clearCheck();
+            else cleanupGroup.check(mode == null ? cleanupIds[0] : com.vanvatcorporation.doubleclips.VoiceCleanup.ENHANCE.equals(mode) ? cleanupIds[2] : cleanupIds[1]);
             cleanupNote.setText(mode == null ? R.string.voice_cleanup_hint
-                    : com.vanvatcorporation.doubleclips.VoiceCleanup.readyCopy(host.projectPath(), clip) != null ? R.string.voice_cleanup_ready
+                    : com.vanvatcorporation.doubleclips.VoiceCleanup.readyCopy(host.projectPath(), audio) != null ? R.string.voice_cleanup_ready
                     : R.string.voice_cleanup_pending);
             denoiseSwitch.setEnabled(mode == null || clip.audioDenoise);   // the clean-up already removes the noise
             rows[DENOISE].view.setVisibility(clip.audioDenoise ? View.VISIBLE : View.GONE);
@@ -290,7 +300,34 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         refresh();
     }
 
-    private void resetAll() {
+    private void commitAll(int param, float value) {
+        host.clips().each(() -> {
+            Clip c = host.selectedClip();
+            if (host.clips().several() && c != host.clips().first() && (param == DUCK && !c.audioDuck || param == DENOISE && !c.audioDenoise)) return;
+            commit(param, value);
+        });
+        refresh();
+    }
+
+    private void setAdjustPitch(Clip clip, boolean checked) {
+        if (AudioFx.adjustPitch(clip) == checked) return;
+        final Boolean old = clip.audioAdjustPitch, now = checked;
+        clip.audioAdjustPitch = now;
+        host.execute(new CommandUtils.Command() {
+            @Override public void execute() { clip.audioAdjustPitch = now; host.audioChanged(clip); }
+            @Override public void undo() { clip.audioAdjustPitch = old; host.audioChanged(clip); refresh(); }
+        });
+        host.audioChanged(clip);
+    }
+
+    private void resetAll() { all(this::resetOne); }
+
+    private void all(Runnable edit) {
+        host.clips().each(edit);
+        refresh();
+    }
+
+    private void resetOne() {
         Clip clip = host.selectedClip();
         if (clip == null) return;
         State start = new State(clip);
@@ -338,36 +375,46 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         finish(clip, start);
     }
 
-    /** Peak normalize: switching it on measures the clip's loudest sample (off the main thread) and keeps the gain that brings it to -2 dBFS. */
+    /** Peak normalize: switching it on measures each clip's loudest sample (off the main thread) and keeps the gain that brings it to -2 dBFS. */
     private void setNormalize(boolean on) {
-        Clip clip = host.selectedClip();
-        if (clip == null || clip.audioNormalize == on) return;
+        final java.util.List<Clip> clips = host.clips().all();
+        clips.removeIf(c -> c.audioNormalize == on);
+        if (clips.isEmpty()) return;
         if (!on) {
-            State start = new State(clip);
-            clip.audioNormalize = false;
-            clip.audioNormalizeDb = 0f;
-            finish(clip, start);
+            host.clips().each(clips, () -> normalized(host.selectedClip(), false, 0f));
+            refresh();
             return;
         }
         normalizeInfo.setText(R.string.audio_measuring);
-        final java.io.File wav = new java.io.File(host.previewWavPath(clip));
-        final double from = clip.startClipTrim;
-        final double seconds = clip.timeMap().sourceOffset(clip.duration);
+        final int n = clips.size();
+        final java.io.File[] wav = new java.io.File[n];
+        final double[] from = new double[n], seconds = new double[n];
+        for (int i = 0; i < n; i++) {
+            Clip c = clips.get(i);
+            wav[i] = new java.io.File(host.previewWavPath(c));
+            from[i] = c.startClipTrim;
+            seconds[i] = c.timeMap().sourceOffset(c.duration);
+        }
         new Thread(() -> {
-            final float db = AudioNormalize.measureGainDb(wav, from, seconds);
+            final java.util.Map<Clip, Float> gains = new java.util.IdentityHashMap<>();
+            for (int i = 0; i < n; i++) {
+                float db = AudioNormalize.measureGainDb(wav[i], from[i], seconds[i]);
+                if (!Float.isNaN(db)) gains.put(clips.get(i), db);
+            }
             post(() -> {
-                if (host == null || host.selectedClip() != clip) return;
-                if (Float.isNaN(db)) {
-                    host.message(R.string.audio_nothing_to_measure);
-                    refresh();
-                    return;
-                }
-                State start = new State(clip);
-                clip.audioNormalize = true;
-                clip.audioNormalizeDb = db;
-                finish(clip, start);
+                if (host == null || !host.clips().all().containsAll(clips)) return;   // something else was selected meanwhile
+                if (gains.isEmpty()) host.message(R.string.audio_nothing_to_measure);
+                else host.clips().each(new java.util.ArrayList<>(gains.keySet()), () -> normalized(host.selectedClip(), true, gains.get(host.selectedClip())));
+                refresh();
             });
         }, "normalize-measure").start();
+    }
+
+    private void normalized(Clip clip, boolean on, float db) {
+        State start = new State(clip);
+        clip.audioNormalize = on;
+        clip.audioNormalizeDb = db;
+        finish(clip, start);
     }
 
     /** The diamond of a row: key the property at the playhead (from its value), or take the key there off. */
@@ -375,19 +422,24 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         Clip clip = host.selectedClip();
         if (clip == null || TYPES[param] == null) return;
         float t = now();
-        if (!inside(clip, t)) return;
+        if (!host.clips().any(c -> inside(c, t))) return;
         final ValueType type = TYPES[param];
+        final Runnable toggle = () -> {
+            host.clips().toggleKeys(c -> inside(c, t), c -> AudioFx.isKeyed(c, type) && c.keyframes.keyframeIndex(t - c.startTime, type) >= 0,
+                    () -> toggleKey(host.selectedClip(), type, t));
+            refresh();
+        };
         if (type == ValueType.AudioPitch && !AudioFx.isKeyed(clip, type)) {
             // Keyframing the pitch is experimental: say so once before the first key.
             new com.google.android.material.dialog.MaterialAlertDialogBuilder(getContext())
                     .setTitle(R.string.audio_pitch_keys_title)
                     .setMessage(R.string.audio_pitch_keys_message)
-                    .setPositiveButton(android.R.string.ok, (d, w) -> toggleKey(clip, type, t))
+                    .setPositiveButton(android.R.string.ok, (d, w) -> toggle.run())
                     .setNegativeButton(android.R.string.cancel, null)
                     .show();
             return;
         }
-        toggleKey(clip, type, t);
+        toggle.run();
     }
 
     private void toggleKey(Clip clip, ValueType type, float t) {
@@ -450,14 +502,8 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         adjustSwitch.setOnCheckedChangeListener((v, checked) -> {
             if (suppress || host == null) return;
             Clip clip = host.selectedClip();
-            if (clip == null || AudioFx.adjustPitch(clip) == checked) return;
-            final Boolean old = clip.audioAdjustPitch, now = checked;
-            clip.audioAdjustPitch = now;
-            host.execute(new CommandUtils.Command() {
-                @Override public void execute() { clip.audioAdjustPitch = now; host.audioChanged(clip); }
-                @Override public void undo() { clip.audioAdjustPitch = old; host.audioChanged(clip); refresh(); }
-            });
-            host.audioChanged(clip);
+            if (clip == null) return;
+            host.clips().each(() -> setAdjustPitch(host.selectedClip(), checked));
         });
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sp.topMargin = dp(8);
@@ -474,7 +520,7 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         denoiseSwitch = new com.google.android.material.switchmaterial.SwitchMaterial(getContext());
         denoiseSwitch.setText(R.string.audio_denoise);
         denoiseSwitch.setTextColor(primaryColor());
-        denoiseSwitch.setOnCheckedChangeListener((v, checked) -> { if (!suppress && host != null) setDenoise(checked); });
+        denoiseSwitch.setOnCheckedChangeListener((v, checked) -> { if (!suppress && host != null) all(() -> { if (!checked || com.vanvatcorporation.doubleclips.VoiceCleanup.mode(host.selectedClip()) == null) setDenoise(checked); }); });
         normalizeSwitch = new com.google.android.material.switchmaterial.SwitchMaterial(getContext());
         normalizeSwitch.setText(R.string.audio_normalize);
         normalizeSwitch.setTextColor(primaryColor());
@@ -486,7 +532,7 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         duckSwitch.setText(R.string.audio_duck);
         duckSwitch.setTextColor(primaryColor());
         normalizeSwitch.setOnCheckedChangeListener((v, checked) -> { if (!suppress && host != null) setNormalize(checked); });
-        duckSwitch.setOnCheckedChangeListener((v, checked) -> { if (!suppress && host != null) setDuck(checked); });
+        duckSwitch.setOnCheckedChangeListener((v, checked) -> { if (!suppress && host != null) all(() -> setDuck(checked)); });
         LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         np.topMargin = dp(8);
         cleanupTitle = new TextView(getContext());
@@ -506,8 +552,10 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         }
         cleanupGroup.setOnCheckedChangeListener((g, id) -> {
             if (suppress || host == null) return;
-            setVoiceCleanup(id == cleanupIds[2] ? com.vanvatcorporation.doubleclips.VoiceCleanup.ENHANCE
-                    : id == cleanupIds[1] ? com.vanvatcorporation.doubleclips.VoiceCleanup.ECHO : null);
+            if (id == View.NO_ID) return;
+            final String mode = id == cleanupIds[2] ? com.vanvatcorporation.doubleclips.VoiceCleanup.ENHANCE
+                    : id == cleanupIds[1] ? com.vanvatcorporation.doubleclips.VoiceCleanup.ECHO : null;
+            all(() -> { if (host.selectedClip().type == com.vanvatcorporation.doubleclips.activities.EditingActivity.ClipType.AUDIO) setVoiceCleanup(mode); });
         });
         content.addView(cleanupGroup);
         cleanupNote = new TextView(getContext());
@@ -548,6 +596,8 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         final EditText number;
         final ImageView diamond;
         final float min, max;
+        /** What the box said before anyone typed. */
+        private String said;
 
         Row(int param, int labelRes, float min, float max, int decimals) {
             this.param = param;
@@ -573,7 +623,7 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
                     number.setText(format(value));
                     if (!suppress && host != null) live(Row.this.param, value);
                 }
-                @Override public void onCommit(float value) { if (host != null) commit(Row.this.param, value); }
+                @Override public void onCommit(float value) { if (host != null) commitAll(Row.this.param, value); }
             });
             view.addView(slider, new LinearLayout.LayoutParams(0, dp(44), 1f));
 
@@ -617,8 +667,8 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         }
 
         void set(float value) {
-            slider.setValue(value);
-            if (!number.hasFocus()) number.setText(format(value));
+            PanelClips.show(slider, number, value, slider.getMin(), slider.getMax(), this::format);
+            said = Float.isNaN(value) ? "-" : format(value);
         }
 
         private String format(float v) {
@@ -629,8 +679,8 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             if (suppress || host == null) return;
             try {
                 float v = Float.parseFloat(number.getText().toString().trim().replace(',', '.'));
-                begin();
-                commit(param, v);
+                if (number.getText().toString().equals(said)) return;
+                commitAll(param, v);
             } catch (NumberFormatException e) {
                 refresh();
             }

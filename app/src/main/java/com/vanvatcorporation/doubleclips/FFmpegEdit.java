@@ -392,6 +392,7 @@ public class FFmpegEdit {
 
                         filterComplex
                                 .append(speedAndShift(clip, speedExpr, templateSettings.settings.getFrameRate())).append(",")
+                                .append(frameCut(clip, templateSettings.settings.isStretchToFull()))
                                 .append("scale=w='").append(scaleXStretchExpr).append("':h='").append(scaleYStretchExpr).append("':eval=frame,")
 //                                .append("pad=width=").append("'iw'").append(":height=").append("'ih'").append(":x=-1:y=-1:color=black:eval=frame,")
 //                                .append("pad=width=max(iw\\,ih*(16/9)):height=ow/(16/9):x=(ow-iw)/2:y=(oh-ih)/2:eval=frame,")
@@ -426,7 +427,7 @@ public class FFmpegEdit {
                         String scaleYCmd = (templateSettings.settings.isStretchToFull() ?
                                 String.valueOf(templateSettings.settings.getRenderVideoHeight(templateSettings.isTemplateCommand)) :
                                 "ih") + "*" + clip.videoProperties.getValue(EditingActivity.VideoProperties.ValueType.ScaleY);
-                        filterComplex.append(motionHead).append("scale=").append(scaleXCmd).append(":").append(scaleYCmd).append(",")                                //.append("scale=").append(clip.width).append(":").append(clip.height).append(",")
+                        filterComplex.append(motionHead).append(frameCut(clip, templateSettings.settings.isStretchToFull())).append("scale=").append(scaleXCmd).append(":").append(scaleYCmd).append(",")                                //.append("scale=").append(clip.width).append(":").append(clip.height).append(",")
                                 .append("rotate=").append(radiansRotation).append(":ow=rotw(").append(radiansRotation).append("):oh=roth(").append(radiansRotation).append(")")
                                 .append(":fillcolor=0x00000000").append(",")
                                 .append("hue=h=").append(clip.videoProperties.getValue(EditingActivity.VideoProperties.ValueType.Hue))
@@ -959,6 +960,22 @@ public class FFmpegEdit {
         } finally {
             extractor.release();
         }
+    }
+
+    /** Cuts the picture to the clip's frame when a template gave it one of another shape ({@link FrameFill}); "" when there is nothing to cut. */
+    private static String frameCut(EditingActivity.Clip clip, boolean stretchToFull) {
+        float[] fill = FrameFill.of(clip);
+        if (stretchToFull || clip.mediaWidth <= 0 || clip.mediaHeight <= 0) return "";
+        EditingActivity.VideoProperties p = clip.videoProperties;
+        float[] w = FrameFill.window(fill, 1f, p.valueCropPanX, p.valueCropPanY);
+        return String.format(java.util.Locale.ROOT, "crop=w=iw/%.5f:h=ih/%.5f:x=(iw-ow)*%.5f:y=(ih-oh)*%.5f,scale=%d:%d,setsar=1,",
+                w[0], w[1], 0.5 + pan(w[2], w[0]), 0.5 + pan(w[3], w[1]), clip.width, clip.height);
+    }
+
+    /** A window's shift as a share (-0.5 ... 0.5) of the way it can go. */
+    private static double pan(float shift, float magnified) {
+        float room = FrameFill.room(magnified);
+        return room <= 0 ? 0 : 0.5 * shift / room;
     }
 
     /**

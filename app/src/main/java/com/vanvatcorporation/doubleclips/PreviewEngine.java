@@ -749,8 +749,8 @@ public final class PreviewEngine {
     }
 
     private boolean drawCommand(OpenGLEdit.DrawCommand cmd, float outputTimeSeconds) {
-        shader.setCrop(cmd.cropZoom, cmd.cropPanX, cmd.cropPanY, true);
-        imageShader.setCrop(cmd.cropZoom, cmd.cropPanX, cmd.cropPanY, false);
+        shader.setCrop(cmd, true);
+        imageShader.setCrop(cmd, false);
         if (cmd.clip.type == EditingActivity.ClipType.TEXT) {
             int texture = cmd.textUnit == null ? pool.text.texture(cmd.clip) : pool.text.unitTexture(cmd.clip, cmd.textUnit);
             if (texture == 0) return false;

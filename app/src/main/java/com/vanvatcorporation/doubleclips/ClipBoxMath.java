@@ -3,7 +3,7 @@ package com.vanvatcorporation.doubleclips;
 import com.vanvatcorporation.doubleclips.activities.EditingActivity;
 
 /**
- * Where a clip's box sits on the canvas, and the "cover the old box, keep its centre" retarget a template needs when the
+ * Where a clip's box sits on the canvas, and what happens to it when the
  * user's media replaces the template's (iOS: TemplateRenderer.retarget). The centre formula is OpenGLEdit.buildClipMvp's,
  * for a static set of properties, so what is computed here is where the engine draws the clip.
  */
@@ -32,49 +32,19 @@ public final class ClipBoxMath {
         return new double[]{pivotCanvasX + toCenterX * cos - toCenterY * sin, pivotCanvasY + toCenterX * sin + toCenterY * cos};
     }
 
-    /** The size the media gets: scaled to COVER the old box (at least as big on both sides), rounded, never below 1. */
-    public static int[] coverSize(int oldW, int oldH, int mediaW, int mediaH) {
-        double cover = Math.max(oldW / (double) mediaW, oldH / (double) mediaH);
-        return new int[]{Math.max(1, (int) Math.round(mediaW * cover)), Math.max(1, (int) Math.round(mediaH * cover))};
-    }
-
     /**
-     * Gives the clip the new media's shape: scaled to cover the old box, centred on it. Everything else (scale, rotation,
-     * pivot, keyframes) is kept; PosX / PosY - in the clip and in each of its keyframes - move by however much the box's
-     * centre moved, so the new picture sits where the old one did. With stretch-to-fit every clip is drawn across the whole
-     * canvas, so only the size changes.
+     * Puts media of this size in the clip's frame. The frame, and with it the place, the keyframes, the masks and the animations,
+     * stays exactly the template's; the picture is cut to fill it, centred ({@link FrameFill}). Nothing happens for a media of
+     * unknown size. With stretch-to-fit (or a frame of unknown size) the clip simply takes the media's size.
      */
-    public static void retarget(EditingActivity.Clip clip, int mediaW, int mediaH, int canvasW, int canvasH, boolean stretchToFull) {
+    public static void retarget(EditingActivity.Clip clip, int mediaW, int mediaH, boolean stretchToFull) {
         if (mediaW <= 0 || mediaH <= 0) return;
-        int oldW = clip.width, oldH = clip.height;
-        if (stretchToFull || oldW <= 0 || oldH <= 0) {
+        boolean framed = !stretchToFull && clip.width > 0 && clip.height > 0;
+        if (!framed) {
             clip.width = mediaW;
             clip.height = mediaH;
-            return;
         }
-        int[] size = coverSize(oldW, oldH, mediaW, mediaH);
-
-        double[] staticBefore = clip.videoProperties == null ? null : center(clip.videoProperties, oldW, oldH, canvasW, canvasH, false);
-        java.util.List<EditingActivity.Keyframe> keys = clip.keyframes == null || clip.keyframes.keyframes == null
-                ? new java.util.ArrayList<>() : clip.keyframes.keyframes;
-        double[][] keysBefore = new double[keys.size()][];
-        for (int i = 0; i < keys.size(); i++) {
-            EditingActivity.VideoProperties v = keys.get(i).value;
-            keysBefore[i] = v == null ? null : center(v, oldW, oldH, canvasW, canvasH, false);
-        }
-
-        clip.width = size[0];
-        clip.height = size[1];
-
-        if (staticBefore != null) shift(clip.videoProperties, staticBefore, center(clip.videoProperties, size[0], size[1], canvasW, canvasH, false));
-        for (int i = 0; i < keys.size(); i++) {
-            EditingActivity.VideoProperties v = keys.get(i).value;
-            if (v != null && keysBefore[i] != null) shift(v, keysBefore[i], center(v, size[0], size[1], canvasW, canvasH, false));
-        }
-    }
-
-    private static void shift(EditingActivity.VideoProperties p, double[] before, double[] after) {
-        p.valuePosX += (float) (before[0] - after[0]);
-        p.valuePosY += (float) (before[1] - after[1]);
+        clip.mediaWidth = framed ? mediaW : 0;
+        clip.mediaHeight = framed ? mediaH : 0;
     }
 }

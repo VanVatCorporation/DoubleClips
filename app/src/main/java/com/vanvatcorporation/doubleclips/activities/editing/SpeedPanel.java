@@ -34,7 +34,8 @@ public final class SpeedPanel {
 
     /** What the panel needs from the editor. */
     public interface Host {
-        EditingActivity.Clip selectedClip();
+        PanelClips clips();
+        default EditingActivity.Clip selectedClip() { return clips().shown(); }
         float currentTime();
         int frameRate();
         /** Runs {@code change} on the clip as one undo step that also covers its keyframes, length, optical flow and velocity effect. */
@@ -67,6 +68,7 @@ public final class SpeedPanel {
             host.message(R.string.speed_pick_clip);
             return;
         }
+        host.clips().forget();
         panel.open();
         refresh();
     }
@@ -82,27 +84,30 @@ public final class SpeedPanel {
 
     /** Builds the panel again for the selected clip as it is now. */
     public void refresh() {
-        if (!panel.isOpen()) return;
+        if (!panel.isOpen() || host.clips().busy()) return;
         final EditingActivity.Clip clip = host.selectedClip();
         if (!supports(clip)) return;
         if (clip != shown) { shown = clip; picked = -1; }
         LinearLayout content = panel.content;
         content.removeAllViews();
         final SpeedCurve now = SpeedCurveKeys.read(clip);
-        String active = now == null ? "none" : now.presetId();
+        final boolean curves = host.clips().mixed(c -> { SpeedCurve s = SpeedCurveKeys.read(c); return s == null ? "none" : s.presetId(); });
+        final boolean velocities = host.clips().mixed(c -> c.type != EditingActivity.ClipType.VIDEO ? null : String.valueOf(c.velocityEffect));
+        String active = curves ? "-" : now == null ? "none" : now.presetId();
 
         LinearLayout tiles = strip(content);
         tiles.addView(tile(context.getString(R.string.speed_none), new CurvePicture(context, null), "none".equals(active), () -> {
-            if (now != null) commit(clip, "Remove Speed Curve", null);
+            if (now != null || curves) commit(clip, "Remove Speed Curve", null);
         }));
         for (String id : SpeedCurve.presetIds()) {
             tiles.addView(tile(context.getString(presetName(id)), new CurvePicture(context, SpeedCurve.preset(id)), id.equals(active), () -> {
-                if (!"custom".equals(id) || now == null) commit(clip, "Speed Curve " + SpeedCurve.title(id), SpeedCurve.preset(id));
+                if (!"custom".equals(id) || now == null || curves) commit(clip, "Speed Curve " + SpeedCurve.title(id), SpeedCurve.preset(id));
             }));
         }
 
         graph = null;
         if (now != null) {
+            if (host.clips().several()) content.addView(text(context.getString(R.string.several_speed_curve), 12, false));
             LinearLayout info = row();
             TextView duration = text("", 12, false), value = text("", 12, false);
             info.addView(duration, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -122,13 +127,16 @@ public final class SpeedPanel {
             reset.setOnClickListener(v -> commit(clip, "Reset Speed Curve", SpeedCurve.preset("custom")));
         }
 
-        if (clip.type != EditingActivity.ClipType.VIDEO) return;
+        EditingActivity.Clip video = null;
+        for (EditingActivity.Clip c : host.clips().all()) if (video == null && c.type == EditingActivity.ClipType.VIDEO) video = c;
+        if (video == null) return;
+        final String velocity = video.velocityEffect;
 
         content.addView(text(context.getString(R.string.velocity_effects), 15, true));
         LinearLayout looks = strip(content);
-        looks.addView(tile(context.getString(R.string.speed_none), new CurvePicture(context, null), !VelocityEffect.known(clip.velocityEffect), () -> setVelocity(clip, null)));
+        looks.addView(tile(context.getString(R.string.speed_none), new CurvePicture(context, null), !velocities && !VelocityEffect.known(velocity), () -> setVelocity(null)));
         for (String id : VelocityEffect.IDS) {
-            looks.addView(tile(context.getString(velocityName(id)), new VelocitySample(context, id), id.equals(clip.velocityEffect), () -> setVelocity(clip, id)));
+            looks.addView(tile(context.getString(velocityName(id)), new VelocitySample(context, id), !velocities && id.equals(velocity), () -> setVelocity(id)));
         }
         if (clip.timeMap().isIdentity()) content.addView(text(context.getString(R.string.velocity_needs_curve), 12, false));
     }
@@ -137,13 +145,19 @@ public final class SpeedPanel {
 
     private void commit(EditingActivity.Clip clip, String name, SpeedCurve curve) {
         if (!name.contains("Point") && !name.startsWith("Edit")) picked = -1;
-        host.edit(name, clip, () -> SpeedCurveKeys.write(clip, curve, host.frameRate()));
+        host.clips().each(() -> {
+            EditingActivity.Clip c = host.selectedClip();
+            host.edit(name, c, () -> SpeedCurveKeys.write(c, curve, host.frameRate()));
+        });
         refresh();
     }
 
-    private void setVelocity(EditingActivity.Clip clip, String id) {
-        if (Objects.equals(clip.velocityEffect, id)) return;
-        host.edit("Velocity Effect " + VelocityEffect.title(id), clip, () -> clip.velocityEffect = id);
+    private void setVelocity(String id) {
+        host.clips().each(() -> {
+            EditingActivity.Clip c = host.selectedClip();
+            if (c.type != EditingActivity.ClipType.VIDEO || Objects.equals(c.velocityEffect, id)) return;
+            host.edit("Velocity Effect " + VelocityEffect.title(id), c, () -> c.velocityEffect = id);
+        });
         refresh();
     }
 

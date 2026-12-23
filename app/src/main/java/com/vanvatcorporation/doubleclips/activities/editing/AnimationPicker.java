@@ -69,6 +69,10 @@ public final class AnimationPicker {
     private float strength = 1f;
     /** The slider moved (the owner writes it into the clip, or into the key at the playhead), and the diamond was tapped. */
     public Runnable onStrengthEdited, onStrengthDiamond;
+    /** An animation was picked by hand (its own duration is already in the field), and the strength slider was let go. */
+    public Runnable onPicked, onStrengthDone;
+    /** The entry shown while several clips have different animations. */
+    private static final String DIFFER = "";
 
     public AnimationPicker(Context context, Spinner spinner, EditText durationField, ClipAnimation.Direction direction) {
         this.spinner = spinner;
@@ -98,6 +102,7 @@ public final class AnimationPicker {
                 Choice c = adapter.getItem(position);
                 ClipAnimation a = c == null ? null : ClipAnimationLoader.get(c.id);
                 if (a != null) AnimationPicker.this.durationField.setText(String.valueOf(a.getDefaultDuration()));
+                if (onPicked != null) onPicked.run();
             }
 
             @Override public void onNothingSelected(AdapterView<?> parent) { }
@@ -153,14 +158,14 @@ public final class AnimationPicker {
                 if (onStrengthEdited != null) onStrengthEdited.run();
             }
             @Override public void onStartTrackingTouch(SeekBar seekBar) { }
-            @Override public void onStopTrackingTouch(SeekBar seekBar) { }
+            @Override public void onStopTrackingTouch(SeekBar seekBar) { if (onStrengthDone != null) onStrengthDone.run(); }
         });
         setStrengthKeyMode(ClipEditSpecificAreaScreen.KeyMode.OFF, true);
         updateStrengthVisibility();
     }
 
     private void showStrength() {
-        if (strengthValue != null) strengthValue.setText(String.format(Locale.US, "%.2fx", strength));
+        if (strengthValue != null) strengthValue.setText(Float.isNaN(strength) ? "-" : String.format(Locale.US, "%.2fx", strength));
     }
 
     private void updateStrengthVisibility() {
@@ -173,8 +178,8 @@ public final class AnimationPicker {
 
     /** Shows the strength (the one at the playhead when it is keyframed). */
     public void setStrengthValue(float value) {
-        strength = Math.max(0f, Math.min(2f, value));
-        if (strengthSeek != null) strengthSeek.setProgress(Math.round(strength * 100f));
+        strength = Float.isNaN(value) ? value : Math.max(0f, Math.min(2f, value)); // NaN: several clips that differ
+        if (strengthSeek != null) strengthSeek.setProgress(Float.isNaN(strength) ? 100 : Math.round(strength * 100f));
         showStrength();
     }
 
@@ -201,6 +206,7 @@ public final class AnimationPicker {
         List<TileGridDialog.Tile> tiles = new ArrayList<>();
         for (int i = 0; i < adapter.getCount(); i++) {
             final Choice c = adapter.getItem(i);
+            if (DIFFER.equals(c.id)) continue;
             final ClipAnimation def = "none".equals(c.id) ? null : ClipAnimationLoader.get(c.id);
             // Drawn by the real renderer, so reveals, 3D turns, blurs and light show as they will on the clip. The simple drawing
             // (AnimationTilePreview) is only for a device whose GPU can't draw tiles.
@@ -279,6 +285,22 @@ public final class AnimationPicker {
         spinner.setSelection(idx);
         durationField.setText(String.valueOf(anim == null ? 0.5f : anim.duration));
         setStrengthValue(anim == null ? 1f : anim.strength);
+        updateStrengthVisibility();
+    }
+
+    public String getTypeId() {
+        Choice c = (Choice) spinner.getSelectedItem();
+        return c == null ? "none" : c.id;
+    }
+
+    /** Several clips: "-" for the animation when they have different ones, and for the duration when it is NaN. */
+    public void showSeveral(EditingActivity.AnimationClip anim, boolean typesDiffer, float duration) {
+        show(anim);
+        if (typesDiffer) {
+            adapter.add(new Choice(DIFFER, "-"));
+            spinner.setSelection(adapter.getCount() - 1);
+        }
+        if (!durationField.hasFocus()) durationField.setText(Float.isNaN(duration) ? "-" : String.valueOf(duration));
         updateStrengthVisibility();
     }
 

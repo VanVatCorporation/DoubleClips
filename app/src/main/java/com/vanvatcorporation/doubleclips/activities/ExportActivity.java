@@ -1077,6 +1077,7 @@ public class ExportActivity extends AppCompatActivityImpl {
             templateIntent.putStringArrayListExtra("videoFilePaths", strVideoFiles);
             templateIntent.putStringArrayListExtra("previewFilePaths", strPreviewFiles);
             templateIntent.putExtra("defaultTitle", properties.getProjectTitle());
+            templateIntent.putExtra("projectPath", properties.getProjectPath());       // for "Edit with my resources"
 
             startActivity(templateIntent);
         }
@@ -1229,15 +1230,19 @@ public class ExportActivity extends AppCompatActivityImpl {
         if (videoFiles != null) for (File f : videoFiles) content.add(new TemplatePackager.PostFile(f, f.getName()));
         List<TemplatePackager.PostFile> previews = new ArrayList<>();
         if (previewFiles != null) for (File f : previewFiles) previews.add(new TemplatePackager.PostFile(f, f.getName()));
-        uploadTemplatePackage(context, serverUrl, fields, content, previews, callback);
+        uploadTemplatePackage(context, serverUrl, fields, content, previews, null, callback);
     }
 
-    /** Posts a template: the text fields, the resources ("videoFiles") and the previews, each file under its posted name and MIME type. */
+    /**
+     * Posts a template: the text fields, the resources ("videoFiles") and the previews, each file under its posted name and MIME type,
+     * and (when not null) the author's project as a ZIP of its own ({@link com.vanvatcorporation.doubleclips.TemplateProjectZip}).
+     */
     public static void uploadTemplatePackage(Context context,
                                              String serverUrl,
                                              Map<String, String> fields,
                                              List<TemplatePackager.PostFile> contentFiles,
                                              List<TemplatePackager.PostFile> previewFiles,
+                                             File projectZip,
                                              UploadCallback callback) {
         OkHttpClient client = new OkHttpClient();
         try {
@@ -1264,6 +1269,13 @@ public class ExportActivity extends AppCompatActivityImpl {
                     RequestBody fileBody = RequestBody.create(post.file, MediaType.parse(post.mimeType()));
                     multipartBuilder.addFormDataPart("previewFiles", post.name, fileBody);
                 }
+            }
+
+            // The author's project, when viewers may edit it with its resources
+            if (projectZip != null) {
+                multipartBuilder.addFormDataPart(com.vanvatcorporation.doubleclips.TemplateProjectZip.PART_NAME,
+                        com.vanvatcorporation.doubleclips.TemplateProjectZip.POSTED_NAME,
+                        RequestBody.create(projectZip, MediaType.parse("application/zip")));
             }
 
             RequestBody requestBody = multipartBuilder.build();
