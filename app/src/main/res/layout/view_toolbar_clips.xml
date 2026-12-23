@@ -73,6 +73,76 @@
             app:navText="@string/edit" />
 
         <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
+            android:id="@+id/animationButton"
+            android:layout_width="64dp"
+            android:layout_height="match_parent"
+            app:navIcon="@drawable/baseline_blur_on_24"
+            app:navText="@string/panel_animation" />
+
+        <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
+            android:id="@+id/effectButton"
+            android:layout_width="64dp"
+            android:layout_height="match_parent"
+            app:navIcon="@drawable/baseline_auto_fix_high_24"
+            app:navText="@string/effect" />
+
+        <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
+            android:id="@+id/textStyleButton"
+            android:layout_width="64dp"
+            android:layout_height="match_parent"
+            app:navIcon="@drawable/baseline_format_size_24"
+            app:navText="@string/style_text" />
+
+        <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
+            android:id="@+id/maskMediaButton"
+            android:layout_width="64dp"
+            android:layout_height="match_parent"
+            app:navIcon="@drawable/outline_masked_transitions_24"
+            app:navText="@string/mask" />
+
+        <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
+            android:id="@+id/chromaMediaButton"
+            android:layout_width="64dp"
+            android:layout_height="match_parent"
+            app:navIcon="@drawable/baseline_palette_24"
+            app:navText="@string/background" />
+
+        <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
+            android:id="@+id/blendMediaButton"
+            android:layout_width="64dp"
+            android:layout_height="match_parent"
+            app:navIcon="@drawable/ic_blend_24"
+            app:navText="@string/blend" />
+
+        <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
+            android:id="@+id/audioMediaButton"
+            android:layout_width="64dp"
+            android:layout_height="match_parent"
+            app:navIcon="@drawable/baseline_volume_up_24"
+            app:navText="@string/audio" />
+
+        <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
+            android:id="@+id/adjustMediaButton"
+            android:layout_width="64dp"
+            android:layout_height="match_parent"
+            app:navIcon="@drawable/baseline_palette_24"
+            app:navText="@string/color_adjust" />
+
+        <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
+            android:id="@+id/speedMediaButton"
+            android:layout_width="64dp"
+            android:layout_height="match_parent"
+            app:navIcon="@drawable/baseline_speed_24"
+            app:navText="@string/speed_short" />
+
+        <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
+            android:id="@+id/motionMediaButton"
+            android:layout_width="64dp"
+            android:layout_height="match_parent"
+            app:navIcon="@drawable/baseline_blur_on_24"
+            app:navText="@string/motion" />
+
+        <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
             android:id="@+id/selectMultipleButton"
             android:layout_width="64dp"
             android:layout_height="match_parent"

@@ -26,7 +26,8 @@ import java.util.List;
 public class ChromaEditController {
 
     public interface Host {
-        EditingActivity.Clip selectedClip();
+        PanelClips clips();
+        default EditingActivity.Clip selectedClip() { return clips().shown(); }
         float currentTime();
         int frameRate();
         /** Easing of a new keyframe. */
@@ -59,16 +60,25 @@ public class ChromaEditController {
         panel.onOpen.add(this::refresh);
         panel.onClose.add(this::cancelPick);
         panel.setListener(new ChromaEditSpecificAreaScreen.Listener() {
-            @Override public void onAddKey() { addKey(); }
-            @Override public void onRemoveKey(int key) { removeKey(key); }
-            @Override public void onEnabled(int key, boolean enabled) { setEnabled(key, enabled); }
-            @Override public void onColor(int key, int argb) { setColor(key, argb); }
+            @Override public void onAddKey() { all(ChromaEditController.this::addKey); }
+            @Override public void onRemoveKey(int key) { all(() -> removeKey(key)); }
+            @Override public void onEnabled(int key, boolean enabled) { all(() -> setEnabled(key, enabled)); }
+            @Override public void onColor(int key, int argb) { all(() -> setColor(key, argb)); }
             @Override public void onEyedropper(int key) { toggleEyedropper(key); }
             @Override public void onValueStart() { begin(); }
             @Override public void onValueChanging(int key, int param, float value) { liveValue(key, param, value); }
-            @Override public void onValueCommit(int key, int param, float value) { commitValue(key, param, value); }
-            @Override public void onDiamond(int key, int param) { toggleKeyframe(key, param); }
+            @Override public void onValueCommit(int key, int param, float value) { all(() -> commitValue(key, param, value)); }
+            @Override public void onDiamond(int key, int param) {
+                host.clips().toggleKeys(c -> insideClip(c) && validKey(c, key),
+                        c -> c.keyframes.keyframeIndex(snappedLocal(c), ValueType.chroma(key, param)) >= 0, () -> toggleKeyframe(key, param));
+                refresh();
+            }
         });
+    }
+
+    private void all(Runnable edit) {
+        host.clips().each(edit);
+        refresh();
     }
 
     /** Chroma keys work on picture clips: video and image. */
@@ -91,6 +101,7 @@ public class ChromaEditController {
             host.message("Chroma keys work on video and image clips.");
             return;
         }
+        host.clips().forget();
         panel.open();
     }
 
@@ -112,7 +123,7 @@ public class ChromaEditController {
     }
 
     public void refresh() {
-        if (!isOpen()) return;
+        if (!isOpen() || host.clips().busy()) return;
         showInPanel();
     }
 
@@ -121,8 +132,6 @@ public class ChromaEditController {
         if (!supports(clip)) return;
         List<ChromaEditSpecificAreaScreen.KeyState> states = new ArrayList<>();
         if (clip.chromaKeys != null) {
-            float global = clip.startTime + localTime(clip);
-            float local = localTime(clip);
             for (int i = 0; i < clip.chromaKeys.size() && i < ChromaKey.MAX_KEYS; i++) {
                 ChromaKey key = clip.chromaKeys.get(i);
                 ChromaEditSpecificAreaScreen.KeyState state = new ChromaEditSpecificAreaScreen.KeyState();
@@ -130,15 +139,17 @@ public class ChromaEditController {
                 state.argb = key.argb();
                 for (int p = 0; p < ChromaKey.PARAM_COUNT; p++) {
                     ValueType type = ValueType.chroma(i, p);
-                    state.values[p] = ChromaKeyframes.valueAt(clip, i, p, global);
-                    state.modes[p] = clip.keyframes == null || !clip.keyframes.isAnimated(type) ? ClipEditSpecificAreaScreen.KeyMode.OFF
-                            : (clip.keyframes.keyframeIndex(local, type) >= 0 ? ClipEditSpecificAreaScreen.KeyMode.ON_KEY
+                    final int at = i, param = p;
+                    state.values[p] = host.clips().number(c -> validKey(c, at) ? ChromaKeyframes.valueAt(c, at, param, c.startTime + localTime(c)) : null);
+                    state.modes[p] = host.clips().keyMode(this::insideClip, c -> !validKey(c, at) ? null
+                            : c.keyframes == null || !c.keyframes.isAnimated(type) ? ClipEditSpecificAreaScreen.KeyMode.OFF
+                            : c.keyframes.keyframeIndex(localTime(c), type) >= 0 ? ClipEditSpecificAreaScreen.KeyMode.ON_KEY
                             : ClipEditSpecificAreaScreen.KeyMode.ANIMATED);
                 }
                 states.add(state);
             }
         }
-        panel.show(states, insideClip(clip), pickingKey);
+        panel.show(states, host.clips().any(this::insideClip), pickingKey);
     }
 
     // ---- panel events ------------------------------------------------------------------------------
@@ -200,7 +211,7 @@ public class ChromaEditController {
                 pickingKey = -1;
                 EditingActivity.Clip now = host.selectedClip();
                 if (now == clip && key >= 0) {
-                    setColor(key, argb);
+                    all(() -> setColor(key, argb));
                 } else {
                     refresh();
                 }

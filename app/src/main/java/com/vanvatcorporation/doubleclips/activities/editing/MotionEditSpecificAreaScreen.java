@@ -136,7 +136,7 @@ public class MotionEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             flowNoteOff.setVisibility(s.flowOn ? GONE : VISIBLE);
             methodGroup.check(methodButtons[s.blends ? 0 : 1].getId());
             flowNoteOn.setText(s.blends ? R.string.motion_blend_note_on : R.string.motion_flow_note_on);
-            if (!fpsField.hasFocus()) fpsField.setText(ClipOpticalFlow.format(s.fps));
+            if (!fpsField.hasFocus()) fpsField.setText(Float.isNaN(s.fps) ? "-" : ClipOpticalFlow.format(s.fps));
             exceedsNote.setVisibility(s.flowOn && s.exceedsProject ? VISIBLE : GONE);
             exceedsNote.setText(getContext().getString(R.string.motion_exceeds_project, s.projectFps));
 
@@ -145,7 +145,7 @@ public class MotionEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             blurNoteOff.setVisibility(s.blurOn ? GONE : VISIBLE);
             for (int p = 0; p < 2; p++) rows[p].set(s.values[p], s.modes[p], s.diamondsEnabled);
             directionGroup.check(directionButtons[s.direction.ordinal()].getId());
-            if (!passesField.hasFocus()) passesField.setText(String.valueOf(s.passes));
+            if (!passesField.hasFocus()) passesField.setText(s.passes < 1 ? "-" : String.valueOf(s.passes)); // 0: the clips differ
         } finally {
             suppress = false;
         }
@@ -386,6 +386,8 @@ public class MotionEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     private final class ParamRow {
         final int param;
         final LinearLayout view;
+        /** What the box said before anyone typed ("-" while several clips differ). */
+        private String said = "";
         final RulerSliderView slider;
         final EditText number;
         final ImageView diamond;
@@ -459,11 +461,11 @@ public class MotionEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             try {
                 typed = Float.parseFloat(number.getText().toString().trim().replace(',', '.'));
             } catch (NumberFormatException e) {
-                number.setText(format(slider.getValue()));
+                number.setText(said);
                 return;
             }
             float clamped = Math.round(Math.max(0f, Math.min(ClipMotionBlur.SCALE_MAX, typed)));   // whole numbers, like iOS
-            if (Math.abs(clamped - slider.getValue()) < 0.0005f) {
+            if (!"-".equals(said) && Math.abs(clamped - slider.getValue()) < 0.0005f) {
                 number.setText(format(clamped));
                 return;
             }
@@ -476,8 +478,8 @@ public class MotionEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         }
 
         void set(float value, ClipEditSpecificAreaScreen.KeyMode mode, boolean diamondEnabled) {
-            slider.setValue(value);
-            if (!number.hasFocus()) number.setText(format(value));
+            PanelClips.show(slider, number, value, 0f, ClipMotionBlur.SCALE_MAX, MotionEditSpecificAreaScreen::format);
+            said = Float.isNaN(value) ? "-" : format(value);
             setKeyMode(mode, diamondEnabled);
         }
 

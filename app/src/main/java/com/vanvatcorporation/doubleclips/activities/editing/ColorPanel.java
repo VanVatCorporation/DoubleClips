@@ -52,6 +52,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * The Adjust panel (toolbar: Adjust), CapCut's: Basic, HSL, Curves, Color wheel and Mask, all kept in the clip's {@link ColorGrade}. A
@@ -61,10 +63,12 @@ public final class ColorPanel {
 
     /** What the panel needs from the editor. */
     public interface Host {
-        EditingActivity.Clip selectedClip();
+        PanelClips clips();
+        default EditingActivity.Clip selectedClip() { return clips().shown(); }
         float currentTime();
         int frameRate();
-        List<EditingActivity.Clip> clips();
+        /** Every clip of the project. */
+        List<EditingActivity.Clip> projectClips();
         String projectPath();
         void requestRender();
         /** Records (and runs) one undo step. */
@@ -114,12 +118,13 @@ public final class ColorPanel {
             host.message(R.string.color_pick_clip);
             return;
         }
+        host.clips().forget();
         panel.open();
         refresh();
     }
 
     public void onSelectionChanged() {
-        if (!panel.isOpen() || host.selectedClip() == shown) return;
+        if (!panel.isOpen() || host.selectedClip() == shown && !host.clips().several()) return;
         letGo();
         if (supports(host.selectedClip())) refresh(); else panel.close();
     }
@@ -139,7 +144,7 @@ public final class ColorPanel {
     }
 
     public void refresh() {
-        if (!panel.isOpen()) return;
+        if (!panel.isOpen() || host.clips().busy()) return;
         EditingActivity.Clip clip = host.selectedClip();
         if (!supports(clip)) return;
         if (clip != shown) { shown = clip; pickedPoint = -1; }
@@ -152,8 +157,8 @@ public final class ColorPanel {
             final int p = i;
             pages.addView(choice(PAGES[i], i == page, () -> { page = p; refresh(); }));
         }
-        SwitchMaterial on = toggle(R.string.color_show, g.enabled, v -> edit(clip, v ? "Show Adjustments" : "Hide Adjustments", x -> x.enabled = v));
-        on.setEnabled(clip.colorGrade != null);
+        SwitchMaterial on = toggle(R.string.color_show, g.enabled && !mixed(x -> x.isNeutral() ? null : x.enabled), v -> edit(clip, v ? "Show Adjustments" : "Hide Adjustments", x -> x.enabled = v));
+        on.setEnabled(host.clips().any(c -> c.colorGrade != null));
         box.addView(on);
         switch (page) {
             case 0: basic(box, clip, g); break;
@@ -187,10 +192,19 @@ public final class ColorPanel {
 
     private void edit(EditingActivity.Clip clip, String name, Consumer<ColorGrade> change) {
         if (liveClip == clip) { clip.colorGrade = liveBefore; liveClip = null; }
-        ColorGrade made = now(clip);
-        change.accept(made);
-        put(Collections.singletonList(clip), name, made.isNeutral() ? null : made);
+        host.clips().each(() -> {
+            EditingActivity.Clip c = host.selectedClip();
+            ColorGrade made = now(c);
+            change.accept(made);
+            put(Collections.singletonList(c), name, made.isNeutral() ? null : made);
+        });
+        if (host.clips().several()) refresh();
     }
+
+    private boolean mixed(Function<ColorGrade, ?> value) { return host.clips().mixed(c -> value.apply(now(c))); }
+
+    /** The clips' number, NaN ("-") while they differ; {@code value} gives null for a grade that has none. */
+    private float number(Function<ColorGrade, Float> value) { return host.clips().number(c -> value.apply(now(c))); }
 
     /** One undo step that gives these clips this grade. */
     private void put(List<EditingActivity.Clip> clips, String name, ColorGrade grade) {
@@ -208,11 +222,14 @@ public final class ColorPanel {
     // ---- basic -----------------------------------------------------------------------------------
 
     private void basic(LinearLayout box, EditingActivity.Clip clip, ColorGrade g) {
-        box.addView(toggle(R.string.color_auto, g.auto != null, v -> {
+        box.addView(toggle(R.string.color_auto, g.auto != null && !mixed(x -> x.auto != null), v -> {
             if (!v) edit(clip, "Remove Auto Adjust", x -> x.auto = null);
-            else picture(clip, px -> { float[] a = ColorGrade.autoFor(now(clip).before("auto", px), 80); edit(clip, "Auto Adjust", x -> x.auto = a); });
+            else pictures(c -> c.colorGrade == null || c.colorGrade.auto == null, found -> edit(clip, "Auto Adjust", x -> {
+                int[] px = found.get(host.selectedClip());   // worked out from each clip's own picture
+                if (px != null) x.auto = ColorGrade.autoFor(now(host.selectedClip()).before("auto", px), 80);
+            }));
         }));
-        if (g.auto != null) box.addView(slider(clip, R.string.color_intensity, 0, 100, g.auto[0], "Auto Adjust Amount", (x, v) -> { if (x.auto != null) x.auto[0] = v; }));
+        if (g.auto != null) box.addView(slider(clip, R.string.color_intensity, 0, 100, x -> x.auto == null ? null : x.auto[0], "Auto Adjust Amount", (x, v) -> { if (x.auto != null) x.auto[0] = v; }));
 
         LinearLayout match = row();
         match.addView(label(R.string.color_match), weight());
@@ -221,26 +238,30 @@ public final class ColorPanel {
         match.addView(pick);
         if (g.match != null) match.addView(button(R.string.color_remove, () -> edit(clip, "Remove Color Match", x -> x.match = null)));
         box.addView(match);
-        if (g.match != null) box.addView(slider(clip, R.string.color_intensity, 0, 100, g.match[0], "Color Match Amount", (x, v) -> { if (x.match != null) x.match[0] = v; }));
+        if (g.match != null) box.addView(slider(clip, R.string.color_intensity, 0, 100, x -> x.match == null ? null : x.match[0], "Color Match Amount", (x, v) -> { if (x.match != null) x.match[0] = v; }));
 
-        box.addView(toggle(R.string.color_balance, g.balance != null, v -> {
+        box.addView(toggle(R.string.color_balance, g.balance != null && !mixed(x -> x.balance != null), v -> {
             if (!v) edit(clip, "Remove Color Correction", x -> x.balance = null);
-            else picture(clip, px -> { float[] a = ColorGrade.balanceFor(now(clip).before("balance", px), 80); edit(clip, "Color Correction", x -> x.balance = a); });
+            else pictures(c -> c.colorGrade == null || c.colorGrade.balance == null, found -> edit(clip, "Color Correction", x -> {
+                int[] px = found.get(host.selectedClip());
+                if (px != null) x.balance = ColorGrade.balanceFor(now(host.selectedClip()).before("balance", px), 80);
+            }));
         }));
-        if (g.balance != null) box.addView(slider(clip, R.string.color_intensity, 0, 100, g.balance[0], "Color Correction Amount", (x, v) -> { if (x.balance != null) x.balance[0] = v; }));
+        if (g.balance != null) box.addView(slider(clip, R.string.color_intensity, 0, 100, x -> x.balance == null ? null : x.balance[0], "Color Correction Amount", (x, v) -> { if (x.balance != null) x.balance[0] = v; }));
 
-        box.addView(toggle(R.string.color_hdr, g.hdr != null, v -> edit(clip, v ? "Convert HDR" : "Remove HDR Conversion", x -> x.hdr = v ? new ColorGrade.Hdr() : null)));
+        box.addView(toggle(R.string.color_hdr, g.hdr != null && !mixed(x -> x.hdr != null), v -> edit(clip, v ? "Convert HDR" : "Remove HDR Conversion", x -> { if (v != (x.hdr != null)) x.hdr = v ? new ColorGrade.Hdr() : null; })));
         if (g.hdr != null) {
+            final boolean hdrs = mixed(x -> x.hdr == null ? null : x.hdr.from);
             LinearLayout from = strip(box);
-            from.addView(choice("HLG → Rec. 709", "hlg".equals(g.hdr.from), () -> edit(clip, "HDR Color Space", x -> x.hdr.from = "hlg")));
-            from.addView(choice("PQ → Rec. 709", "pq".equals(g.hdr.from), () -> edit(clip, "HDR Color Space", x -> x.hdr.from = "pq")));
-            box.addView(slider(clip, R.string.color_opacity, 0, 100, g.hdr.opacity, "HDR Opacity", (x, v) -> { if (x.hdr != null) x.hdr.opacity = v; }));
-            box.addView(slider(clip, R.string.color_nits, 200, 4000, g.hdr.nits, "HDR Peak Brightness", (x, v) -> { if (x.hdr != null) x.hdr.nits = v; }));
+            from.addView(choice("HLG → Rec. 709", !hdrs && "hlg".equals(g.hdr.from), () -> edit(clip, "HDR Color Space", x -> { if (x.hdr != null) x.hdr.from = "hlg"; })));
+            from.addView(choice("PQ → Rec. 709", !hdrs && "pq".equals(g.hdr.from), () -> edit(clip, "HDR Color Space", x -> { if (x.hdr != null) x.hdr.from = "pq"; })));
+            box.addView(slider(clip, R.string.color_opacity, 0, 100, x -> x.hdr == null ? null : (float) x.hdr.opacity, "HDR Opacity", (x, v) -> { if (x.hdr != null) x.hdr.opacity = v; }));
+            box.addView(slider(clip, R.string.color_nits, 200, 4000, x -> x.hdr == null ? null : (float) x.hdr.nits, "HDR Peak Brightness", (x, v) -> { if (x.hdr != null) x.hdr.nits = v; }));
         }
 
         LinearLayout lut = row();
         TextView title = label(0);
-        title.setText(g.lut == null ? "LUT" : "LUT: " + g.lut.name);
+        title.setText(g.lut == null ? "LUT" : "LUT: " + (mixed(x -> x.lut == null ? "" : x.lut.name) ? "-" : g.lut.name));
         lut.addView(title, weight());
         lut.addView(button(R.string.color_import_cube, () -> host.pickFile("*/*", uri -> background(() -> readCube(uri), made -> {
             if (made == null) host.message(R.string.color_bad_cube); else edit(clip, "Import LUT", x -> x.lut = made);
@@ -248,8 +269,8 @@ public final class ColorPanel {
         if (g.lut != null) lut.addView(button(R.string.color_remove, () -> edit(clip, "Remove LUT", x -> x.lut = null)));
         box.addView(lut);
         if (g.lut != null) {
-            box.addView(slider(clip, R.string.color_intensity, 0, 100, g.lut.amount, "LUT Intensity", (x, v) -> { if (x.lut != null) x.lut.amount = v; }));
-            box.addView(toggle(R.string.color_skin, g.lut.protectSkin, v -> edit(clip, "Protect Skin Tone", x -> { if (x.lut != null) x.lut.protectSkin = v; })));
+            box.addView(slider(clip, R.string.color_intensity, 0, 100, x -> x.lut == null ? null : (float) x.lut.amount, "LUT Intensity", (x, v) -> { if (x.lut != null) x.lut.amount = v; }));
+            box.addView(toggle(R.string.color_skin, g.lut.protectSkin && !mixed(x -> x.lut == null ? null : x.lut.protectSkin), v -> edit(clip, "Protect Skin Tone", x -> { if (x.lut != null) x.lut.protectSkin = v; })));
         }
         int[] names = {R.string.color_temp, R.string.color_tint, R.string.color_saturation, R.string.color_exposure, R.string.color_contrast,
                 R.string.color_highlight, R.string.color_shadow, R.string.color_whites, R.string.color_blacks, R.string.color_brilliance,
@@ -271,14 +292,14 @@ public final class ColorPanel {
         List<String> names = new ArrayList<>();
         List<EditingActivity.Clip> others = new ArrayList<>();
         names.add(context.getString(R.string.color_import_picture));
-        for (EditingActivity.Clip c : host.clips()) if (c != clip && supports(c)) {
+        for (EditingActivity.Clip c : host.projectClips()) if (c != clip && supports(c)) {
             others.add(c);
             names.add(String.format(Locale.US, "%s  (%.1fs)", c.getClipName(), c.startTime));
         }
-        Consumer<int[]> take = ref -> picture(clip, own -> {
-            float[] m = ColorGrade.matchFor(now(clip).before("match", own), ref, 80);
-            edit(clip, "Color Match", x -> x.match = m);
-        });
+        Consumer<int[]> take = ref -> pictures(c -> true, found -> edit(clip, "Color Match", x -> {
+            int[] own = found.get(host.selectedClip());
+            if (own != null) x.match = ColorGrade.matchFor(now(host.selectedClip()).before("match", own), ref, 80);
+        }));
         new AlertDialog.Builder(context).setTitle(R.string.color_match).setItems(names.toArray(new String[0]), (d, i) -> {
             if (i > 0) {
                 EditingActivity.Clip c = others.get(i - 1);
@@ -327,7 +348,7 @@ public final class ColorPanel {
         String[] undo = {"HSL Hue", "HSL Saturation", "HSL Brightness"};
         for (int i = 0; i < 3; i++) {
             final int at = hue * 3 + i;
-            box.addView(slider(clip, names[i], -100, 100, g.hsl == null ? 0 : g.hsl[at], undo[i], (x, v) -> {
+            box.addView(slider(clip, names[i], -100, 100, x -> x.hsl == null ? 0f : x.hsl[at], undo[i], (x, v) -> {
                 if (x.hsl == null) x.hsl = new float[24];
                 x.hsl[at] = v;
             }));
@@ -366,6 +387,7 @@ public final class ColorPanel {
             final int c = i;
             channels.addView(choice(names[i], i == channel, () -> { channel = c; pickedPoint = -1; refresh(); }));
         }
+        if (mixed(x -> Arrays.toString(points(x, channel)))) box.addView(label(R.string.several_differ));
         CurveView graph = new CurveView(clip, points(g, channel));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(260), dp(260));
         p.gravity = Gravity.CENTER_HORIZONTAL;
@@ -529,13 +551,14 @@ public final class ColorPanel {
         int[] names = logWheels ? new int[]{R.string.color_shadows, R.string.color_middle_tone, R.string.color_highlights, R.string.color_offset}
                 : new int[]{R.string.color_shadows, R.string.color_middle_grey, R.string.color_tint, R.string.color_offset};
         final boolean log = logWheels;
+        if (mixed(x -> { float[] a = log ? x.log : x.primary; return Arrays.toString(a == null ? new float[16] : a); })) box.addView(label(R.string.several_differ));
         float[] v = log ? g.log : g.primary;
         for (int i = 0; i < 4; i += 2) {
             LinearLayout r = row();
             for (int k = i; k < i + 2; k++) r.addView(wheel(clip, names[k], k, log, v == null ? new float[16] : v), weight());
             box.addView(r);
         }
-        box.addView(slider(clip, R.string.color_intensity, 0, 100, g.wheels, "Color Wheel Intensity", (x, a) -> x.wheels = a));
+        box.addView(slider(clip, R.string.color_intensity, 0, 100, x -> (float) x.wheels, "Color Wheel Intensity", (x, a) -> x.wheels = a));
         strip(box).addView(button(R.string.color_reset_all, () -> edit(clip, "Reset Color Wheels", x -> { if (log) x.log = null; else x.primary = null; })));
     }
 
@@ -650,25 +673,26 @@ public final class ColorPanel {
 
     private void mask(LinearLayout box, EditingActivity.Clip clip, ColorGrade g) {
         box.addView(label(R.string.color_mask_hint));
+        final boolean kindsDiffer = mixed(x -> x.mask == null ? 0 : x.mask.kind());
         LinearLayout kinds = strip(box);
-        kinds.addView(choice(R.string.color_none, g.mask == null, () -> edit(clip, "Remove Adjust Mask", x -> x.mask = null)));
+        kinds.addView(choice(R.string.color_none, !kindsDiffer && g.mask == null, () -> edit(clip, "Remove Adjust Mask", x -> x.mask = null)));
         int[] names = {R.string.color_linear, R.string.color_mirror, R.string.color_circle, R.string.color_rectangle};
         for (int i = 0; i < 4; i++) {
             String type = ColorGrade.Mask.TYPES[i];
-            kinds.addView(choice(names[i], g.mask != null && g.mask.kind() == i + 1, () -> edit(clip, "Adjust Mask", x -> {
+            kinds.addView(choice(names[i], !kindsDiffer && g.mask != null && g.mask.kind() == i + 1, () -> edit(clip, "Adjust Mask", x -> {
                 if (x.mask == null) x.mask = new ColorGrade.Mask();
                 x.mask.type = type;
             })));
         }
         ColorGrade.Mask m = g.mask;
         if (m == null) return;
-        box.addView(slider(clip, R.string.color_x, 0, 100, m.x * 100, "Adjust Mask Position", (x, v) -> { if (x.mask != null) x.mask.x = v / 100; }));
-        box.addView(slider(clip, R.string.color_y, 0, 100, m.y * 100, "Adjust Mask Position", (x, v) -> { if (x.mask != null) x.mask.y = v / 100; }));
-        if (m.kind() >= 3) box.addView(slider(clip, R.string.color_width, 1, 200, m.w * 100, "Adjust Mask Size", (x, v) -> { if (x.mask != null) x.mask.w = v / 100; }));
-        if (m.kind() >= 2) box.addView(slider(clip, R.string.color_height, 1, 200, m.h * 100, "Adjust Mask Size", (x, v) -> { if (x.mask != null) x.mask.h = v / 100; }));
-        box.addView(slider(clip, R.string.color_rotation, -180, 180, m.rotation, "Adjust Mask Rotation", (x, v) -> { if (x.mask != null) x.mask.rotation = v; }));
-        box.addView(slider(clip, R.string.color_feather, 0, 100, m.feather, "Adjust Mask Feather", (x, v) -> { if (x.mask != null) x.mask.feather = v; }));
-        box.addView(toggle(R.string.color_invert, m.invert, v -> edit(clip, "Invert Adjust Mask", x -> { if (x.mask != null) x.mask.invert = v; })));
+        box.addView(slider(clip, R.string.color_x, 0, 100, x -> x.mask == null ? null : x.mask.x * 100, "Adjust Mask Position", (x, v) -> { if (x.mask != null) x.mask.x = v / 100; }));
+        box.addView(slider(clip, R.string.color_y, 0, 100, x -> x.mask == null ? null : x.mask.y * 100, "Adjust Mask Position", (x, v) -> { if (x.mask != null) x.mask.y = v / 100; }));
+        if (m.kind() >= 3) box.addView(slider(clip, R.string.color_width, 1, 200, x -> x.mask == null ? null : x.mask.w * 100, "Adjust Mask Size", (x, v) -> { if (x.mask != null) x.mask.w = v / 100; }));
+        if (m.kind() >= 2) box.addView(slider(clip, R.string.color_height, 1, 200, x -> x.mask == null ? null : x.mask.h * 100, "Adjust Mask Size", (x, v) -> { if (x.mask != null) x.mask.h = v / 100; }));
+        box.addView(slider(clip, R.string.color_rotation, -180, 180, x -> x.mask == null ? null : (float) x.mask.rotation, "Adjust Mask Rotation", (x, v) -> { if (x.mask != null) x.mask.rotation = v; }));
+        box.addView(slider(clip, R.string.color_feather, 0, 100, x -> x.mask == null ? null : (float) x.mask.feather, "Adjust Mask Feather", (x, v) -> { if (x.mask != null) x.mask.feather = v; }));
+        box.addView(toggle(R.string.color_invert, m.invert && !mixed(x -> x.mask == null ? null : x.mask.invert), v -> edit(clip, "Invert Adjust Mask", x -> { if (x.mask != null) x.mask.invert = v; })));
     }
 
     // ---- apply to all, presets -------------------------------------------------------------------
@@ -682,7 +706,7 @@ public final class ColorPanel {
         LinearLayout r = strip(box);
         MaterialButton all = button(R.string.color_apply_all, () -> {
             List<EditingActivity.Clip> clips = new ArrayList<>();
-            for (EditingActivity.Clip c : host.clips()) if (supports(c)) clips.add(c);
+            for (EditingActivity.Clip c : host.projectClips()) if (supports(c)) clips.add(c);
             put(clips, "Apply Adjustments To All", clip.colorGrade);
         });
         MaterialButton save = button(R.string.color_save_preset, () -> {
@@ -703,8 +727,10 @@ public final class ColorPanel {
                     }).show();
         });
         MaterialButton presets = button(R.string.color_presets, () -> presetMenu(clip));
-        MaterialButton reset = button(R.string.color_reset_adjust, () -> put(Collections.singletonList(clip), "Reset Adjustments", null));
+        MaterialButton reset = button(R.string.color_reset_adjust, () -> put(host.clips().all(), "Reset Adjustments", null));
         for (MaterialButton b : new MaterialButton[]{all, save, reset}) b.setEnabled(clip.colorGrade != null);
+        reset.setEnabled(host.clips().any(c -> c.colorGrade != null));
+        if (host.clips().several()) all.setVisibility(View.GONE);   // whose adjustments would it be?
         presets.setEnabled(!presetFiles().isEmpty());
         for (MaterialButton b : new MaterialButton[]{all, save, presets, reset}) r.addView(b);
     }
@@ -720,7 +746,7 @@ public final class ColorPanel {
                             try (InputStream in = new FileInputStream(files.get(i))) {
                                 ColorGrade g = GSON.fromJson(new String(readAll(in, 4_000_000), StandardCharsets.UTF_8), ColorGrade.class);
                                 if (g == null) throw new IOException("empty");
-                                put(Collections.singletonList(clip), "Preset " + names[i], g);
+                                put(host.clips().all(), "Preset " + names[i], g);
                             } catch (IOException | RuntimeException e) {
                                 host.message(R.string.color_preset_bad);
                             }
@@ -759,10 +785,35 @@ public final class ColorPanel {
         }, "adjust").start();
     }
 
-    private void picture(EditingActivity.Clip clip, Consumer<int[]> then) { pictureAt(clip, local(clip), then); }
+    /** The picture of every selected clip that {@code wanted} says; one that can't be read is left out. */
+    private void pictures(Predicate<EditingActivity.Clip> wanted, Consumer<Map<EditingActivity.Clip, int[]>> then) {
+        List<EditingActivity.Clip> clips = host.clips().all();
+        clips.removeIf(c -> !wanted.test(c));
+        nextPicture(clips, 0, new java.util.IdentityHashMap<>(), then);
+    }
+
+    private void nextPicture(List<EditingActivity.Clip> clips, int at, Map<EditingActivity.Clip, int[]> found, Consumer<Map<EditingActivity.Clip, int[]>> then) {
+        if (at >= clips.size()) {
+            if (!found.isEmpty()) then.accept(found);
+            else { host.message(R.string.color_no_picture); refresh(); }
+            return;
+        }
+        EditingActivity.Clip c = clips.get(at);
+        read(c, inside(c) || clips.size() == 1 ? local(c) : c.duration / 2, px -> {
+            if (px != null) found.put(c, px);
+            nextPicture(clips, at + 1, found, then);
+        });
+    }
 
     /** A small copy of what the clip's own footage shows at a clip-local time; says so when it can't be read. */
     private void pictureAt(EditingActivity.Clip clip, double at, Consumer<int[]> then) {
+        read(clip, at, px -> {
+            if (px != null) then.accept(px);
+            else { host.message(R.string.color_no_picture); refresh(); }
+        });
+    }
+
+    private void read(EditingActivity.Clip clip, double at, Consumer<int[]> then) {
         final String path = clip.getAbsolutePath(host.projectPath());
         final double source = clip.playsBackwards() ? clip.originalDuration - clip.endClipTrim - clip.timeMap().sourceOffset(at)
                 : clip.startClipTrim + clip.timeMap().sourceOffset(at);
@@ -782,10 +833,7 @@ public final class ColorPanel {
                 return false;
             });
             return got > 0 ? out : null;
-        }, px -> {
-            if (px != null) then.accept(px);
-            else { host.message(R.string.color_no_picture); refresh(); }
-        });
+        }, then);
     }
 
     private static int[] pixels(Bitmap b) {
@@ -811,8 +859,11 @@ public final class ColorPanel {
 
     /** A slider that can be keyframed: name, reset, ruler, number and the keyframe diamond. */
     private View keyed(EditingActivity.Clip clip, String key, int title, ColorGrade g) {
-        Row r = new Row(clip, title, ColorGrade.min(key), 100, g.at(key, local(clip)), "Change " + ColorGrade.title(key), (x, v) -> x.change(key, local(clip), v, near()));
-        if (g.get(key) != 0 || g.isKeyed(key)) {
+        Row r = new Row(clip, title, ColorGrade.min(key), 100, host.clips().number(c -> now(c).at(key, local(c))), "Change " + ColorGrade.title(key), (x, v) -> {
+            EditingActivity.Clip c = host.selectedClip();   // each clip at its own time; a keyed one takes part only under the playhead
+            if (c == clip || !x.isKeyed(key) || inside(c)) x.change(key, local(c), v, near());
+        });
+        if (host.clips().any(c -> now(c).get(key) != 0 || now(c).isKeyed(key))) {
             TextView reset = new TextView(context);
             reset.setText("↺");
             reset.setTextSize(18f);
@@ -825,37 +876,44 @@ public final class ColorPanel {
         ImageView diamond = new ImageView(context);
         diamond.setPadding(dp(5), dp(5), dp(5), dp(5));
         diamond.setOnClickListener(v -> {
-            double at = local(clip);
-            edit(clip, ColorGrade.title(key) + " Keyframe", x -> {
+            host.clips().toggleKeys(this::inside, c -> now(c).keyAt(key, local(c), near()) >= 0, () -> edit(clip, ColorGrade.title(key) + " Keyframe", x -> {
+                double at = local(host.selectedClip());
                 int i = x.keyAt(key, at, near());
                 if (i >= 0) x.removeKey(key, i); else x.putKey(key, at, x.at(key, at), near());
-            });
+            }));
+            refresh();
         });
         r.line.addView(diamond, new LinearLayout.LayoutParams(dp(36), dp(36)));
         Runnable state = () -> {
-            ColorGrade c = clip.colorGrade == null ? new ColorGrade() : clip.colorGrade;
-            boolean on = c.keyAt(key, local(clip), near()) >= 0;
-            diamond.setImageResource(on ? R.drawable.ic_key_on : c.isKeyed(key) ? R.drawable.ic_key_animated : R.drawable.ic_key_off);
-            diamond.setImageTintList(ColorStateList.valueOf(c.isKeyed(key) ? context.getColor(R.color.keyframe_active) : secondary()));
-            diamond.setEnabled(inside(clip));
-            diamond.setAlpha(inside(clip) ? 1f : 0.3f);
-            if (c.isKeyed(key)) r.show(c.at(key, local(clip)));
+            ClipEditSpecificAreaScreen.KeyMode mode = host.clips().keyMode(this::inside, c -> !now(c).isKeyed(key) ? ClipEditSpecificAreaScreen.KeyMode.OFF
+                    : now(c).keyAt(key, local(c), near()) >= 0 ? ClipEditSpecificAreaScreen.KeyMode.ON_KEY : ClipEditSpecificAreaScreen.KeyMode.ANIMATED);
+            boolean keyed = mode != ClipEditSpecificAreaScreen.KeyMode.OFF, here = host.clips().any(this::inside);
+            diamond.setImageResource(mode == ClipEditSpecificAreaScreen.KeyMode.ON_KEY ? R.drawable.ic_key_on : keyed ? R.drawable.ic_key_animated : R.drawable.ic_key_off);
+            diamond.setImageTintList(ColorStateList.valueOf(keyed ? context.getColor(R.color.keyframe_active) : secondary()));
+            diamond.setEnabled(here);
+            diamond.setAlpha(here ? 1f : 0.3f);
+            if (keyed) r.show(host.clips().number(c -> now(c).at(key, local(c))));
         };
         state.run();
         followers.add(state);
         return r.view;
     }
 
-    private View slider(EditingActivity.Clip clip, int title, float min, float max, float value, String undo, Set set) {
-        return new Row(clip, title, min, max, value, undo, set).view;
+    private View slider(EditingActivity.Clip clip, int title, float min, float max, Function<ColorGrade, Float> value, String undo, Set set) {
+        return new Row(clip, title, min, max, number(value), undo, set).view;
     }
 
     private final class Row {
         final LinearLayout view, head, line;
         final RulerSliderView ruler;
         final EditText number;
+        private final float min, max;
+        /** What the box said before anyone typed. */
+        private String said;
 
         Row(EditingActivity.Clip clip, int title, float min, float max, float value, String undo, Set set) {
+            this.min = min;
+            this.max = max;
             view = new LinearLayout(context);
             view.setOrientation(LinearLayout.VERTICAL);
             head = row();
@@ -867,7 +925,6 @@ public final class ColorPanel {
             ruler = new RulerSliderView(context);
             ruler.setContentDescription(context.getString(title));
             ruler.setRange(min, max);
-            ruler.setValue(value);
             number = new EditText(context);
             number.setBackground(null);
             number.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
@@ -877,21 +934,21 @@ public final class ColorPanel {
             number.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_SIGNED);
             number.setImeOptions(EditorInfo.IME_ACTION_DONE);
             number.setSelectAllOnFocus(true);
-            number.setText(String.valueOf(Math.round(value)));
+            show(value);
             ruler.setListener(new RulerSliderView.Listener() {
                 @Override public void onStart() {}
                 @Override public void onChanging(float v) {
                     number.setText(String.valueOf(Math.round(v)));
                     live(clip, x -> set.to(x, Math.round(v)));
                 }
-                @Override public void onCommit(float v) { edit(clip, undo, x -> set.to(x, Math.round(v))); }
+                @Override public void onCommit(float v) { said = String.valueOf(Math.round(v)); edit(clip, undo, x -> set.to(x, Math.round(v))); }
             });
             Runnable typed = () -> {
                 try {
                     int v = Math.round(Math.max(min, Math.min(max, Integer.parseInt(number.getText().toString().trim()))));
-                    if (v != Math.round(ruler.getValue())) { ruler.setValue(v); edit(clip, undo, x -> set.to(x, v)); }
+                    if (!String.valueOf(v).equals(said)) { show(v); edit(clip, undo, x -> set.to(x, v)); }
                 } catch (NumberFormatException ignored) { /* not a number: the value stays */ }
-                number.setText(String.valueOf(Math.round(ruler.getValue())));
+                number.setText(said);
             };
             number.setOnEditorActionListener((v, action, event) -> {
                 if (action == EditorInfo.IME_ACTION_DONE) number.clearFocus();
@@ -905,8 +962,8 @@ public final class ColorPanel {
         }
 
         void show(float v) {
-            ruler.setValue(v);
-            if (!number.hasFocus()) number.setText(String.valueOf(Math.round(v)));
+            PanelClips.show(ruler, number, v, min, max, n -> String.valueOf(Math.round(n)));
+            said = Float.isNaN(v) ? "-" : String.valueOf(Math.round(v));
         }
     }
 

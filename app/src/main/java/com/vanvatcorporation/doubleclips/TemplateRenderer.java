@@ -162,7 +162,6 @@ public final class TemplateRenderer {
             }
 
             // 3. The user's media into the replaceable clips.
-            final int canvasW = settings.getVideoWidth(), canvasH = settings.getVideoHeight();
             final boolean stretch = settings.isStretchToFull();
             Map<String, String> copiedBySource = new HashMap<>();          // one copy per distinct source: a group shares its file
             for (int i = 0; i < info.slots.size(); i++) {
@@ -184,7 +183,7 @@ public final class TemplateRenderer {
 
                 clip.type = isVideo ? EditingActivity.ClipType.VIDEO : EditingActivity.ClipType.IMAGE;
                 clip.adoptMedia(name);
-                ClipBoxMath.retarget(clip, media.width, media.height, canvasW, canvasH, stretch);
+                ClipBoxMath.retarget(clip, media.width, media.height, stretch);
 
                 float target = (float) info.slots.get(i).duration;
                 if (isVideo) {

@@ -84,6 +84,9 @@ public final class RulerSliderView extends View {
         invalidate();
     }
 
+    public float getMin() { return min; }
+    public float getMax() { return max; }
+
     public float getValue() {
         return value;
     }

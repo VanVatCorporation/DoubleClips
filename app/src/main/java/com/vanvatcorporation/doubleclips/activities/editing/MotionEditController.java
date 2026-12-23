@@ -27,7 +27,8 @@ import java.util.List;
 public class MotionEditController {
 
     public interface Host {
-        EditingActivity.Clip selectedClip();
+        PanelClips clips();
+        default EditingActivity.Clip selectedClip() { return clips().shown(); }
         float currentTime();
         int frameRate();
         /** Easing of a new keyframe. */
@@ -50,17 +51,26 @@ public class MotionEditController {
         this.host = host;
         panel.onOpen.add(this::refresh);
         panel.setListener(new MotionEditSpecificAreaScreen.Listener() {
-            @Override public void onOpticalFlow(boolean on) { setOpticalFlow(on); }
-            @Override public void onBlend(boolean blend) { setBlend(blend); }
-            @Override public void onFps(float fps) { setFps(fps); }
-            @Override public void onMotionBlur(boolean on) { setMotionBlur(on); }
-            @Override public void onDirection(ClipMotionBlur.Direction direction) { setDirection(direction); }
-            @Override public void onPasses(int passes) { setPasses(passes); }
+            @Override public void onOpticalFlow(boolean on) { all(() -> setOpticalFlow(on)); }
+            @Override public void onBlend(boolean blend) { all(() -> setBlend(blend)); }
+            @Override public void onFps(float fps) { all(() -> setFps(fps)); }
+            @Override public void onMotionBlur(boolean on) { all(() -> setMotionBlur(on)); }
+            @Override public void onDirection(ClipMotionBlur.Direction direction) { all(() -> setDirection(direction)); }
+            @Override public void onPasses(int passes) { all(() -> setPasses(passes)); }
             @Override public void onValueStart() { begin(); }
             @Override public void onValueChanging(int param, float value) { liveValue(param, value); }
-            @Override public void onValueCommit(int param, float value) { commitValue(param, value); }
-            @Override public void onDiamond(int param) { toggleKeyframe(param); }
+            @Override public void onValueCommit(int param, float value) { all(() -> commitValue(param, value)); }
+            @Override public void onDiamond(int param) {
+                host.clips().toggleKeys(c -> insideClip(c) && c.hasMotionBlur(), c -> c.keyframes.keyframeIndex(snappedLocal(c), SLIDERS[param]) >= 0,
+                        () -> toggleKeyframe(param));
+                refresh();
+            }
         });
+    }
+
+    private void all(Runnable edit) {
+        host.clips().each(edit);
+        refresh();
     }
 
     /** Motion works on video clips (it needs frames to follow). */
@@ -83,6 +93,7 @@ public class MotionEditController {
             host.message(R.string.motion_video_only);
             return;
         }
+        host.clips().forget();
         panel.open();
     }
 
@@ -103,7 +114,7 @@ public class MotionEditController {
     }
 
     public void refresh() {
-        if (!isOpen()) return;
+        if (!isOpen() || host.clips().busy()) return;
         EditingActivity.Clip clip = host.selectedClip();
         if (!supports(clip)) return;
 
@@ -111,20 +122,19 @@ public class MotionEditController {
         s.projectFps = host.frameRate();
         s.flowOn = clip.hasOpticalFlow();
         s.blends = clip.opticalFlow != null && clip.opticalFlow.blends();
-        s.fps = clip.opticalFlow != null ? clip.opticalFlow.effectiveFps() : ClipOpticalFlow.DEFAULT_FPS;
+        s.fps = clip.opticalFlow == null ? ClipOpticalFlow.DEFAULT_FPS : host.clips().number(c -> c.hasOpticalFlow() ? c.opticalFlow.effectiveFps() : c == clip ? clip.opticalFlow.effectiveFps() : null);
         s.exceedsProject = clip.opticalFlow != null && clip.opticalFlow.exceedsProject(host.frameRate());
         s.blurOn = clip.hasMotionBlur();
         s.direction = clip.motionBlur != null ? clip.motionBlur.direction() : ClipMotionBlur.Direction.BOTH;
-        s.passes = clip.motionBlur != null ? clip.motionBlur.effectivePasses() : 1;
-        float local = localTime(clip);
+        s.passes = clip.motionBlur == null ? 1 : host.clips().mixed(c -> c.hasMotionBlur() ? c.motionBlur.effectivePasses() : null) ? 0 : clip.motionBlur.effectivePasses();
         for (int p = 0; p < 2; p++) {
             ValueType type = SLIDERS[p];
-            s.values[p] = Math.round(valueAt(clip, type, clip.startTime + local));
-            s.modes[p] = clip.keyframes == null || !clip.keyframes.isAnimated(type) ? ClipEditSpecificAreaScreen.KeyMode.OFF
-                    : (clip.keyframes.keyframeIndex(local, type) >= 0 ? ClipEditSpecificAreaScreen.KeyMode.ON_KEY
+            s.values[p] = host.clips().number(c -> c == clip || c.hasMotionBlur() ? (float) Math.round(valueAt(c, type, c.startTime + localTime(c))) : null);
+            s.modes[p] = host.clips().keyMode(this::insideClip, c -> c.keyframes == null || !c.keyframes.isAnimated(type) ? ClipEditSpecificAreaScreen.KeyMode.OFF
+                    : c.keyframes.keyframeIndex(localTime(c), type) >= 0 ? ClipEditSpecificAreaScreen.KeyMode.ON_KEY
                     : ClipEditSpecificAreaScreen.KeyMode.ANIMATED);
         }
-        s.diamondsEnabled = insideClip(clip);
+        s.diamondsEnabled = host.clips().any(this::insideClip);
         panel.show(s);
     }
 
@@ -203,7 +213,7 @@ public class MotionEditController {
 
     private void commitValue(int param, float value) {
         EditingActivity.Clip clip = host.selectedClip();
-        if (!supports(clip)) return;
+        if (!supports(clip) || host.clips().busy() && !clip.hasMotionBlur()) return;
         if (gestureBefore == null) begin();
         applyValue(clip, param, value);
         finish(clip);

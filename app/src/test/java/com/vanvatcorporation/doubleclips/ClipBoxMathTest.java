@@ -1,78 +1,64 @@
 package com.vanvatcorporation.doubleclips;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
 
 import com.vanvatcorporation.doubleclips.activities.EditingActivity;
 
 import org.junit.Test;
 
+/** Somebody's media in a template's clip: the frame stays the template's, the picture is cut to it ({@link FrameFill}). */
 public class ClipBoxMathTest {
 
     private static EditingActivity.Clip clip(int w, int h) {
         return new EditingActivity.Clip("a.mp4", 0f, 2f, 0, EditingActivity.ClipType.VIDEO, true, w, h);
     }
 
-    private static double[] centre(EditingActivity.Clip c, EditingActivity.VideoProperties p) {
-        return ClipBoxMath.center(p, c.width, c.height, 1080, 1920, false);
-    }
-
-    private static void assertKeepsCentre(EditingActivity.Clip c, int mediaW, int mediaH) {
-        double[] before = centre(c, c.videoProperties);
-        ClipBoxMath.retarget(c, mediaW, mediaH, 1080, 1920, false);
-        double[] after = centre(c, c.videoProperties);
-        assertEquals(before[0], after[0], 0.01);
-        assertEquals(before[1], after[1], 0.01);
-    }
-
-    @Test public void coverCoversTheOldBox() {
-        int[] size = ClipBoxMath.coverSize(1080, 1920, 1920, 1080);    // a landscape video into a portrait box
-        assertTrue(size[0] >= 1080 && size[1] >= 1920);
-        assertEquals(1920, size[1]);
-        assertEquals(3413, size[0]);
-    }
-
-    @Test public void plainClipKeepsItsCentre() {
-        EditingActivity.Clip c = clip(1080, 1920);
+    @Test public void theFrameItsPlaceAndItsKeyframesStay() {
+        EditingActivity.Clip c = clip(3500, 2333);
         c.videoProperties.valuePosX = 40;
-        c.videoProperties.valuePosY = -25;
-        assertKeepsCentre(c, 1920, 1080);
-    }
-
-    @Test public void scaledRotatedClipWithAPivotKeepsItsCentre() {
-        EditingActivity.Clip c = clip(800, 600);
-        c.videoProperties.valueScaleX = 0.6f;
-        c.videoProperties.valueScaleY = 0.45f;
-        c.videoProperties.valueRot = 30f;
-        c.videoProperties.valuePivotX = 0.2f;
-        c.videoProperties.valuePivotY = 0.7f;
-        c.videoProperties.valuePosX = 120;
-        c.videoProperties.valuePosY = 340;
-        assertKeepsCentre(c, 3000, 4000);
-    }
-
-    @Test public void everyKeyframeKeepsItsCentreToo() {
-        EditingActivity.Clip c = clip(1080, 1920);
         EditingActivity.VideoProperties k = new EditingActivity.VideoProperties();
         k.valuePosX = 200;
-        k.valuePosY = 80;
-        k.valueScaleX = 1.4f;
-        k.valueScaleY = 1.4f;
-        k.valueRot = 12f;
         c.keyframes.keyframes.add(new EditingActivity.Keyframe(1f, k, EditingActivity.EasingType.LINEAR));
-        double[] before = centre(c, k);
-        ClipBoxMath.retarget(c, 1920, 1080, 1080, 1920, false);
-        double[] after = centre(c, k);
-        assertEquals(before[0], after[0], 0.01);
-        assertEquals(before[1], after[1], 0.01);
+        ClipBoxMath.retarget(c, 1080, 2336, false);
+        assertEquals(3500, c.width);
+        assertEquals(2333, c.height);
+        assertEquals(40, c.videoProperties.valuePosX, 1e-6);
+        assertEquals(200, c.keyframes.keyframes.get(0).value.valuePosX, 1e-6);
+        float[] w = FrameFill.window(FrameFill.of(c), 1f, 0f, 0f);
+        assertEquals(1f, w[0], 1e-6);
+        assertEquals((2336 / 1080.0) * (3500 / 2333.0), w[1], 1e-4);   // a tall picture is cut above and below
     }
 
-    @Test public void stretchToFitOnlyChangesTheSize() {
+    @Test public void theCropWorksOnTopAndStopsAtTheEdges() {
+        EditingActivity.Clip c = clip(1080, 1920);
+        ClipBoxMath.retarget(c, 1920, 1080, false);
+        float[] w = FrameFill.window(FrameFill.of(c), 2f, 1f, -1f);
+        assertEquals(1, 0.5 + w[2] + 0.5 / w[0], 1e-5);
+        assertEquals(0, 0.5 + w[3] - 0.5 / w[1], 1e-5);
+    }
+
+    @Test public void aCopyKeepsTheCut() {
+        EditingActivity.Clip c = clip(1080, 1920);
+        ClipBoxMath.retarget(c, 1920, 1080, false);
+        EditingActivity.Clip copy = new EditingActivity.Clip(c);
+        assertEquals(1920, copy.mediaWidth);
+        assertEquals(1080, copy.mediaHeight);
+    }
+
+    @Test public void theSameShapeIsNotCut() {
+        EditingActivity.Clip c = clip(1920, 1080);
+        ClipBoxMath.retarget(c, 3840, 2160, false);
+        assertArrayEquals(new float[]{1f, 1f}, FrameFill.of(c), 0f);
+    }
+
+    @Test public void stretchToFitTakesTheMediasSize() {
         EditingActivity.Clip c = clip(1080, 1920);
         c.videoProperties.valuePosX = 10;
-        ClipBoxMath.retarget(c, 640, 360, 1080, 1920, true);
+        ClipBoxMath.retarget(c, 640, 360, true);
         assertEquals(640, c.width);
         assertEquals(360, c.height);
+        assertEquals(0, c.mediaWidth);
         assertEquals(10, c.videoProperties.valuePosX, 1e-6);
     }
 }

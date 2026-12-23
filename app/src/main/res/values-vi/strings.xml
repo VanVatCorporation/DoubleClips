@@ -274,6 +274,18 @@
     <string name="let_viewers_comment">Cho phép mọi người bình luận</string>
     <string name="comments_turned_off">Bình luận đã bị tắt</string>
     <string name="let_viewers_edit">Cho phép mọi người chỉnh sửa mẫu này</string>
+    <string name="edit_with_resources">Chỉnh sửa với tài nguyên của tôi</string>
+    <string name="edit_with_resources_hint">Mọi người có thể mở một bản sao của dự án này từ trang xem trước, kèm ảnh, video và âm thanh trong đó.</string>
+    <string name="edit_with_resources_hint_size">Mọi người có thể mở một bản sao của dự án này từ trang xem trước, kèm ảnh, video và âm thanh trong đó. Tải lên thêm khoảng %1$s.</string>
+    <string name="edit_with_resources_missing">Tệp bị thiếu sẽ được bỏ qua: %1$s</string>
+    <string name="packing_project">Đang đóng gói dự án…</string>
+    <string name="packing_failed">Không thể đóng gói dự án: %1$s</string>
+    <string name="packing_no_space">Không đủ dung lượng trống.</string>
+    <string name="edit_template">Chỉnh sửa mẫu</string>
+    <string name="edit_template_downloading">Đang tải dự án…</string>
+    <string name="edit_template_failed">Không thể mở dự án</string>
+    <string name="edit_template_http_error">Không tải được dự án (lỗi %1$d).</string>
+    <string name="edit_template_no_project">Tệp của mẫu không chứa dự án nào.</string>
     <string name="template_use_edit">Chỉnh sửa</string>
     <string name="template_short_title">Clip %1$d ngắn hơn clip của mẫu</string>
     <string name="template_short_message">Video của bạn dài %1$.1fs còn mẫu giữ clip này %2$.1fs. Phần còn lại nên thế nào?</string>
@@ -847,4 +859,11 @@
     <string name="color_delete">Xóa</string>
     <string name="color_reset">Đặt lại</string>
     <string name="color_pick_clip">Hãy chọn một clip video hoặc ảnh trước.</string>
+    <string name="several_differ">Các clip đã chọn khác nhau ở đây nên chỉ hiển thị một clip. Thay đổi của bạn áp dụng cho tất cả.</string>
+    <string name="several_speed_curve">Đây là đường cong của một trong các clip. Khi bạn thay đổi, mọi clip đã chọn sẽ có cùng đường cong này.</string>
+    <string name="panel_animation">Hoạt ảnh</string>
+    <string name="style_text">Kiểu chữ</string>
+    <string name="looks_not_for_these">Hoạt ảnh và hiệu ứng dành cho clip video, hình ảnh và văn bản. Không có clip nào như vậy trong các clip đã chọn.</string>
+    <string name="looks_some_only">Thay đổi %1$d trong số %2$d clip đã chọn: các clip video, hình ảnh và văn bản.</string>
+    <string name="text_style_needs_text">Hãy chọn ít nhất một clip văn bản để đổi kiểu</string>
 </resources>

@@ -55,6 +55,10 @@ public final class ClipEffectPicker {
     public Runnable onStyleChanged;
     /** The strength slider moved (the owner applies it live), and the strength diamond was tapped. */
     public Runnable onStrengthEdited, onStrengthDiamond;
+    /** The strength slider was let go. */
+    public Runnable onStrengthDone;
+    /** Several clips with different effects are shown: "-", and any style (None too) can be picked for all. */
+    private boolean differ;
 
     /** The stored style id (may be one this build doesn't know: it is kept until the user picks another). Empty = none. */
     private String styleId = "";
@@ -89,7 +93,7 @@ public final class ClipEffectPicker {
             }
 
             @Override public void onStartTrackingTouch(SeekBar seekBar) { }
-            @Override public void onStopTrackingTouch(SeekBar seekBar) { }
+            @Override public void onStopTrackingTouch(SeekBar seekBar) { if (onStrengthDone != null) onStrengthDone.run(); }
         });
     }
 
@@ -112,6 +116,19 @@ public final class ClipEffectPicker {
         durationField.setText(trim(length));
         refresh();
     }
+
+    /** Several clips: {@code clip}'s effect, with "-" for what they don't share. */
+    public void showSeveral(EditingActivity.Clip clip, float strengthNow, boolean stylesDiffer, boolean startsDiffer, boolean lengthsDiffer) {
+        String typedStart = startField.getText().toString(), typedLength = durationField.getText().toString();
+        boolean keepStart = startField.hasFocus(), keepLength = durationField.hasFocus();
+        differ = stylesDiffer;
+        show(clip, strengthNow);
+        if (keepStart) startField.setText(typedStart); else if (startsDiffer) startField.setText("-");
+        if (keepLength) durationField.setText(typedLength); else if (lengthsDiffer) durationField.setText("-");
+    }
+
+    public EditText startField() { return startField; }
+    public EditText durationField() { return durationField; }
 
     /** Shows another strength (the keyframed value at the playhead) without touching the style. */
     public void setStrengthValue(float value) {
@@ -200,14 +217,15 @@ public final class ClipEffectPicker {
 
     private void refresh() {
         EffectStyle style = styleId.isEmpty() ? null : EffectStyleLoader.get(EffectStyleLoader.canonical(styleId));
-        chooseText.setText(styleId.isEmpty() ? "None" : (style != null ? style.getName() : styleId + " (not installed)"));
+        chooseText.setText(differ ? "-" : styleId.isEmpty() ? "None" : (style != null ? style.getName() : styleId + " (not installed)"));
         timingGroup.setVisibility(styleId.isEmpty() ? View.GONE : View.VISIBLE);
-        if (style != null && style.hasIntensity()) {
+        if (style != null && style.hasIntensity() && !differ) {   // (different effects have different ranges)
             // (A stored / keyframed value outside the slider's range only moves the thumb to its end; the value itself is kept.)
             strengthGroup.setVisibility(View.VISIBLE);
             strengthText.setText(style.getIntensityLabel());
             float span = style.getIntensityMax() - style.getIntensityMin();
-            float shown = Math.min(Math.max(strength, style.getIntensityMin()), style.getIntensityMax());
+            float shown = Float.isNaN(strength) ? (style.getIntensityMin() + style.getIntensityMax()) / 2f
+                    : Math.min(Math.max(strength, style.getIntensityMin()), style.getIntensityMax());
             strengthSeek.setProgress(span <= 0f ? 0 : Math.round((shown - style.getIntensityMin()) / span * 100f));
             showStrength();
         } else {
@@ -216,7 +234,7 @@ public final class ClipEffectPicker {
     }
 
     private void showStrength() {
-        strengthValue.setText(String.format(Locale.US, "%.2fx", strength));
+        strengthValue.setText(Float.isNaN(strength) ? "-" : String.format(Locale.US, "%.2fx", strength));
     }
 
     // ---- the grid ------------------------------------------------------------------------------
@@ -237,12 +255,13 @@ public final class ClipEffectPicker {
                 }
             }, false));
         }
-        String selected = styleId.isEmpty() ? NONE : EffectStyleLoader.canonical(styleId);
+        String selected = differ ? "" : styleId.isEmpty() ? NONE : EffectStyleLoader.canonical(styleId);
         TileGridDialog.show(context, "Clip effect", tiles, selected, new TileGridDialog.Listener() {
             @Override public void onPick(TileGridDialog.Tile tile) {
                 String picked = NONE.equals(tile.id) ? "" : tile.id;
-                if (!picked.equals(styleId.isEmpty() ? "" : EffectStyleLoader.canonical(styleId))) {
+                if (differ || !picked.equals(styleId.isEmpty() ? "" : EffectStyleLoader.canonical(styleId))) {
                     styleId = picked;
+                    differ = false;
                     strength = 1f; // a new style starts at its own look
                     styleChanged = true;
                     refresh();

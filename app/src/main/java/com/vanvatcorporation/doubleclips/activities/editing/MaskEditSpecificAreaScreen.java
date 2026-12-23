@@ -228,6 +228,11 @@ public class MaskEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         refreshVisibility();
     }
 
+    /** Several clips with different shapes: no tile is the chosen one, so any of them can be picked for all. */
+    public void showShapesDiffer(boolean differ) {
+        if (differ) for (ShapeTile t : tiles.values()) t.setSelected(false);
+    }
+
     // ---- tabs and rows ---------------------------------------------------------------------------
 
     private List<Tab> tabsForShape() {
@@ -336,6 +341,8 @@ public class MaskEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         final String param;
         final LinearLayout view;
         final TextView label;
+        /** What the box said before anyone typed ("-" while several clips differ). */
+        private String said = "";
         final RulerSliderView slider;
         final EditText number;
         final ImageView diamond;
@@ -418,11 +425,11 @@ public class MaskEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             try {
                 typed = Float.parseFloat(text);
             } catch (NumberFormatException e) {
-                number.setText(format(slider.getValue()));
+                number.setText(said);
                 return;
             }
             float clamped = Math.max(ClipMaskResolver.panelMin(param), Math.min(ClipMaskResolver.panelMax(param), typed));
-            if (Math.abs(clamped - slider.getValue()) < 0.0005f) {
+            if (!"-".equals(said) && Math.abs(clamped - slider.getValue()) < 0.0005f) {
                 number.setText(format(clamped));
                 return;
             }
@@ -435,8 +442,8 @@ public class MaskEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         }
 
         void set(float value, ClipEditSpecificAreaScreen.KeyMode mode, boolean enabled) {
-            slider.setValue(value);
-            if (!number.hasFocus()) number.setText(format(value));
+            PanelClips.show(slider, number, value, ClipMaskResolver.panelMin(param), ClipMaskResolver.panelMax(param), MaskEditSpecificAreaScreen::format);
+            said = Float.isNaN(value) ? "-" : format(value);
             setKeyMode(mode, enabled);
         }
 

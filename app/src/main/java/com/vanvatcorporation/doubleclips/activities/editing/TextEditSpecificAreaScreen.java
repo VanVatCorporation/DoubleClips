@@ -20,6 +20,8 @@ import com.vanvatcorporation.doubleclips.impl.TileGridDialog;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
 
 public class TextEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
 
@@ -112,6 +114,7 @@ public class TextEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         emphasisValue = findViewById(R.id.emphasisValue);
         alignRow = findViewById(R.id.alignRow);
         alignValue = findViewById(R.id.alignValue);
+        makeParts();
         emphasisRow.setOnClickListener(v -> pickEmphasis());
         alignRow.setOnClickListener(v -> pickAlignment());
         unitModeRow.setOnClickListener(v -> pickUnitMode());
@@ -157,7 +160,7 @@ public class TextEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
                     italic = checked[1];
                     styleId = null;
                     styleName = "Custom";
-                    refreshLabels();
+                    picked(emphasisValue);
                 })
                 .setNegativeButton(R.string.cancel, null)
                 .show();
@@ -168,7 +171,7 @@ public class TextEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             alignment = ALIGNMENTS[which];
             styleId = null;
             styleName = "Custom";
-            refreshLabels();
+            picked(alignValue);
         }).show();
     }
 
@@ -181,7 +184,7 @@ public class TextEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             unitMode = MODES[which];
             styleId = null;
             styleName = "Custom";
-            refreshLabels();
+            picked(unitModeValue);
         }).show();
     }
 
@@ -190,8 +193,142 @@ public class TextEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             unitOrder = ORDERS[which];
             styleId = null;
             styleName = "Custom";
-            refreshLabels();
+            picked(unitOrderValue);
         }).show();
+    }
+
+    // ---- several text clips --------------------------------------------------------------------
+
+    /** One part of the look: its value in a style, and the box or the row that shows it. */
+    private final class Part {
+        final Function<TextStyle, Object> get;
+        final BiConsumer<TextStyle, TextStyle> copy;
+        final EditText box;
+        final TextView row;
+        String shown;
+        boolean differs;
+
+        Part(EditText box, TextView row, Function<TextStyle, Object> get, BiConsumer<TextStyle, TextStyle> copy) {
+            this.box = box;
+            this.row = row;
+            this.get = get;
+            this.copy = copy;
+        }
+    }
+
+    private final List<Part> parts = new ArrayList<>();
+    /** The look the controls described when several clips were shown; null while one clip is edited. */
+    private TextStyle severalBefore;
+    private boolean stylePicked;
+    private String sizeShown;
+
+    private void makeParts() {
+        parts.add(new Part(colorContent, null, s -> s.colorArgb, (f, t) -> t.colorArgb = f.colorArgb));
+        parts.add(new Part(outlineWidthContent, null, s -> s.outlineWidth, (f, t) -> t.outlineWidth = f.outlineWidth));
+        parts.add(new Part(outlineColorContent, null, s -> s.outlineColorArgb, (f, t) -> t.outlineColorArgb = f.outlineColorArgb));
+        parts.add(new Part(letterSpacingContent, null, s -> s.letterSpacing, (f, t) -> t.letterSpacing = f.letterSpacing));
+        parts.add(new Part(lineSpacingContent, null, s -> s.lineSpacing, (f, t) -> t.lineSpacing = f.lineSpacing));
+        parts.add(new Part(wrapWidthContent, null, s -> s.wrapWidth, (f, t) -> t.wrapWidth = f.wrapWidth));
+        parts.add(new Part(shadowBlurContent, null, s -> s.shadowBlur, (f, t) -> t.shadowBlur = f.shadowBlur));
+        parts.add(new Part(shadowXContent, null, s -> s.shadowOffsetX, (f, t) -> t.shadowOffsetX = f.shadowOffsetX));
+        parts.add(new Part(shadowYContent, null, s -> s.shadowOffsetY, (f, t) -> t.shadowOffsetY = f.shadowOffsetY));
+        parts.add(new Part(shadowColorContent, null, s -> s.shadowColorArgb, (f, t) -> t.shadowColorArgb = f.shadowColorArgb));
+        parts.add(new Part(backgroundColorContent, null, s -> s.backgroundColorArgb, (f, t) -> t.backgroundColorArgb = f.backgroundColorArgb));
+        parts.add(new Part(backgroundPaddingContent, null, s -> s.backgroundPadding, (f, t) -> t.backgroundPadding = f.backgroundPadding));
+        parts.add(new Part(backgroundRadiusContent, null, s -> s.backgroundRadius, (f, t) -> t.backgroundRadius = f.backgroundRadius));
+        parts.add(new Part(null, emphasisValue, s -> s.bold + "|" + s.italic, (f, t) -> { t.bold = f.bold; t.italic = f.italic; }));
+        parts.add(new Part(null, alignValue, TextStyle::alignmentOrDefault, (f, t) -> t.alignment = f.alignment));
+        parts.add(new Part(null, fontValue, s -> String.valueOf(s.fontPath), (f, t) -> { t.fontPath = f.fontPath; t.fontName = f.fontName; }));
+        parts.add(new Part(null, unitModeValue, s -> s.unitMode == null ? "NONE" : s.unitMode, (f, t) -> t.unitMode = f.unitMode));
+        parts.add(new Part(null, unitOrderValue, s -> s.order == null ? "FORWARD" : s.order, (f, t) -> t.order = f.order));
+        parts.add(new Part(staggerContent, null, s -> Math.round(s.stagger * 100f), (f, t) -> t.stagger = f.stagger));
+    }
+
+    /** What only one clip has here: its words, its animations and its effect (several clips have panels for those two). */
+    private void showOwnParts(boolean show) {
+        int visibility = show ? VISIBLE : GONE;
+        ((View) textEditContent.getParent().getParent()).setVisibility(visibility);
+        android.view.ViewGroup rows = (android.view.ViewGroup) unitModeRow.getParent();
+        for (int i = 0; i < rows.indexOfChild(unitModeRow); i++) rows.getChildAt(i).setVisibility(visibility);
+        textAnimationRows.setVisibility(visibility);
+        clipEffectPicker.getSection().setVisibility(visibility);
+        severalBefore = null;
+        for (Part p : parts) p.differs = false;
+    }
+
+    public void prepareForOne() { showOwnParts(true); }
+
+    /** Shows the look of {@code clips.shown()}, with "-" for what the clips don't share. */
+    public void showSeveral(PanelClips clips) {
+        showOwnParts(false);
+        showStyle(clips.shown().textStyle);
+        severalBefore = readStyle(clips.shown().textStyle);
+        pickedRows.clear();
+        stylePicked = false;
+        textSizeContent.setText(clips.mixed(c -> c.fontSize) ? "-" : String.valueOf(clips.shown().fontSize));
+        sizeShown = textSizeContent.getText().toString();
+        for (Part p : parts) {
+            p.differs = clips.mixed(c -> p.get.apply(c.textStyle != null ? c.textStyle : TextStyle.DEFAULT));
+            if (p.box == null) continue;
+            if (p.differs) p.box.setText("-");
+            p.shown = p.box.getText().toString();
+        }
+        if (clips.mixed(c -> String.valueOf(c.textStyle == null ? null : c.textStyle.name))) styleName = "-";
+        refreshLabels();
+    }
+
+    public boolean showsSeveral() { return severalBefore != null; }
+
+    /** The size typed for all clips, null when it was left alone. */
+    public Float sizeForAll() {
+        String text = textSizeContent.getText().toString();
+        if (text.equals(sizeShown)) return null;
+        try { return Float.parseFloat(text.trim()); } catch (NumberFormatException e) { return null; }
+    }
+
+    private boolean changed(Part p, TextStyle now) {
+        if (stylePicked) return p.row == null ? p.box != staggerContent || now.animatesPerUnit()
+                : p.row == unitModeValue || p.row == unitOrderValue ? now.animatesPerUnit() || pickedRows.contains(p.row)
+                : p.row != fontValue || !p.get.apply(now).equals(p.get.apply(severalBefore)) || pickedRows.contains(p.row);
+        if (p.box == null) return pickedRows.contains(p.row);
+        return !p.box.getText().toString().equals(p.shown) && !p.box.getText().toString().trim().equals("-");
+    }
+
+    private final java.util.Set<TextView> pickedRows = new java.util.HashSet<>();
+
+    /** Did the user change anything of the look? */
+    public boolean lookChanged() {
+        TextStyle now = readStyle(severalBefore);
+        for (Part p : parts) if (changed(p, now)) return true;
+        return false;
+    }
+
+    /** The clip's own style with what was changed here put on it. */
+    public TextStyle applyChangesTo(TextStyle own) {
+        TextStyle now = readStyle(severalBefore);
+        TextStyle made = new TextStyle(own != null ? own : TextStyle.DEFAULT);
+        for (Part p : parts) if (changed(p, now)) p.copy.accept(now, made);
+        if (stylePicked) {
+            if (now.animatesPerUnit()) { made.inAnimationId = now.inAnimationId; made.outAnimationId = now.outAnimationId; }
+            made.id = now.id;
+            made.name = now.name;
+            made.author = now.author;
+        } else {
+            made.id = null;
+            made.name = "Custom";
+            made.author = null;
+        }
+        made.supportedEngines = null;
+        if (made.animatesPerUnit()) {
+            made.supportedEngines = new ArrayList<>();
+            made.supportedEngines.add(TextStyle.ENGINE_OPENGL);
+        }
+        return made;
+    }
+
+    private void picked(TextView row) {
+        if (severalBefore != null) pickedRows.add(row);
+        refreshLabels();
     }
 
     /** The style the user picked this session if it carries in / out animations (then forgets it), else null. */
@@ -342,6 +479,8 @@ public class TextEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         alignValue.setText(labelOf(ALIGNMENTS, ALIGNMENT_LABELS, alignment));
         unitModeValue.setText(labelOf(MODES, MODE_LABELS, unitMode));
         unitOrderValue.setText(labelOf(ORDERS, ORDER_LABELS, unitOrder));
+        if (severalBefore != null && !stylePicked)
+            for (Part p : parts) if (p.row != null && p.differs && !pickedRows.contains(p.row)) p.row.setText("-");
     }
 
     /** The look currently in the controls, without touching the clip. */
@@ -426,6 +565,7 @@ public class TextEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         }
         pendingAnimationStyle = (style.inAnimationId != null || style.outAnimationId != null) ? style : null;
         dropForeignFields = true;
+        stylePicked = severalBefore != null;
         styleId = style.id;
         styleName = style.name;
         styleAuthor = style.author;
@@ -480,7 +620,7 @@ public class TextEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
                     fontPath = choices.get(which).path;
                     styleId = null; // a different font is no longer the saved style
                     styleName = "Custom";
-                    refreshLabels();
+                    picked(fontValue);
                 })
                 .show();
     }
@@ -490,6 +630,6 @@ public class TextEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         fontPath = relativePath;
         styleId = null;
         styleName = "Custom";
-        refreshLabels();
+        picked(fontValue);
     }
 }
