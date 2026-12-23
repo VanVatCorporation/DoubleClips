@@ -72,6 +72,8 @@ public final class PreviewGizmoView extends View {
         void clipChanged(Clip clip);
         void addKeyframe(Clip clip, Keyframe keyframe);
         void removeKeyframe(Clip clip, Keyframe keyframe);
+        /** A clip that follows an object (motion tracking) was moved / resized: true = done, undo step included; false = nothing done. */
+        boolean moveTracked(Clip clip, VideoProperties from, VideoProperties to);
         /** True if one of the other preview views (text, 3D) is under this canvas point and wants the touch. */
         boolean claimedByOtherView(float canvasX, float canvasY);
         /** Short readout while a gesture is running. */
@@ -144,6 +146,8 @@ public final class PreviewGizmoView extends View {
     private final List<Double> snapYs = new ArrayList<>();
     private double guideX = Double.NaN, guideY = Double.NaN;
     private final Paint guidePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint trackerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final com.vanvatcorporation.doubleclips.MotionTrackApply.Stage trackStage;
 
     public PreviewGizmoView(Context context, Host host, View canvasView, int canvasW, int canvasH, boolean stretch, int frameRate) {
         super(context);
@@ -153,6 +157,7 @@ public final class PreviewGizmoView extends View {
         this.canvasH = Math.max(1, canvasH);
         this.stretch = stretch;
         this.frameRate = frameRate;
+        this.trackStage = new com.vanvatcorporation.doubleclips.MotionTrackApply.Stage(this.canvasW, this.canvasH, stretch, frameRate);
         this.density = context.getResources().getDisplayMetrics().density;
         this.touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
 
@@ -171,6 +176,10 @@ public final class PreviewGizmoView extends View {
         guidePaint.setStyle(Paint.Style.STROKE);
         guidePaint.setColor(0xFFFF2D95);
         guidePaint.setStrokeWidth(1.5f * density);
+
+        trackerPaint.setStyle(Paint.Style.STROKE);
+        trackerPaint.setColor(0xFFFFCC00);
+        trackerPaint.setStrokeWidth(2f * density);
 
         setWillNotDraw(false);
         setClickable(false);
@@ -238,6 +247,7 @@ public final class PreviewGizmoView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         if (suspended) return;
+        drawTrackers(canvas);
         Clip clip = mode != Mode.NONE ? target : host.selectedClip();
         if (!isGizmoClip(clip) || host.isMultiSelect() || !isActive(clip, host.currentTime())) return;
         VideoProperties p = (mode != Mode.NONE && live != null) ? live : resolve(clip, host.currentTime());
@@ -270,6 +280,20 @@ public final class PreviewGizmoView extends View {
         }
         canvas.drawCircle(h[0], h[1], r * 1.15f, fill);
         canvas.drawCircle(h[0], h[1], r * 1.15f, ring);
+    }
+
+    /** The boxes of followed objects (motion tracking) whose clip asks for it, also while playing. */
+    private void drawTrackers(Canvas canvas) {
+        for (double[] q : com.vanvatcorporation.doubleclips.MotionTrackApply.shownBoxes(host.timeline(), host.currentTime(), trackStage)) {
+            float[] s = overlayCorners(q);
+            path.reset();
+            path.moveTo(s[0], s[1]);
+            path.lineTo(s[2], s[3]);
+            path.lineTo(s[4], s[5]);
+            path.lineTo(s[6], s[7]);
+            path.close();
+            canvas.drawPath(path, trackerPaint);
+        }
     }
 
     /** A short pill on the middle of each edge that is long enough, lying along the edge. */
@@ -563,6 +587,8 @@ public final class PreviewGizmoView extends View {
         final Clip clip = target;
         final Snapshot start = before;
         final boolean wasChanged = changed;
+        final VideoProperties from = basis, to = live;
+        final boolean rotated = touched.contains(ValueType.Rot);
         mode = Mode.NONE;
         target = null;
         live = null;
@@ -575,6 +601,13 @@ public final class PreviewGizmoView extends View {
             return;
         }
         final Snapshot end = Snapshot.of(clip); // the clip already holds the final values
+        if (!rotated && clip.motionTracking != null && clip.motionTracking.isApplied()) {
+            start.restore(clip, host);
+            if (host.moveTracked(clip, from, to)) {
+                invalidate();
+                return;
+            }
+        }
         host.commit("Transform: " + clip.getClipName(),
                 () -> { end.restore(clip, host); host.clipChanged(clip); },
                 () -> { start.restore(clip, host); host.clipChanged(clip); });

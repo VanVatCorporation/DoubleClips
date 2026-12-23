@@ -21,13 +21,26 @@ public class ClipOpticalFlow implements Serializable {
 
     @Expose public boolean enabled = true;
     @Expose public float fps = DEFAULT_FPS;
+    /** "blend" = the two frames are only mixed (CapCut's "Frame blending": fast, soft); null = optical flow. */
+    @Expose public String mode;
 
     public ClipOpticalFlow() {}
 
     public ClipOpticalFlow(ClipOpticalFlow other) {
         this.enabled = other.enabled;
         this.fps = other.fps;
+        this.mode = other.mode;
     }
+
+    public static boolean same(ClipOpticalFlow a, ClipOpticalFlow b) {
+        if (a == null || b == null) return a == b;
+        return a.enabled == b.enabled && a.fps == b.fps && a.blends() == b.blends();
+    }
+
+    /** Frame blending instead of following how things move? */
+    public boolean blends() { return "blend".equals(mode); }
+
+    public void setBlends(boolean on) { mode = on ? "blend" : null; }
 
     /** {@code value} when it is a usable frame rate (finite and above 0), else {@link #DEFAULT_FPS}. */
     public static float sanitize(float value) {

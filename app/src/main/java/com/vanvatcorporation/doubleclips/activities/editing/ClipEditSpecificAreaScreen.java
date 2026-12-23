@@ -49,6 +49,8 @@ public class ClipEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     public android.widget.TextView reverseProcessingText;
     /** "Crop / Zoom / Pan" (this clip's picture only); added under the Reverse row in code. */
     public Button cropButton;
+    /** "Motion tracking" (the clip follows an object in another clip); under the crop button. */
+    public Button trackingButton;
     /** Simple / Advanced switch and Uniform scale of the properties; call {@code sync()} after the fields are filled. */
     public PropertyModeController modeController;
     public LinearLayout keyframeScrollFrame;
@@ -200,6 +202,9 @@ public class ClipEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         cropButton = new Button(getContext());
         cropButton.setText(R.string.crop_zoom_pan);
         cropButton.setAllCaps(false);
+        trackingButton = new Button(getContext());
+        trackingButton.setText(R.string.motion_tracking);
+        trackingButton.setAllCaps(false);
         android.view.ViewParent cropParent = reverseProcessingText.getParent();
         if (cropParent instanceof ViewGroup) {
             ViewGroup col = (ViewGroup) cropParent;
@@ -207,6 +212,7 @@ public class ClipEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             int m = (int) (16 * getResources().getDisplayMetrics().density);
             lp.setMargins(m, 0, m, m / 2);
             col.addView(cropButton, col.indexOfChild(reverseProcessingText) + 1, col instanceof LinearLayout ? lp : null);
+            col.addView(trackingButton, col.indexOfChild(cropButton) + 1, col instanceof LinearLayout ? new LinearLayout.LayoutParams(lp) : null);
         }
         removeBackgroundCheckbox = findViewById(R.id.removeBackgroundCheckbox);
         removeBackgroundProgress = findViewById(R.id.removeBackgroundProgress);

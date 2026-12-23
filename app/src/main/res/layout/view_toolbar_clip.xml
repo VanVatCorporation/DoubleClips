@@ -53,6 +53,13 @@
             app:navText="@string/quick_crop" />
 
         <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
+            android:id="@+id/trackingMediaButton"
+            android:layout_width="64dp"
+            android:layout_height="match_parent"
+            app:navIcon="@drawable/ic_motion_tracking_24"
+            app:navText="@string/quick_tracking" />
+
+        <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
             android:id="@+id/freezeMediaButton"
             android:layout_width="64dp"
             android:layout_height="match_parent"
@@ -150,6 +157,20 @@
             android:layout_height="match_parent"
             app:navIcon="@drawable/baseline_volume_up_24"
             app:navText="@string/audio" />
+
+        <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
+            android:id="@+id/adjustMediaButton"
+            android:layout_width="64dp"
+            android:layout_height="match_parent"
+            app:navIcon="@drawable/baseline_palette_24"
+            app:navText="@string/color_adjust" />
+
+        <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
+            android:id="@+id/speedMediaButton"
+            android:layout_width="64dp"
+            android:layout_height="match_parent"
+            app:navIcon="@drawable/baseline_speed_24"
+            app:navText="@string/speed_short" />
 
         <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
             android:id="@+id/motionMediaButton"

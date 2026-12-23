@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The Motion panel's logic (see MotionEditSpecificAreaScreen): optical flow and motion blur on the selected VIDEO clip.
+ * The Motion panel's logic (see MotionEditSpecificAreaScreen): smooth slow-mo and motion blur on the selected VIDEO clip.
  * <ul>
  *   <li>The two switches, the optical flow frame rate, the blur Direction and Speed (times) are plain values of the clip.</li>
  *   <li>Blur and Blend are the clip's {@code valueMotionBlur} / {@code valueMotionBlend}: plain until one of their diamonds is
@@ -51,6 +51,7 @@ public class MotionEditController {
         panel.onOpen.add(this::refresh);
         panel.setListener(new MotionEditSpecificAreaScreen.Listener() {
             @Override public void onOpticalFlow(boolean on) { setOpticalFlow(on); }
+            @Override public void onBlend(boolean blend) { setBlend(blend); }
             @Override public void onFps(float fps) { setFps(fps); }
             @Override public void onMotionBlur(boolean on) { setMotionBlur(on); }
             @Override public void onDirection(ClipMotionBlur.Direction direction) { setDirection(direction); }
@@ -109,6 +110,7 @@ public class MotionEditController {
         MotionEditSpecificAreaScreen.State s = new MotionEditSpecificAreaScreen.State();
         s.projectFps = host.frameRate();
         s.flowOn = clip.hasOpticalFlow();
+        s.blends = clip.opticalFlow != null && clip.opticalFlow.blends();
         s.fps = clip.opticalFlow != null ? clip.opticalFlow.effectiveFps() : ClipOpticalFlow.DEFAULT_FPS;
         s.exceedsProject = clip.opticalFlow != null && clip.opticalFlow.exceedsProject(host.frameRate());
         s.blurOn = clip.hasMotionBlur();
@@ -134,6 +136,14 @@ public class MotionEditController {
         gestureBefore = Snapshot.of(clip);
         if (clip.opticalFlow == null) clip.opticalFlow = new ClipOpticalFlow();
         clip.opticalFlow.enabled = on;
+        finish(clip);
+    }
+
+    private void setBlend(boolean blend) {
+        EditingActivity.Clip clip = host.selectedClip();
+        if (!supports(clip) || clip.opticalFlow == null || clip.opticalFlow.blends() == blend) return;
+        gestureBefore = Snapshot.of(clip);
+        clip.opticalFlow.setBlends(blend);
         finish(clip);
     }
 
@@ -290,7 +300,7 @@ public class MotionEditController {
             this.plainBlend = plainBlend;
             this.keyframes = keyframes;
             StringBuilder sb = new StringBuilder();
-            sb.append(flow == null ? "-" : flow.enabled + "|" + flow.fps).append('#');
+            sb.append(flow == null ? "-" : flow.enabled + "|" + flow.fps + "|" + flow.mode).append('#');
             sb.append(blur == null ? "-" : blur.enabled + "|" + blur.direction + "|" + blur.passes).append('#');
             sb.append(plainBlur).append('|').append(plainBlend).append('#');
             if (keyframes != null) {

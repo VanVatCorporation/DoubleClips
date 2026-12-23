@@ -9,6 +9,8 @@ public final class ClipMotionFrame {
     /** Optical flow on: the in-between frames are made at {@link #flowFps}. */
     public final boolean flow;
     public final float flowFps;
+    /** Optical flow on, but as frame blending: the two frames are only mixed. */
+    public final boolean blendOnly;
     /** Motion blur on. */
     public final boolean blur;
     /** The streak length and the share of the sharp picture mixed back, both 0 ... 1 (the panel's 0 ... 100). */
@@ -17,9 +19,10 @@ public final class ClipMotionFrame {
     public final int direction;
     public final int passes;
 
-    private ClipMotionFrame(boolean flow, float flowFps, boolean blur, float blurLength, float blend, int direction, int passes) {
+    private ClipMotionFrame(boolean flow, float flowFps, boolean blendOnly, boolean blur, float blurLength, float blend, int direction, int passes) {
         this.flow = flow;
         this.flowFps = flowFps;
+        this.blendOnly = blendOnly;
         this.blur = blur;
         this.blurLength = blurLength;
         this.blend = blend;
@@ -33,7 +36,7 @@ public final class ClipMotionFrame {
         boolean blur = clip.hasMotionBlur();
         if (!flow && !blur) return null;
         float scale = ClipMotionBlur.SCALE_MAX;
-        return new ClipMotionFrame(flow, flow ? clip.opticalFlow.effectiveFps() : 0f, blur,
+        return new ClipMotionFrame(flow, flow ? clip.opticalFlow.effectiveFps() : 0f, flow && clip.opticalFlow.blends(), blur,
                 Math.max(0f, Math.min(1f, blurValue / scale)), Math.max(0f, Math.min(1f, blendValue / scale)),
                 blur ? clip.motionBlur.direction().ordinal() : 0, blur ? clip.motionBlur.effectivePasses() : 1);
     }

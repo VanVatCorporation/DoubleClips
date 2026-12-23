@@ -298,6 +298,8 @@ public class OpenGLEdit {
         public int blendMode;
         /** Internal crop at this frame (keyframes read): zoom >= 1, pans -1 ... 1; see OpenGLEditNative.setCrop. */
         public float cropZoom = 1f, cropPanX, cropPanY;
+        /** The clip's colour grading at this frame, null = none. */
+        public ColorGrade.Look grade;
         /** Where to seek/advance this clip's decoder to, in the clip's OWN source time. */
         public final float localSourceTimeSeconds;
         /** Column-major 4x4, ready for glUniformMatrix4fv(..., false, mvpMatrix, ...). */
@@ -790,6 +792,15 @@ public class OpenGLEdit {
      *                  over its own last frames, like iOS. Without a transition (null) the rules above apply.
      */
     private ClipAnimationFrame animationFrame(EditingActivity.Clip clip, float outputTimeSeconds, TransitionTiming.Window outWindow) {
+        ClipAnimationFrame own = inOutFrame(clip, outputTimeSeconds, outWindow);
+        if (clip.velocityEffect == null || clip.type != EditingActivity.ClipType.VIDEO) return own;
+        ClipTimeMap map = clip.timeMap();
+        if (map.isIdentity()) return own;
+        return own.merged(VelocityEffect.frame(clip.velocityEffect, map::speedAt, Math.max(0f, Math.min(clip.duration, outputTimeSeconds - clip.startTime))));
+    }
+
+    /** The clip's In / Out animation alone. */
+    private ClipAnimationFrame inOutFrame(EditingActivity.Clip clip, float outputTimeSeconds, TransitionTiming.Window outWindow) {
         ClipAnimation inDef = animationFor(clip.inAnimation, ClipAnimation.Direction.IN);
         ClipAnimation outDef = animationFor(clip.outAnimation, ClipAnimation.Direction.OUT);
         if (inDef == null && outDef == null) return ClipAnimationFrame.NEUTRAL;
@@ -1206,6 +1217,8 @@ public class OpenGLEdit {
             command.cropPanY = readAtTime(clip, outputTimeSeconds, EditingActivity.VideoProperties.ValueType.CropPanY);
         }
         command.mask = maskFrameOf(clip, outputTimeSeconds, box[0], box[1]);
+        if (!isText) command.grade = ColorGrade.look(clip.colorGrade, outputTimeSeconds - clip.startTime);
+        if (command.grade != null && box[1] != 0) command.grade.aspect = Math.abs(box[0] / box[1]);
         if (clip.hasChromaKeys() && (clip.type == EditingActivity.ClipType.VIDEO || clip.type == EditingActivity.ClipType.IMAGE)) {
             command.chromaKeys = ChromaKeyframes.pack(clip, outputTimeSeconds, box[0], box[1]);
         }
