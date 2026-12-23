@@ -21,8 +21,11 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.vanvatcorporation.doubleclips.R;
+import com.vanvatcorporation.doubleclips.activities.CreatorActivity;
 import com.vanvatcorporation.doubleclips.activities.editing.BaseEditSpecificAreaScreen;
 import com.vanvatcorporation.doubleclips.activities.main.TemplateAreaScreen;
+import com.vanvatcorporation.doubleclips.helper.CreatorApi;
+import com.vanvatcorporation.doubleclips.helper.CreatorAvatars;
 import com.vanvatcorporation.doubleclips.helper.NumberHelper;
 import com.vanvatcorporation.doubleclips.helper.TemplateApi;
 
@@ -374,7 +377,13 @@ public class CommentsAreaScreen extends BaseEditSpecificAreaScreen {
                 holder.itemView.setLayoutParams(lp);
             }
 
-            holder.commenterUsername.setText("@" + c.username);
+            boolean isAuthor = data != null && CreatorApi.same(c.username, data.getTemplateAuthor());
+            holder.commenterUsername.setText("@" + c.username + (isAuthor ? " · " + getContext().getString(R.string.creator_author_badge) : ""));
+            CreatorAvatars.load(holder.commenterAvatar, c.username);
+            holder.commenterAvatar.setContentDescription(getContext().getString(R.string.creator_open_page, c.username));
+            View.OnClickListener openPage = v -> CreatorActivity.open(getContext(), c.username);
+            holder.commenterAvatar.setOnClickListener(openPage);
+            holder.commenterUsername.setOnClickListener(openPage);
             holder.commentDate.setText(c.createdMs <= 0 ? "" : DateUtils.getRelativeTimeSpanString(
                     c.createdMs, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE));
 

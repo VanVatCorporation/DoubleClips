@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Creators: their page, following (desktop and iOS use the same words) -->
+    <string name="creator_back">Quay lại</string>
+    <string name="creator_following">Đang theo dõi</string>
+    <string name="creator_followers">Người theo dõi</string>
+    <string name="creator_likes">Lượt thích</string>
+    <string name="creator_follow">Theo dõi</string>
+    <string name="creator_following_state">Đang theo dõi</string>
+    <string name="creator_edit_page">Sửa trang</string>
+    <string name="creator_see_more">Xem thêm</string>
+    <string name="creator_tab_templates">Mẫu</string>
+    <string name="creator_tab_assets">Tài nguyên</string>
+    <string name="creator_no_templates">Chưa có mẫu nào</string>
+    <string name="creator_no_assets">Chưa có tài nguyên nào</string>
+    <string name="creator_assets_hidden">Bạn đã ẩn tài nguyên của người này. Vào Cài đặt &gt; Nội dung đã ẩn để hiện lại.</string>
+    <string name="creator_no_followers">Chưa có người theo dõi</string>
+    <string name="creator_no_following">Chưa theo dõi ai</string>
+    <string name="creator_login_to_follow">Đăng nhập để theo dõi nhà sáng tạo</string>
+    <string name="creator_open_link">Mở liên kết này?</string>
+    <string name="creator_open">Mở</string>
+    <string name="creator_no_browser">Không có ứng dụng nào mở được liên kết này</string>
+    <string name="creator_edit_name">Tên</string>
+    <string name="creator_edit_bio">Giới thiệu</string>
+    <string name="creator_edit_links">Liên kết, mỗi dòng một liên kết</string>
+    <string name="creator_edit_note">Mọi người đều xem được. Ảnh lấy từ tài khoản Van Vat của bạn.</string>
+    <string name="creator_too_many_links">Tối đa %1$d liên kết</string>
+    <string name="creator_save">Lưu</string>
+    <string name="creator_author_badge">Tác giả</string>
+    <string name="creator_open_page">Mở trang của %1$s</string>
+    <string name="creator_follow_name">Theo dõi %1$s</string>
+    <string name="creator_my_page">Xem trang của tôi</string>
+    <string name="creator_more">Thêm</string>
+</resources>

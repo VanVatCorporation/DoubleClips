@@ -41,12 +41,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * One pack: its assets, heart / bookmark / comments, Share, Report, and "Add to project" which puts every asset into
  * Clips/&lt;pack name&gt;/&lt;asset name_author&gt;/ of the open project (or of a project the user picks, on the Assets tab).
  */
-final class PackDetailSheet {
+public final class PackDetailSheet {
     private PackDetailSheet() { }
 
     private static final ExecutorService IO = Executors.newFixedThreadPool(2);
 
-    static void show(Activity activity, CommunityPack card, boolean mine, AssetTarget target,
+    public static void show(Activity activity, CommunityPack card, boolean mine, AssetTarget target,
                      AssetDetailSheet.ProjectsProvider projects, Runnable onChanged) {
         new Screen(activity, card, mine, target, projects, onChanged).show();
     }
@@ -147,6 +147,7 @@ final class PackDetailSheet {
             by.setText((mine ? PackUi.visibilityName(c, pack.visibility) + " · " : "") + (pack.ownerName == null || pack.ownerName.isEmpty() ? "" : c.getString(R.string.packs_by, pack.ownerName) + " · ")
                     + "↓ " + AssetUi.count(pack.downloads) + " · " + PackUi.countText(c, pack.itemCount));
             by.setAlpha(0.7f);
+            if (pack.ownerName != null && !pack.ownerName.isEmpty()) by.setOnClickListener(v -> com.vanvatcorporation.doubleclips.activities.CreatorActivity.open(activity, pack.ownerName));
             body.addView(by);
             if (pack.description != null && !pack.description.trim().isEmpty()) {
                 TextView d = new TextView(c);

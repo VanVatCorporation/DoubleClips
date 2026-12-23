@@ -22,4 +22,7 @@
     <string name="template_use_render_failed">Không thể dựng mẫu</string>
     <string name="template_use_video">Video</string>
     <string name="template_use_photo">Ảnh</string>
+    <!-- a link to a template tapped on the web -->
+    <string name="template_link_bad">Liên kết này không dẫn tới mẫu nào.</string>
+    <string name="template_link_failed">Không mở được mẫu: %1$s</string>
 </resources>

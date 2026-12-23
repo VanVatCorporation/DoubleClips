@@ -47,8 +47,8 @@ public final class TemplateApi {
     public static final int PAGE_SIZE = 20;
 
     private static final OkHttpClient CLIENT = new OkHttpClient();
-    private static final Gson GSON = new Gson();
-    private static final MediaType JSON = MediaType.get("application/json; charset=utf-8");
+    static final Gson GSON = new Gson();
+    static final MediaType JSON = MediaType.get("application/json; charset=utf-8");
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     public interface ApiCallback<T> {
@@ -113,11 +113,12 @@ public final class TemplateApi {
     /** The account the cached flags belong to; a different one (sign in / out) must not inherit them. */
     private static volatile String stateOwner = null;
 
-    private static void ownerCheck(Context context) {
+    static void ownerCheck(Context context) {
         String now = viewer(context);
         String owner = now == null ? "" : now.toLowerCase();
         if (stateOwner == null || !stateOwner.equals(owner)) {
             STATES.clear();
+            CreatorApi.forget();
             stateOwner = owner;
         }
     }
@@ -149,6 +150,7 @@ public final class TemplateApi {
         s.bookmarkCount = d.getBookmarkCount();
         s.commentCount = d.getCommentCount();
         STATES.put(key(d.getTemplateId()), s);
+        CreatorApi.learn(d.getTemplateAuthor(), d.isFollowingAuthor);
     }
 
     // ---- lists ----------------------------------------------------------------------------------------------------
@@ -161,6 +163,7 @@ public final class TemplateApi {
             case LIKED: path = "/templates/liked"; break;
             case BOOKMARKED: path = "/templates/bookmarked"; break;
             case SEARCH:
+            case AUTHOR:
             case MINE: path = "/templates"; break;
             case FEED:
             default: path = "/templates/feed"; break;
@@ -176,6 +179,8 @@ public final class TemplateApi {
             url.addQueryParameter("author", viewer);
             url.addQueryParameter("sort", "new");
         }
+
+        if (source.kind == TemplateFeedSource.Kind.AUTHOR) url.addQueryParameter("author", source.query).addQueryParameter("sort", "new");
 
         send(app, new Request.Builder().url(url.build()).get(), body -> {
             Page page = GSON.fromJson(body, Page.class);
@@ -618,7 +623,7 @@ public final class TemplateApi {
 
     // ---- plumbing -------------------------------------------------------------------------------------------------
 
-    private interface Parser<T> { T parse(String body) throws Exception; }
+    interface Parser<T> { T parse(String body) throws Exception; }
 
     private static State copyOf(State from) {
         State s = new State();
@@ -638,7 +643,7 @@ public final class TemplateApi {
         if (o.has("commentCount")) s.commentCount = o.get("commentCount").getAsInt();
     }
 
-    private static <T> void send(Context app, Request.Builder request, Parser<T> parser, ApiCallback<T> callback) {
+    static <T> void send(Context app, Request.Builder request, Parser<T> parser, ApiCallback<T> callback) {
         request.header("X-Device-Id", deviceId(app));
         authed(app, request);      // every call: the server only believes the login token, never a username in the request
         CLIENT.newCall(request.build()).enqueue(new okhttp3.Callback() {

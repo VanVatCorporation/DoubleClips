@@ -90,4 +90,10 @@
         <item name="cornerSize">8dp</item>
     </style>
 
+    <!-- TemplateLinkActivity: only a spinner, over whatever the app was showing -->
+    <style name="Theme.DoubleClips.Link">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+    </style>
 </resources>

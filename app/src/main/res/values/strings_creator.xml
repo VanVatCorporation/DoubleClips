@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Creators: their page, following (desktop and iOS use the same words) -->
+    <string name="creator_back">Back</string>
+    <string name="creator_following">Following</string>
+    <string name="creator_followers">Followers</string>
+    <string name="creator_likes">Likes</string>
+    <string name="creator_follow">Follow</string>
+    <string name="creator_following_state">Following</string>
+    <string name="creator_edit_page">Edit page</string>
+    <string name="creator_see_more">See more</string>
+    <string name="creator_tab_templates">Templates</string>
+    <string name="creator_tab_assets">Assets</string>
+    <string name="creator_no_templates">No templates yet</string>
+    <string name="creator_no_assets">No assets yet</string>
+    <string name="creator_assets_hidden">You hid this person\'s assets. Settings &gt; Hidden content shows them again.</string>
+    <string name="creator_no_followers">No followers yet</string>
+    <string name="creator_no_following">Not following anyone yet</string>
+    <string name="creator_login_to_follow">Log in to follow creators</string>
+    <string name="creator_open_link">Open this link?</string>
+    <string name="creator_open">Open</string>
+    <string name="creator_no_browser">No app can open this link</string>
+    <string name="creator_edit_name">Name</string>
+    <string name="creator_edit_bio">Bio</string>
+    <string name="creator_edit_links">Links, one per line</string>
+    <string name="creator_edit_note">Everyone can see this. Your picture comes from your Van Vat account.</string>
+    <string name="creator_too_many_links">At most %1$d links</string>
+    <string name="creator_save">Save</string>
+    <string name="creator_author_badge">Author</string>
+    <string name="creator_open_page">Open the page of %1$s</string>
+    <string name="creator_follow_name">Follow %1$s</string>
+    <string name="creator_my_page">See my page</string>
+    <string name="creator_more">More</string>
+</resources>

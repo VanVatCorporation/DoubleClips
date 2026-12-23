@@ -53,6 +53,14 @@
                         android:textSize="24sp"
                         android:textStyle="bold" />
 
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="@string/creator_my_page"
+                        android:textColor="?attr/colorPrimary"
+                        android:textSize="14sp" />
+
                 </LinearLayout>
 
                 <!-- Sign In Prompt (Visible when logged out) -->

@@ -846,32 +846,11 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
             // Set button click listeners
             okButton.setOnClickListener(vok -> {
                 String oldName = projectFile.getFileTitle();
-                String folderOfFile = parentOf(oldName);
-                String newName = editText.getText().toString().trim();
-                int oldDot = leafOf(oldName).lastIndexOf('.');
-                if (oldDot > 0) oldDot = oldName.length() - leafOf(oldName).length() + oldDot;
-                String extension = oldDot > 0 ? oldName.substring(oldDot) : "";
-                // The extension is what tells the kind of media: renaming never changes it.
-                if (!extension.isEmpty() && !newName.toLowerCase().endsWith(extension.toLowerCase())) newName += extension;
-                final String leafNew = newName;
-                newName = join(folderOfFile, newName);
-
-                String problem = null;
-                if (leafNew.isEmpty() || leafNew.equals(extension)) problem = "The name can't be empty.";
-                else if (!isSafeName(leafNew)) problem = "The name can't contain / or \\.";
-                else if (!newName.equals(oldName)) {
-                    for (ProjectFilesData other : allFiles) {
-                        if (other.fileTitle.equalsIgnoreCase(newName)) problem = "A file named " + newName + " already exists.";
-                    }
-                }
-                if (problem != null) {
-                    LoggingManager.LogToToast(context, problem);
+                if (!activityInstance.renameProjectFile(oldName, editText.getText().toString())) {   // it said why
+                    editText.setText(leafOf(oldName));
                     return;
                 }
-                if (!newName.equals(oldName)) {
-                    activityInstance.renameProjectFile(oldName, newName);
-                    reloadingProject();
-                }
+                reloadingProject();
 
                 dialog.dismiss();
             });
