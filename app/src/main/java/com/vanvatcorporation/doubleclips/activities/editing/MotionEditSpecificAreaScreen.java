@@ -28,7 +28,7 @@ import java.util.Locale;
 /**
  * The "Motion" panel (toolbar: Motion), the same two blocks as iOS and Desktop:
  * <ul>
- *   <li><b>Optical flow</b>: a switch and the frame rate the clip's in-between frames are made at (typed, any positive
+ *   <li><b>Smooth slow-mo</b>: a switch, frame blending or optical flow, and the frame rate the clip's in-between frames are made at (typed, any positive
  *       number). Above the project's frame rate the extra frames can't be shown, and the panel says so.</li>
  *   <li><b>Motion blur</b>: a switch, Blur and Blend (0 ... 100, each a ruler with a number box and a keyframe diamond like every
  *       other slider), the streak Direction, and Speed: how many times the blur is applied (typed, 1 or more).</li>
@@ -41,6 +41,8 @@ public class MotionEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     /** What the panel tells its owner. */
     public interface Listener {
         void onOpticalFlow(boolean on);
+        /** How the in-between frames are made: mixed (frame blending) or by optical flow. */
+        void onBlend(boolean blend);
         /** The frame rate box lost focus / Done with a usable number. */
         void onFps(float fps);
         void onMotionBlur(boolean on);
@@ -61,6 +63,8 @@ public class MotionEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     /** Everything the panel shows. */
     public static final class State {
         public boolean flowOn;
+        /** Frame blending instead of optical flow. */
+        public boolean blends;
         public float fps = ClipOpticalFlow.DEFAULT_FPS;
         /** Optical flow asks for more frames a second than the project plays. */
         public boolean exceedsProject;
@@ -86,6 +90,8 @@ public class MotionEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     private SwitchMaterial flowSwitch;
     private LinearLayout flowOnBlock;
     private EditText fpsField;
+    private MaterialButtonToggleGroup methodGroup;
+    private final MaterialButton[] methodButtons = new MaterialButton[2];
     private TextView exceedsNote, flowNoteOn, flowNoteOff;
 
     // motion blur
@@ -128,6 +134,8 @@ public class MotionEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             flowSwitch.setChecked(s.flowOn);
             flowOnBlock.setVisibility(s.flowOn ? VISIBLE : GONE);
             flowNoteOff.setVisibility(s.flowOn ? GONE : VISIBLE);
+            methodGroup.check(methodButtons[s.blends ? 0 : 1].getId());
+            flowNoteOn.setText(s.blends ? R.string.motion_blend_note_on : R.string.motion_flow_note_on);
             if (!fpsField.hasFocus()) fpsField.setText(ClipOpticalFlow.format(s.fps));
             exceedsNote.setVisibility(s.flowOn && s.exceedsProject ? VISIBLE : GONE);
             exceedsNote.setText(getContext().getString(R.string.motion_exceeds_project, s.projectFps));
@@ -148,13 +156,32 @@ public class MotionEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     private void build() {
         Context context = getContext();
 
-        // ---- Optical flow
-        flowSwitch = header(R.string.motion_optical_flow, on -> {
+        // ---- Smooth slow-mo
+        flowSwitch = header(R.string.speed_smooth, on -> {
             if (!suppress && listener != null) listener.onOpticalFlow(on);
         });
 
         flowOnBlock = new LinearLayout(context);
         flowOnBlock.setOrientation(LinearLayout.VERTICAL);
+        methodGroup = new MaterialButtonToggleGroup(context);
+        methodGroup.setSingleSelection(true);
+        methodGroup.setSelectionRequired(true);
+        int[] methods = {R.string.speed_frame_blending, R.string.speed_optical_flow};
+        for (int i = 0; i < 2; i++) {
+            MaterialButton b = new MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+            b.setId(View.generateViewId());
+            b.setText(methods[i]);
+            b.setTextSize(12f);
+            b.setInsetTop(0);
+            b.setInsetBottom(0);
+            b.setPadding(dp(6), 0, dp(6), 0);
+            methodButtons[i] = b;
+            methodGroup.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        }
+        methodGroup.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
+            if (!suppress && isChecked && listener != null) listener.onBlend(checkedId == methodButtons[0].getId());
+        });
+        flowOnBlock.addView(methodGroup, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
         LinearLayout fpsRow = row();
         fpsRow.addView(label(R.string.motion_frame_rate), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         fpsField = numberBox(true);

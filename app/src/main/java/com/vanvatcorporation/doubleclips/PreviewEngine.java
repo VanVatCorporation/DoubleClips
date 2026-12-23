@@ -767,6 +767,7 @@ public final class PreviewEngine {
             if (animatedTexture == 0 && image == null) return false;
             imageShader.setMask(maskTextureOf(cmd), cmd.mask != null && cmd.mask.shaderInvert());
             imageShader.setChromaKeys(chromaKeysOf(cmd));
+            imageShader.setGrade(cmd.clip == chromaPickClip ? null : cmd.grade);
             imageShader.drawClip(animatedTexture != 0 ? animatedTexture : image.texture, cmd.mvpMatrix, cmd.opacity,
                     cmd.hueDegrees, cmd.saturation, cmd.brightness, cmd.temperatureKelvin,
                     cmd.unfoldTopWidth, cmd.unfoldBottomWidth, cmd.unfoldHeight, cmd.contrast);
@@ -782,6 +783,7 @@ public final class PreviewEngine {
                 // A plain texture, drawn like an image clip's: mask, chroma key, grade and transform all apply.
                 imageShader.setMask(maskTextureOf(cmd), cmd.mask != null && cmd.mask.shaderInvert());
                 imageShader.setChromaKeys(chromaKeysOf(cmd));
+                imageShader.setGrade(cmd.clip == chromaPickClip ? null : cmd.grade);
                 imageShader.drawClip(motionTexture, cmd.mvpMatrix, cmd.opacity,
                         cmd.hueDegrees, cmd.saturation, cmd.brightness, cmd.temperatureKelvin,
                         cmd.unfoldTopWidth, cmd.unfoldBottomWidth, cmd.unfoldHeight, cmd.contrast);
@@ -790,6 +792,7 @@ public final class PreviewEngine {
         }
         shader.setMask(maskTextureOf(cmd), cmd.mask != null && cmd.mask.shaderInvert());
         shader.setChromaKeys(chromaKeysOf(cmd));
+        shader.setGrade(cmd.clip == chromaPickClip ? null : cmd.grade);
         // Remove Background on a video: the cut-out's mask video, decoded alongside, becomes the picture's alpha.
         PreviewDecoder cutout = pool.cutoutMask(cmd.clip, cmd);
         if (cutout != null) shader.setCutout(cutout.textureId, cutout.texMatrix());
@@ -826,7 +829,7 @@ public final class PreviewEngine {
             alpha = b > a ? Math.max(0.0, Math.min(1.0, (sourceTimeUs - a) / (double) (b - a))) : 1.0;
         }
         OpticalFlowGl.Blur blur = motion.smears() ? new OpticalFlowGl.Blur(motion.blurLength, motion.blend, motion.direction, motion.passes) : null;
-        return flow.render(state, d.pairSerial(), d.previousFrameTexture(), d.currentFrameTexture(), alpha, motion.flow, blur);
+        return flow.render(state, d.pairSerial(), d.previousFrameTexture(), d.currentFrameTexture(), alpha, motion.flow, motion.blendOnly, blur);
     }
 
     // ======================================================================

@@ -1178,6 +1178,7 @@ public class OpenGLEditNative {
                 // texture matrix turns it into the texture's own space: a direction, so no translation (w = 0).
                 "#define KEY_NEIGHBOR(uv, o) texture2D(uTexture, (uv) + (uUnfoldTexMatrix * vec4((o).x, -(o).y, 0.0, 0.0)).xy)\n" +
                 CHROMA_KEY_FRAGMENT_DECLS +
+                GradeGl.declarations("texture2D(uTexture, at)") +
                 "void main() {\n" +
                 "    vec2 sampleUv = vTexCoord;\n" +
                 "    if (uUnfoldActive > 0.5) {\n" +
@@ -1195,6 +1196,7 @@ public class OpenGLEditNative {
                 "        }\n" +
                 "        color.a *= texture2D(uCutoutTex, (uCutoutTexMatrix * vec4(baseUv, 0.0, 1.0)).xy).r;\n" +
                 "    }\n" +
+                "    if (uGradeOn > 0.5) color.rgb = applyGrade(color.rgb, sampleUv, vQuadPos * 0.5 + 0.5);\n" +
                 "    vec3 rgb = color.rgb;\n" +
                 "    float y = dot(rgb, vec3(0.299, 0.587, 0.114));\n" +
                 "    float u = dot(rgb, vec3(-0.14713, -0.28886, 0.43600));\n" +
@@ -1276,6 +1278,11 @@ public class OpenGLEditNative {
             chromaKeys = keys;
         }
 
+        private final GradeGl.Program gradeProgram = new GradeGl.Program();
+        private ColorGrade.Look grade;
+        /** The colour grading of the next drawClip's picture; null = none. Consumed by that draw. */
+        public void setGrade(ColorGrade.Look look) { grade = look; }
+
         /**
          * The cut-out of a video clip (Remove Background): the decoded mask video's external texture and its SurfaceTexture matrix. Its
          * grey level is the picture's alpha for the NEXT drawClip only; 0 = no cut-out.
@@ -1318,6 +1325,7 @@ public class OpenGLEditNative {
             uKeyColorLoc = GLES20.glGetUniformLocation(program, "uKeyColor");
             uKeyParamLoc = GLES20.glGetUniformLocation(program, "uKeyParam");
             uKeyStepLoc = GLES20.glGetUniformLocation(program, "uKeyStep");
+            gradeProgram.init(program);
             uCutoutTexLoc = GLES20.glGetUniformLocation(program, "uCutoutTex");
             uCutoutTexMatrixLoc = GLES20.glGetUniformLocation(program, "uCutoutTexMatrix");
             uCutoutOnLoc = GLES20.glGetUniformLocation(program, "uCutoutOn");
@@ -1404,6 +1412,8 @@ public class OpenGLEditNative {
             cutoutTexMatrix = null;
             uploadChromaKeys(chromaKeys, uKeyCountLoc, uKeyColorLoc, uKeyParamLoc, uKeyStepLoc);
             chromaKeys = null;
+            gradeProgram.use(grade);
+            grade = null;
 
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
 
@@ -1487,6 +1497,7 @@ public class OpenGLEditNative {
                 MASK_FRAGMENT_DECLS +
                 "#define KEY_NEIGHBOR(uv, o) texture2D(uTexture, (uv) + (o))\n" + // the image's v already runs down, like the step
                 CHROMA_KEY_FRAGMENT_DECLS +
+                GradeGl.declarations("texture2D(uTexture, at)") +
                 "void main() {\n" +
                 "    vec2 sampleUv = vTexCoord;\n" +
                 "    if (uUnfoldActive > 0.5) {\n" +
@@ -1496,6 +1507,7 @@ public class OpenGLEditNative {
                 "    }\n" +
                 "    vec4 color = texture2D(uTexture, sampleUv);\n" +
                 "    if (uKeyCount > 0) color = applyChromaKeys(color, sampleUv);\n" + // chroma keys first: the grade and masks act on what stays
+                "    if (uGradeOn > 0.5) color.rgb = applyGrade(color.rgb, sampleUv, vQuadPos * 0.5 + 0.5);\n" +
                 "    vec3 rgb = color.rgb;\n" +
                 "    float y = dot(rgb, vec3(0.299, 0.587, 0.114));\n" +
                 "    float u = dot(rgb, vec3(-0.14713, -0.28886, 0.43600));\n" +
@@ -1573,6 +1585,11 @@ public class OpenGLEditNative {
             chromaKeys = keys;
         }
 
+        private final GradeGl.Program gradeProgram = new GradeGl.Program();
+        private ColorGrade.Look grade;
+        /** The colour grading of the next drawClip's picture; null = none. Consumed by that draw. */
+        public void setGrade(ColorGrade.Look look) { grade = look; }
+
         /** Masks the next drawClip with this mask picture ({@link ClipMaskTextures}); 0 = no mask. Consumed by that draw. */
         public void setMask(int maskTextureId, boolean invert) {
             maskTexture = maskTextureId;
@@ -1604,6 +1621,7 @@ public class OpenGLEditNative {
             uKeyColorLoc = GLES20.glGetUniformLocation(program, "uKeyColor");
             uKeyParamLoc = GLES20.glGetUniformLocation(program, "uKeyParam");
             uKeyStepLoc = GLES20.glGetUniformLocation(program, "uKeyStep");
+            gradeProgram.init(program);
 
             java.nio.ByteBuffer bb = java.nio.ByteBuffer.allocateDirect(QUAD_VERTICES.length * 4);
             bb.order(java.nio.ByteOrder.nativeOrder());
@@ -1660,6 +1678,8 @@ public class OpenGLEditNative {
             maskTexture = 0;
             uploadChromaKeys(chromaKeys, uKeyCountLoc, uKeyColorLoc, uKeyParamLoc, uKeyStepLoc);
             chromaKeys = null;
+            gradeProgram.use(grade);
+            grade = null;
 
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
 
@@ -2758,6 +2778,7 @@ public class OpenGLEditNative {
             }
             imageShader.setMask(maskTextureOf(cmd), cmd.mask != null && cmd.mask.shaderInvert());
             imageShader.setChromaKeys(cmd.chromaKeys);
+            imageShader.setGrade(cmd.grade);
             double imageLocal = outputTimeSeconds - cmd.clip.startTime;
             try { imageLocal = cmd.clip.timeMap().sourceOffset(Math.max(0, imageLocal)); } catch (RuntimeException ignored) { }
             imageShader.drawClip(imageSource.textureAt(imageLocal), cmd.mvpMatrix, cmd.opacity,
@@ -2841,6 +2862,7 @@ public class OpenGLEditNative {
                 // The made picture is a plain texture, drawn like an image clip's: mask, chroma key, grade and transform all apply.
                 imageShader.setMask(maskTextureOf(cmd), cmd.mask != null && cmd.mask.shaderInvert());
                 imageShader.setChromaKeys(cmd.chromaKeys);
+                imageShader.setGrade(cmd.grade);
                 imageShader.drawClip(motionTexture, cmd.mvpMatrix, cmd.opacity,
                         cmd.hueDegrees, cmd.saturation, cmd.brightness, cmd.temperatureKelvin,
                         cmd.unfoldTopWidth, cmd.unfoldBottomWidth, cmd.unfoldHeight, cmd.contrast);
@@ -2849,6 +2871,7 @@ public class OpenGLEditNative {
         }
         shader.setMask(maskTextureOf(cmd), cmd.mask != null && cmd.mask.shaderInvert());
         shader.setChromaKeys(cmd.chromaKeys);
+        shader.setGrade(cmd.grade);
         shader.drawClip(source.getTextureId(), source.getTexTransformMatrix(), cmd.mvpMatrix, cmd.opacity,
                 cmd.hueDegrees, cmd.saturation, cmd.brightness, cmd.temperatureKelvin,
                 cmd.unfoldTopWidth, cmd.unfoldBottomWidth, cmd.unfoldHeight, cmd.contrast);
@@ -2876,7 +2899,7 @@ public class OpenGLEditNative {
         }
         OpticalFlowGl.Blur blur = motion.smears() ? new OpticalFlowGl.Blur(motion.blurLength, motion.blend, motion.direction, motion.passes) : null;
         return opticalFlow().render(state, source.frameSerial(), source.previousFrameTexture(), source.currentFrameTexture(),
-                alpha, motion.flow, blur);
+                alpha, motion.flow, motion.blendOnly, blur);
     }
 
     /** Releases and removes every entry whose clip is not in stillActive. Shared by the video and image source maps. */

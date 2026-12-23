@@ -342,6 +342,8 @@ public class FFmpegEdit {
                     }
 
 
+                    if (!templateSettings.isTemplateCommand) filterComplex.append(gradeFilters(clip));
+
                     // Let simulating 4 keyframe type in opacity for example:
                     // K #1: 1 at 1s
                     // K #2: 0 at 2s
@@ -1009,9 +1011,45 @@ public class FFmpegEdit {
         if (!flow && blur.isEmpty()) return "";
         String curved = curvedSetptsBody(clip, 0);
         StringBuilder sb = new StringBuilder(curved != null ? "setpts='" + curved + "'," : "setpts='(PTS-STARTPTS)/" + speedExpr + "',");
-        if (flow) sb.append("minterpolate=fps=").append(ClipOpticalFlow.format(clip.opticalFlow.effectiveFps())).append(",");
+        if (flow) sb.append("minterpolate=fps=").append(ClipOpticalFlow.format(clip.opticalFlow.effectiveFps()))
+                .append(clip.opticalFlow.blends() ? ":mi_mode=blend," : ",");
         sb.append(blur);
         return sb.toString();
+    }
+
+    /**
+     * The clip's colour grading as filters, each followed by a comma ("" = none): the colours as a .cube table, the rest with ffmpeg's
+     * nearest filters. A picture gets the colours only, because those other filters would lose its transparent parts.
+     */
+    private static String gradeFilters(EditingActivity.Clip clip) {
+        if (clip.type != EditingActivity.ClipType.VIDEO && clip.type != EditingActivity.ClipType.IMAGE) return "";
+        ColorGrade.Look look = ColorGrade.look(clip.colorGrade, 0);
+        if (look == null) return "";
+        StringBuilder out = new StringBuilder();
+        boolean video = clip.type == EditingActivity.ClipType.VIDEO;
+        if (video && look.fx[0] > 0) out.append(String.format(java.util.Locale.US, "unsharp=5:5:%.3f,", look.fx[0] * 1.5f));
+        if (video && look.fx[1] > 0) out.append(String.format(java.util.Locale.US, "unsharp=23:23:%.3f,", look.fx[1] * 0.7f));
+        if (look.table != null) {
+            try {
+                java.io.File dir = new java.io.File(System.getProperty("java.io.tmpdir"), "doubleclips-colour");
+                dir.mkdirs();
+                java.io.File file = new java.io.File(dir, Integer.toHexString(java.util.Arrays.hashCode(look.table)) + ".cube");
+                if (!file.isFile()) {
+                    java.io.File part = java.io.File.createTempFile("table", ".part", dir);
+                    try (java.io.FileOutputStream to = new java.io.FileOutputStream(part)) {
+                        to.write(ColorGrade.cube(look.table).getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+                    }
+                    if (!part.renameTo(file)) part.delete();
+                }
+                // inside a filter graph a Windows drive's colon needs escaping, and \ reads as an escape
+                out.append("lut3d=file='").append(file.getAbsolutePath().replace('\\', '/').replace(":", "\\:")).append("':interp=trilinear,");
+            } catch (java.io.IOException e) {
+                e.printStackTrace();   // the clip then keeps its own colours
+            }
+        }
+        if (video && look.fx[3] > 0) out.append(String.format(java.util.Locale.US, "vignette=angle=%.3f,", look.fx[3] * 0.9f));
+        if (video && look.fx[2] > 0) out.append("noise=alls=").append(Math.round(look.fx[2] * 35)).append(":allf=t,");
+        return out.toString();
     }
 
     /**
@@ -1068,7 +1106,7 @@ public class FFmpegEdit {
                     // The keying (shadow, feather and clean up edge included) is drawn by the OpenGL shader only.
                     found.add("The chroma key" + (clip.chromaKeys.size() > 1 ? "s are" : " is") + " skipped (OpenGL only: FFmpeg draws the clip with its background colour)");
                 }
-                if (clip.type == EditingActivity.ClipType.VIDEO && clip.hasOpticalFlow()) {
+                if (clip.type == EditingActivity.ClipType.VIDEO && clip.hasOpticalFlow() && !clip.opticalFlow.blends()) {
                     // FFmpeg's own motion-compensated interpolation: right in kind, but a software filter on a phone's CPU.
                     found.add("Optical flow is made by FFmpeg's minterpolate here: it looks different from the preview and is very slow on a phone "
                             + "(the OpenGL engine uses the GPU, and is the one the preview shows)");
@@ -1089,6 +1127,13 @@ public class FFmpegEdit {
                 if (clip.clipEffect != null && clip.clipEffect.style != null && clip.type != EditingActivity.ClipType.EFFECT) {
                     EffectStyle own = EffectStyleLoader.get(clip.clipEffect.style);
                     found.add("The '" + (own != null ? own.getName() : clip.clipEffect.style) + "' clip effect (OpenGL only: FFmpeg draws the clip without it)");
+                }
+                if (clip.colorGrade != null && clip.colorGrade.enabled && clip.type != EditingActivity.ClipType.AUDIO) {
+                    if (clip.colorGrade.mask != null) found.add("Color grading masks (OpenGL only: FFmpeg grades the whole picture)");
+                    if (clip.colorGrade.isKeyed()) found.add("Color grading keyframes (OpenGL only: FFmpeg uses the clip's first values)");
+                }
+                if (VelocityEffect.known(clip.velocityEffect) && clip.type == EditingActivity.ClipType.VIDEO) {
+                    found.add("Velocity effects (OpenGL only: FFmpeg draws the clip without them)");
                 }
                 if (clip.type == EditingActivity.ClipType.EFFECT && clip.effect != null && clip.effect.style != null) {
                     // An effect clip filters the whole picture drawn so far (an adjustment layer); a filter graph per clip can't do that.
@@ -1214,7 +1259,28 @@ public class FFmpegEdit {
             if (k.animates(valueType)) holders.add(k);
         }
         if (holders.isEmpty()) return String.valueOf(clip.videoProperties.getValue(valueType));
+        if (startIndex == 0 && holders.size() > MAX_CHAINED_KEYS) return searchedKeyframeExpr(holders, clip, valueType, 0, holders.size() - 1);
         return getKeyframeFFmpegExprOf(holders, clip, startIndex, valueType);
+    }
+
+    /** FFmpeg refuses an expression nested about 100 deep, and one if() per keyframe inside the last nests that deep (motion tracking). */
+    private static final int MAX_CHAINED_KEYS = 40;
+
+    /** Many keyframes: the segment is searched by halves, so the nesting only grows with the logarithm of their number. */
+    private static String searchedKeyframeExpr(List<EditingActivity.Keyframe> keys, EditingActivity.Clip clip, EditingActivity.VideoProperties.ValueType valueType, int lo, int hi)
+    {
+        String timeUnit = valueType == EditingActivity.VideoProperties.ValueType.Speed || valueType == EditingActivity.VideoProperties.ValueType.Opacity ? "T" : "t";
+        EditingActivity.Keyframe prev = keys.get(lo), next = keys.get(hi);
+        if (hi - lo == 1) {
+            String segment = prev.value.getValue(valueType) == next.value.getValue(valueType) ? String.valueOf(prev.value.getValue(valueType))
+                    : generateEasing(prev, next, clip, valueType, timeUnit);
+            if (prev.easing != EditingActivity.EasingType.NONE || hi != keys.size() - 1) return segment;
+            // "hold" never reaches the next value by itself: from the last keyframe on it is that one's
+            return getIfExpr(getConditionTwo(timeUnit, "<", String.valueOf(getTimeInTimebase(timeUnit, valueType, next, clip))), segment, String.valueOf(next.value.getValue(valueType)));
+        }
+        int mid = (lo + hi) >>> 1;
+        return getIfExpr(getConditionTwo(timeUnit, "<", String.valueOf(getTimeInTimebase(timeUnit, valueType, keys.get(mid), clip))),
+                searchedKeyframeExpr(keys, clip, valueType, lo, mid), searchedKeyframeExpr(keys, clip, valueType, mid, hi));
     }
 
     /** {@link #getKeyframeFFmpegExpr} over keyframes that all hold {@code valueType}. */

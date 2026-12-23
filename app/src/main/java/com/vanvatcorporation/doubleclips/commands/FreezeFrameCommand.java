@@ -95,6 +95,9 @@ public class FreezeFrameCommand implements CommandUtils.Command {
         f.audioFadeOut = 0f;
         f.isMute = true;
         f.opticalFlow = null;
+        f.velocityEffect = null;
+        if (f.colorGrade != null) f.colorGrade = f.colorGrade.frozenAt(time - source.startTime);
+        f.motionTracking = null;
         f.groupId = null;
         f.startTime = time;
         f.duration = hold;

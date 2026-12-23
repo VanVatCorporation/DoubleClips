@@ -118,6 +118,8 @@ import com.vanvatcorporation.doubleclips.activities.editing.MotionEditController
 import com.vanvatcorporation.doubleclips.activities.editing.AudioEditSpecificAreaScreen;
 import com.vanvatcorporation.doubleclips.activities.editing.MotionEditSpecificAreaScreen;
 import com.vanvatcorporation.doubleclips.ClipMotionBlur;
+import com.vanvatcorporation.doubleclips.MotionTrackApply;
+import com.vanvatcorporation.doubleclips.activities.editing.MotionTrackWindow;
 import com.vanvatcorporation.doubleclips.ClipOpticalFlow;
 import com.vanvatcorporation.doubleclips.ProjectGson;
 import com.vanvatcorporation.doubleclips.AssetLibrary;
@@ -233,6 +235,18 @@ public class EditingActivity extends AppCompatActivityImpl {
     private ChromaEditController chromaController;
     private MotionEditSpecificAreaScreen motionEditSpecificAreaScreen; // the Motion panel (toolbar: Motion): optical flow + motion blur
     private MotionEditController motionController;
+    private com.vanvatcorporation.doubleclips.activities.editing.SpeedPanel speedPanel; // toolbar: Speed (curve, smooth slow-mo, velocity effects)
+    private com.vanvatcorporation.doubleclips.activities.editing.ColorPanel colorPanel; // toolbar: Adjust (colour grading)
+    private java.util.function.Consumer<Uri> colorFilePicked;
+    /** The Adjust panel's files: a .cube LUT, or a picture to match. */
+    private final ActivityResultLauncher<Intent> colorFileLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(),
+            result -> {
+                java.util.function.Consumer<Uri> then = colorFilePicked;
+                colorFilePicked = null;
+                if (then != null && result.getResultCode() == Activity.RESULT_OK && result.getData() != null && result.getData().getData() != null)
+                    then.accept(result.getData().getData());
+            });
     private AudioEditSpecificAreaScreen audioEditSpecificAreaScreen; // the Audio panel (toolbar: Audio): gain, pan, L/R volume, fades
 
     private TrackFrameLayout addNewTrackBlankTrackSpacer;
@@ -2097,6 +2111,8 @@ public class EditingActivity extends AppCompatActivityImpl {
                 if (maskController != null) maskController.onPlayheadMoved(); // the open mask panel shows the values at the playhead
                 if (chromaController != null) chromaController.onPlayheadMoved(); // so does the Background panel
                 if (motionController != null) motionController.onPlayheadMoved();   // and the Motion panel
+                if (speedPanel != null) speedPanel.onPlayheadMoved();
+                if (colorPanel != null) colorPanel.onPlayheadMoved();
                 if (audioEditSpecificAreaScreen != null) audioEditSpecificAreaScreen.onPlayheadMoved();   // and the Audio panel
                 refreshJoinButton();                                                // and the Split button, which says Join on a seam
             }
@@ -2392,6 +2408,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             if (maskController != null) maskController.open();
         });
         toolbarClip.findViewById(R.id.cropMediaButton).setOnClickListener(v -> showCropDialog(selectedClip));
+        toolbarClip.findViewById(R.id.trackingMediaButton).setOnClickListener(v -> showMotionTracking(selectedClip));
         toolbarClip.findViewById(R.id.freezeMediaButton).setOnClickListener(v -> freezeFrameAtPlayhead());
         toolbarClip.findViewById(R.id.reverseMediaButton).setOnClickListener(v -> {
             if (selectedClip == null) { new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_a_clip_first).show(); return; }
@@ -2409,6 +2426,12 @@ public class EditingActivity extends AppCompatActivityImpl {
         });
         toolbarClip.findViewById(R.id.motionMediaButton).setOnClickListener(v -> {
             if (motionController != null) motionController.open();
+        });
+        toolbarClip.findViewById(R.id.speedMediaButton).setOnClickListener(v -> {
+            if (speedPanel != null) speedPanel.open();
+        });
+        toolbarClip.findViewById(R.id.adjustMediaButton).setOnClickListener(v -> {
+            if (colorPanel != null) colorPanel.open();
         });
         toolbarClip.findViewById(R.id.addKeyframeButton).setOnClickListener(v -> {
             if(selectedClip != null) {
@@ -2676,6 +2699,57 @@ public class EditingActivity extends AppCompatActivityImpl {
         });
         // ===========================       MOTION (OPTICAL FLOW + MOTION BLUR) ZONE       ====================================
 
+        // ===========================       SPEED CURVE ZONE       ====================================
+        com.vanvatcorporation.doubleclips.activities.editing.PanelScreen speedScreen =
+                (com.vanvatcorporation.doubleclips.activities.editing.PanelScreen) LayoutInflater.from(this).inflate(R.layout.view_edit_specific_panel, null);
+        editingZone.addView(speedScreen);
+        speedPanel = new com.vanvatcorporation.doubleclips.activities.editing.SpeedPanel(speedScreen, new com.vanvatcorporation.doubleclips.activities.editing.SpeedPanel.Host() {
+            @Override public Clip selectedClip() { return selectedClip; }
+            @Override public float currentTime() { return currentTime; }
+            @Override public int frameRate() { return settings.frameRate; }
+            @Override public void edit(String name, Clip clip, Runnable change) {
+                KeyframeSnapshot before = KeyframeSnapshot.of(clip);
+                change.run();
+                commitKeyframeEdit(name + ": " + clip.getClipName(), clip, before);
+            }
+            @Override public void message(int stringRes) { LoggingManager.LogToToast(EditingActivity.this, getString(stringRes)); }
+        });
+        // ===========================       SPEED CURVE ZONE       ====================================
+
+        // ===========================       ADJUST (COLOUR GRADING) ZONE       ====================================
+        com.vanvatcorporation.doubleclips.activities.editing.PanelScreen colorScreen =
+                (com.vanvatcorporation.doubleclips.activities.editing.PanelScreen) LayoutInflater.from(this).inflate(R.layout.view_edit_specific_panel, null);
+        editingZone.addView(colorScreen);
+        colorPanel = new com.vanvatcorporation.doubleclips.activities.editing.ColorPanel(colorScreen, new com.vanvatcorporation.doubleclips.activities.editing.ColorPanel.Host() {
+            @Override public Clip selectedClip() { return selectedClip; }
+            @Override public float currentTime() { return currentTime; }
+            @Override public int frameRate() { return settings.frameRate; }
+            @Override public List<Clip> clips() {
+                List<Clip> all = new ArrayList<>();
+                for (Track t : timeline.tracks) all.addAll(t.clips);
+                return all;
+            }
+            @Override public String projectPath() { return properties.getProjectPath(); }
+            @Override public void requestRender() { if (timelineRenderer != null) timelineRenderer.renderNow(currentTime); }
+            @Override public void edited(String name, List<Clip> clips, Runnable redo, Runnable undo) {
+                Runnable show = () -> {
+                    if (colorPanel != null) colorPanel.refresh();
+                    if (timelineRenderer != null) timelineRenderer.renderNow(currentTime);
+                };
+                executeCommand(new TransformGestureCommand(name, () -> { redo.run(); show.run(); }, () -> { undo.run(); show.run(); }));
+            }
+            @Override public void pickFile(String type, java.util.function.Consumer<Uri> then) {
+                colorFilePicked = then;
+                colorFileLauncher.launch(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type));
+            }
+            @Override public void startColorPick(Clip clip, ChromaEditController.ColorPick pick) {
+                if (timelineRenderer != null) timelineRenderer.startColorPick(clip, pick); else pick.onCancelled();
+            }
+            @Override public void cancelColorPick() { if (timelineRenderer != null) timelineRenderer.cancelColorPick(); }
+            @Override public void message(int stringRes) { LoggingManager.LogToToast(EditingActivity.this, getString(stringRes)); }
+        });
+        // ===========================       ADJUST (COLOUR GRADING) ZONE       ====================================
+
 
         // ===========================       TRANSITION ZONE       ====================================
         transitionEditSpecificAreaScreen = (TransitionEditSpecificAreaScreen) LayoutInflater.from(this).inflate(R.layout.view_edit_specific_transition, null);
@@ -2691,6 +2765,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         clipEditSpecificAreaScreen = (ClipEditSpecificAreaScreen) LayoutInflater.from(this).inflate(R.layout.view_edit_specific_clip, null);
         editingZone.addView(clipEditSpecificAreaScreen);
         clipEditSpecificAreaScreen.cropButton.setOnClickListener(v -> showCropDialog(selectedClip));
+        clipEditSpecificAreaScreen.trackingButton.setOnClickListener(v -> showMotionTracking(selectedClip));
         // ===========================       CLIP ZONE       ====================================
 
 
@@ -4118,7 +4193,10 @@ public class EditingActivity extends AppCompatActivityImpl {
         audio.endTransition = null;
         audio.endTransitionEnabled = false;
         audio.opticalFlow = null;
+        audio.velocityEffect = null;
+        audio.colorGrade = null;
         audio.motionBlur = null;
+        audio.motionTracking = null;
         AudioFx.migrate(audio);
 
         Track found = null;
@@ -4709,8 +4787,16 @@ public class EditingActivity extends AppCompatActivityImpl {
         final List<Keyframe> keys = new ArrayList<>();
         final String speedSignature;
         final float inAnimStrength, outAnimStrength;
+        final com.vanvatcorporation.doubleclips.MotionTracking tracking;
+        final ClipOpticalFlow flow;
+        final String velocity;
+        final com.vanvatcorporation.doubleclips.ColorGrade grade;
 
         private KeyframeSnapshot(Clip clip) {
+            tracking = com.vanvatcorporation.doubleclips.MotionTracking.copy(clip.motionTracking);
+            flow = clip.opticalFlow == null ? null : new ClipOpticalFlow(clip.opticalFlow);
+            velocity = clip.velocityEffect;
+            grade = com.vanvatcorporation.doubleclips.ColorGrade.copy(clip.colorGrade);
             speedSignature = clip.speedSignature();
             inAnimStrength = clip.inAnimation == null ? 1f : clip.inAnimation.strength;
             outAnimStrength = clip.outAnimation == null ? 1f : clip.outAnimation.strength;
@@ -4731,6 +4817,9 @@ public class EditingActivity extends AppCompatActivityImpl {
         boolean sameAs(KeyframeSnapshot other) {
             if (keys.size() != other.keys.size() || !sameLook(statics, other.statics)) return false;
             if (inAnimStrength != other.inAnimStrength || outAnimStrength != other.outAnimStrength) return false;
+            if (!com.vanvatcorporation.doubleclips.MotionTracking.same(tracking, other.tracking)) return false;
+            if (!java.util.Objects.equals(velocity, other.velocity) || !ClipOpticalFlow.same(flow, other.flow)) return false;
+            if (!com.vanvatcorporation.doubleclips.ColorGrade.same(grade, other.grade)) return false;
             for (int i = 0; i < keys.size(); i++) {
                 Keyframe a = keys.get(i), b = other.keys.get(i);
                 if (a.getLocalTime() != b.getLocalTime() || a.easing != b.easing
@@ -4741,6 +4830,10 @@ public class EditingActivity extends AppCompatActivityImpl {
 
         void restoreInto(Clip clip) {
             clip.videoProperties = new VideoProperties(statics);
+            clip.motionTracking = com.vanvatcorporation.doubleclips.MotionTracking.copy(tracking);
+            clip.opticalFlow = flow == null ? null : new ClipOpticalFlow(flow);
+            clip.velocityEffect = velocity;
+            clip.colorGrade = com.vanvatcorporation.doubleclips.ColorGrade.copy(grade);
             if (clip.inAnimation != null) clip.inAnimation.strength = inAnimStrength;
             if (clip.outAnimation != null) clip.outAnimation.strength = outAnimStrength;
             clip.keyframes.keyframes.clear();
@@ -4782,6 +4875,9 @@ public class EditingActivity extends AppCompatActivityImpl {
 
     private void keyframesRestored(Clip clip) {
         syncKeyframeKnots(clip);
+        if (speedPanel != null && selectedClip == clip) speedPanel.refresh();
+        if (colorPanel != null) colorPanel.refresh();
+        if (motionController != null && selectedClip == clip) motionController.refresh();
         if (timelineRenderer != null) timelineRenderer.renderNow(currentTime);
         if (selectedClip == clip && clipEditSpecificAreaScreen != null && clipEditSpecificAreaScreen.getVisibility() == View.VISIBLE) {
             rebuildSheetKeyframeList();
@@ -5219,6 +5315,56 @@ public class EditingActivity extends AppCompatActivityImpl {
             @Override public int frameRate() { return settings.frameRate; }
             @Override public EasingType easing() { return KEYFRAME_DEFAULT_EASING; }
         }).show();
+    }
+
+    /**
+     * Motion tracking: the clip (text, picture or video) follows an object in a video clip it overlaps, in a window of its own (see
+     * MotionTrackWindow). Cancel puts everything back; OK is one undo step.
+     */
+    private void showMotionTracking(final Clip clip) {
+        if (!MotionTrackApply.canFollow(clip)) {
+            new AlertDialog.Builder(this).setTitle(R.string.motion_tracking).setMessage(R.string.tracking_pick_clip).show();
+            return;
+        }
+        List<Clip> targets = MotionTrackApply.targets(timeline, clip);
+        if (targets.isEmpty()) {
+            new AlertDialog.Builder(this).setTitle(R.string.motion_tracking).setMessage(R.string.tracking_no_target).show();
+            return;
+        }
+        final KeyframeSnapshot before = KeyframeSnapshot.of(clip);
+        new MotionTrackWindow(this, clip, targets, MotionTrackApply.trackedTarget(timeline, clip), trackingStage(),
+                properties.getProjectPath(), currentTime, new MotionTrackWindow.Host() {
+            @Override public void changed() { if (timelineRenderer != null) timelineRenderer.renderNow(currentTime); }
+            @Override public void closed(boolean ok) {
+                if (ok) {
+                    commitKeyframeEdit("Motion tracking: " + clip.getClipName(), clip, before);
+                    Timeline.saveTimeline(EditingActivity.this, timeline, properties, settings);
+                } else {
+                    before.restoreInto(clip);
+                    keyframesRestored(clip);
+                }
+            }
+        }).show();
+    }
+
+    private MotionTrackApply.Stage trackingStage() {
+        return new MotionTrackApply.Stage(settings.videoWidth, settings.videoHeight, settings.isStretchToFull(), settings.frameRate);
+    }
+
+    /**
+     * A clip that follows an object was moved / resized on the canvas: that is its new place relative to the object for the whole
+     * track, not one odd keyframe in the middle of it. The clip is as it was before the gesture. False = it doesn't follow anything here.
+     */
+    private boolean moveTrackedClip(Clip clip, VideoProperties from, VideoProperties to) {
+        if (clip.motionTracking == null || !clip.motionTracking.isApplied()) return false;
+        Clip target = MotionTrackApply.trackedTarget(timeline, clip);
+        if (target == null) return false;
+        KeyframeSnapshot before = KeyframeSnapshot.of(clip);
+        MotionTrackApply.adjust(clip, target, trackingStage(), clip.type == ClipType.TEXT ? com.vanvatcorporation.doubleclips.TextRasterizer.measure(clip) : null,
+                currentTime, to.valuePosX - from.valuePosX, to.valuePosY - from.valuePosY,
+                from.valueScaleX == 0f ? 1 : to.valueScaleX / from.valueScaleX, from.valueScaleY == 0f ? 1 : to.valueScaleY / from.valueScaleY);
+        commitKeyframeEdit("Transform: " + clip.getClipName(), clip, before);
+        return true;
     }
 
     // ---- In / Out animation strength (0 ... 2x, with a keyframe diamond) ----------------------------------------
@@ -5694,6 +5840,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         clearKeyframeUi(clip);
 
         clip.keyframes.keyframes.clear();
+        clip.motionTracking = null;   // what it followed with is gone
     }
     public void clearKeyframeUi(Clip clip)
     {
@@ -7142,6 +7289,8 @@ public class EditingActivity extends AppCompatActivityImpl {
         if (maskController != null) maskController.onSelectionChanged();
         if (chromaController != null) chromaController.onSelectionChanged();
         if (motionController != null) motionController.onSelectionChanged();
+        if (speedPanel != null) speedPanel.onSelectionChanged();
+        if (colorPanel != null) colorPanel.onSelectionChanged();
         if (audioEditSpecificAreaScreen != null) audioEditSpecificAreaScreen.onSelectionChanged();
         refreshJoinButton();
 
@@ -8201,9 +8350,19 @@ public class EditingActivity extends AppCompatActivityImpl {
          */
         @Expose
         public ClipOpticalFlow opticalFlow = null;
+        /** The look that comes and goes with the clip's speed curve (see {@link com.vanvatcorporation.doubleclips.VelocityEffect}): its id, null = none. */
+        @Expose public String velocityEffect;
+        /** The Adjust panel: colour grading of a video or picture clip. null = none. */
+        @Expose public com.vanvatcorporation.doubleclips.ColorGrade colorGrade;
         /** Streaks along the clip's motion (the Motion panel), see {@link ClipMotionBlur}; null = off. Same JSON ("motionBlur"). */
         @Expose
         public ClipMotionBlur motionBlur = null;
+        /**
+         * The object in a video clip this clip follows (the Motion tracking window), see {@link com.vanvatcorporation.doubleclips.MotionTracking};
+         * null = none. Its position / scale keyframes are made from it, so nothing that draws the clip reads this.
+         */
+        @Expose
+        public com.vanvatcorporation.doubleclips.MotionTracking motionTracking = null;
 
         /** Is this clip's optical flow switched on? */
         public boolean hasOpticalFlow() { return opticalFlow != null && opticalFlow.enabled; }
@@ -8308,8 +8467,11 @@ public class EditingActivity extends AppCompatActivityImpl {
             this.keyframes = new AnimatedProperty(clip.keyframes);
             this.chromaKeys = ChromaKey.copyAll(clip.chromaKeys);
             this.blendMode = clip.blendMode;
+            this.velocityEffect = clip.velocityEffect;
+            this.colorGrade = com.vanvatcorporation.doubleclips.ColorGrade.copy(clip.colorGrade);
             this.opticalFlow = clip.opticalFlow == null ? null : new ClipOpticalFlow(clip.opticalFlow);
             this.motionBlur = clip.motionBlur == null ? null : new ClipMotionBlur(clip.motionBlur);
+            this.motionTracking = com.vanvatcorporation.doubleclips.MotionTracking.copy(clip.motionTracking);
 
             this.inAnimation = new AnimationClip(clip.inAnimation);
             this.outAnimation = new AnimationClip(clip.outAnimation);
@@ -8932,6 +9094,8 @@ public class EditingActivity extends AppCompatActivityImpl {
             secondaryClip.startClipTrim = r.right.startClipTrim;
             secondaryClip.endClipTrim = r.right.endClipTrim;
             secondaryClip.setDuration(r.right.duration);
+            MotionTrackApply.shiftForSplit(secondaryClip, r.left.duration);
+            if (secondaryClip.colorGrade != null) secondaryClip.colorGrade.shiftKeys(-r.left.duration);
             // The fade-in stays with the first part and the fade-out goes to the second: the cut itself is a plain join.
             secondaryClip.audioFadeIn = 0f;
             audioFadeOut = 0f;
@@ -12411,6 +12575,7 @@ frameRate = 60;
                     renderNow(activity.currentTime);
                     refreshGizmo();
                 }
+                @Override public boolean moveTracked(Clip clip, VideoProperties from, VideoProperties to) { return activity.moveTrackedClip(clip, from, to); }
                 @Override public void addKeyframe(Clip clip, Keyframe keyframe) { activity.addKeyframe(clip, keyframe); }
                 @Override public void removeKeyframe(Clip clip, Keyframe keyframe) { activity.removeKeyframe(clip, keyframe); }
                 @Override public boolean claimedByOtherView(float cx, float cy) {

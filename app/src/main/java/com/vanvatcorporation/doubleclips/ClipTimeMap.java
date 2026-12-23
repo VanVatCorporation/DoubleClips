@@ -20,7 +20,7 @@ import java.util.function.DoubleUnaryOperator;
  */
 public final class ClipTimeMap {
 
-    public static final double MIN_SPEED = 0.1, MAX_SPEED = 8.0;
+    public static final double MIN_SPEED = 0.1, MAX_SPEED = 10.0;
     private static final double STEP = 1.0 / 120.0;
 
     /** Non-null = the same speed everywhere. */
