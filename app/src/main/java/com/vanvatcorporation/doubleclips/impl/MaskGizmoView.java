@@ -50,7 +50,7 @@ public final class MaskGizmoView extends View {
 
     private final Host host;
     private final MaskEditController controller;
-    private final View canvasView;
+    private final CanvasPaneMapping mapping;
     private final float density;
     private final float touchSlop;
 
@@ -60,8 +60,6 @@ public final class MaskGizmoView extends View {
     private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint accent = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
-    private final Matrix inverse = new Matrix();
-    private final float[] pt = new float[2];
 
     // ---- gesture state ----
     private boolean active;                 // a one-finger gesture is running
@@ -73,11 +71,11 @@ public final class MaskGizmoView extends View {
     private float pressCanvasX, pressCanvasY, pressOverlayX, pressOverlayY;
     private double pinchStartDistance, pinchStartAngle;
 
-    public MaskGizmoView(Context context, Host host, MaskEditController controller, View canvasView) {
+    public MaskGizmoView(Context context, Host host, MaskEditController controller, View canvasView, int canvasW, int canvasH) {
         super(context);
         this.host = host;
         this.controller = controller;
-        this.canvasView = canvasView;
+        this.mapping = new CanvasPaneMapping(canvasView, this, canvasW, canvasH);
         density = context.getResources().getDisplayMetrics().density;
         touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
 
@@ -341,20 +339,13 @@ public final class MaskGizmoView extends View {
         return best;
     }
 
-    // ---- canvas <-> overlay pixels (the pane's matrix, like PreviewGizmoView) ----
+    // ---- canvas <-> overlay pixels (CanvasPaneMapping, like PreviewGizmoView) ----
 
     private float[] toOverlay(double x, double y) {
-        pt[0] = (float) x;
-        pt[1] = (float) y;
-        canvasView.getMatrix().mapPoints(pt);
-        return new float[]{pt[0] + canvasView.getLeft() - getLeft(), pt[1] + canvasView.getTop() - getTop()};
+        return mapping.toOverlay(x, y);
     }
 
     private float[] toCanvas(float ox, float oy) {
-        Matrix m = canvasView.getMatrix();
-        if (!m.invert(inverse)) return null;
-        float[] p = {ox - canvasView.getLeft() + getLeft(), oy - canvasView.getTop() + getTop()};
-        inverse.mapPoints(p);
-        return p;
+        return mapping.toCanvas(ox, oy);
     }
 }

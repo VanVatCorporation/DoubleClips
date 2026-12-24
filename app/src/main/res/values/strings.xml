@@ -363,6 +363,15 @@
     <string name="terms_of_service">Terms of Service</string>
     <string name="privacy_policy">Privacy Policy</string>
     <string name="login_success">Login Success!</string>
+    <string name="login_failed">Sign-in failed (%1$d). Please try again.</string>
+    <string name="two_factor_title">Two-step verification</string>
+    <string name="two_factor_message">Enter the 6-digit code from your authenticator app, the code we emailed you, or a recovery code.</string>
+    <string name="two_factor_code">Code</string>
+    <string name="two_factor_verify">Verify</string>
+    <string name="two_factor_email">Email me a code</string>
+    <string name="two_factor_back">Back to sign in</string>
+    <string name="two_factor_code_missing">Enter the code first.</string>
+    <string name="two_factor_expired">The time to enter the code is over. Please sign in again.</string>
     <string name="cancelling">Cancelling...</string>
     <string name="clips_already_using_this_style_kee">Clips already using this style keep their look.</string>
     <string name="error">Error</string>
@@ -779,6 +788,21 @@
     <string name="live_trouble_disk">The host\'s disk is full: %1$s was not sent.</string>
     <string name="live_trouble_access">%1$s was not sent: you can watch this project but not change it.</string>
     <string name="live_trouble_lost">%1$s could not be transferred. It is tried again when the connection is back.</string>
+
+    <!-- Ad data consent (AdsHandler.askAdDataChoice, Settings) -->
+    <string name="ads_data_title">Ads and your data</string>
+    <string name="ads_data_body"><![CDATA[DoubleClips is free and shows ads from Google AdMob. Google can use your device\'s advertising ID and how you use apps to show you ads that suit you (personalized ads). You can also choose ads that are not based on your data. Either way the app works the same, and you can change this any time in Settings. See our <a href="%1$s">Privacy Policy</a>.]]></string>
+    <string name="ads_data_allow">Allow personalized ads</string>
+    <string name="ads_data_deny">Only non-personalized ads</string>
+    <string name="ads_data_setting">Ads and your data</string>
+    <string-array name="ads_data_entries">
+        <item>Allow personalized ads</item>
+        <item>Only non-personalized ads</item>
+    </string-array>
+    <string-array name="ads_data_values" translatable="false">
+        <item>granted</item>
+        <item>denied</item>
+    </string-array>
 
     <!-- Speed curve, smooth slow-mo, velocity effects -->
     <string name="speed_short">Speed</string>

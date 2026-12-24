@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="template_allow_style">Let template users change font and color</string>
+    <string name="template_content_texts">Text</string>
+    <string name="template_content_sounds">Sound</string>
+    <string name="template_content_reset">Use the original</string>
+    <string name="template_text_title">Text %1$d</string>
+    <string name="template_text_hint">Leave it empty to remove this text.</string>
+    <string name="template_text_removed">Removed</string>
+    <string name="template_text_font">Font: %1$s</string>
+    <string name="template_text_font_own">The template\'s font</string>
+    <string name="template_sound_title">Sound %1$d</string>
+    <string name="template_sound_own">The template\'s sound</string>
+    <string name="template_sound_part">Plays %1$s – %2$s of %3$s</string>
+    <string name="template_sound_needs">The template plays %1$s of this sound.</string>
+    <string name="template_sound_play">Listen</string>
+    <string name="template_sound_stop">Stop</string>
+    <string name="template_sound_choose">Choose another sound…</string>
+    <string name="template_sound_silence">Silence after it</string>
+    <string name="template_sound_cant_play">This sound can\'t be played here.</string>
+    <string name="template_sound_pick_failed">That file isn\'t a sound this device can read.</string>
+    <string name="template_sound_short_title">Sound %1$d is shorter than the template needs</string>
+    <string name="template_sound_short_message">Your sound is %1$s and the template plays %2$s. What should happen for the rest?</string>
+    <string name="template_sound_loops">repeats</string>
+    <string name="template_sound_silent">then silence</string>
+</resources>
