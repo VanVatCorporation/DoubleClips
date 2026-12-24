@@ -1,0 +1,1 @@
+{"schema":1,"id":"step-up-out","name":"Step Up","description":"The picture climbs in as a staircase. Played backwards.","direction":"out","defaultDuration":0.8,"mirrorOf":"step-up-in"}

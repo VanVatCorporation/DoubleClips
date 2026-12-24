@@ -1,0 +1,1 @@
+{"schema":1,"id":"loop-ghost-wave","name":"Ghost Wave","unit":"character","stagger":0.7,"order":"forward","loop":"text-ghost-wave-loop","echoes":3,"echoGap":0.07,"echoFade":0.5}

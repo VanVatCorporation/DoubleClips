@@ -97,6 +97,11 @@ public final class ClipAnimationFFmpeg {
                     (clipDurationSeconds - durationSeconds) * fps, fps);
         }
 
+        /** The same window in a stream that has {@code headSeconds} of frames before the clip's first one. */
+        Window after(double headSeconds) {
+            return headSeconds <= 0.0 ? this : new Window(isOut, start, duration, startFrame + headSeconds * fps, fps);
+        }
+
         double end() { return start + duration; }
         double endFrame() { return startFrame + duration * fps; }
     }
@@ -124,6 +129,12 @@ public final class ClipAnimationFFmpeg {
      */
     public static Plan plan(ClipAnimation in, float inDurationRaw, ClipAnimation out, float outDurationRaw,
                             double clipStart, double clipDuration, double fps, int blurWidthPx, int canvasW, int canvasH) {
+        return plan(in, inDurationRaw, out, outDurationRaw, clipStart, clipDuration, fps, blurWidthPx, canvasW, canvasH, 0.0);
+    }
+
+    /** The same for a stream that begins {@code headSeconds} before the clip does (it shows early, in a transition): the frame counter starts there. */
+    public static Plan plan(ClipAnimation in, float inDurationRaw, ClipAnimation out, float outDurationRaw,
+                            double clipStart, double clipDuration, double fps, int blurWidthPx, int canvasW, int canvasH, double headSeconds) {
         float inRaw = in != null ? inDurationRaw : 0f;
         float outRaw = out != null ? outDurationRaw : 0f;
         StringBuilder filters = new StringBuilder();
@@ -131,11 +142,11 @@ public final class ClipAnimationFFmpeg {
         StringBuilder offY = new StringBuilder();
         if (in != null) {
             double d = ClipAnimation.fitDuration(inRaw, outRaw, (float) clipDuration);
-            if (d > 0.0) append(filters, offX, offY, in, Window.forIn(clipStart, d, fps), fps, blurWidthPx, canvasW, canvasH);
+            if (d > 0.0) append(filters, offX, offY, in, Window.forIn(clipStart, d, fps).after(headSeconds), fps, blurWidthPx, canvasW, canvasH);
         }
         if (out != null) {
             double d = ClipAnimation.fitDuration(outRaw, inRaw, (float) clipDuration);
-            if (d > 0.0) append(filters, offX, offY, out, Window.forOut(clipStart, clipDuration, d, fps), fps, blurWidthPx, canvasW, canvasH);
+            if (d > 0.0) append(filters, offX, offY, out, Window.forOut(clipStart, clipDuration, d, fps).after(headSeconds), fps, blurWidthPx, canvasW, canvasH);
         }
         return new Plan(filters.toString(), offX.toString(), offY.toString());
     }
@@ -315,7 +326,7 @@ public final class ClipAnimationFFmpeg {
     private static String gateFrames(String expr, Window w) {
         String s = String.format(Locale.US, "%.4f", w.startFrame);
         String inner = w.isOut ? expr : "if(gte(in," + String.format(Locale.US, "%.4f", w.endFrame()) + "),1," + expr + ")";
-        return w.startFrame > 0.0 ? "if(lt(in," + s + "),1," + inner + ")" : inner;
+        return w.isOut && w.startFrame > 0.0 ? "if(lt(in," + s + "),1," + inner + ")" : inner;
     }
 
     /** One offset channel as a pixel expression of t, zero outside the window (held for out), or "". */

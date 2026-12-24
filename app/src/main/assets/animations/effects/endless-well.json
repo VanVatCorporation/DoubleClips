@@ -1,0 +1,1 @@
+{"schema":1,"id":"endless-well","name":"Endless Well","description":"The picture holds smaller copies of itself.","intensity":{"label":"Strength","min":0.2,"max":2},"period":5,"channels":{"tunnel":{"kind":"constant","value":0.6},"tunnel.turn":{"kind":"knots","interp":"smooth","points":[[0,-8],[0.5,8],[1,-8]]}}}

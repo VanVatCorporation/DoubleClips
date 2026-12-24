@@ -71,8 +71,14 @@ public final class AudioFx {
         }
     }
 
-    /** The pitch (semitones) at a global time: the curve with two or more keys, else the single value (the one key's, or the plain one). */
+    /** The pitch in semitones at a global time, with what the voice filter adds. */
     public static float pitchAt(Clip c, float globalTime) {
+        float filter = com.vanvatcorporation.doubleclips.VoiceFilter.pitch(c.voiceFilter, c.voiceFilterAmount());
+        return Math.max(-12f, Math.min(12f, ownPitchAt(c, globalTime) + filter));
+    }
+
+    /** The pitch (semitones) at a global time: the curve with two or more keys, else the single value (the one key's, or the plain one). */
+    private static float ownPitchAt(Clip c, float globalTime) {
         migrate(c);
         float v;
         if (pitchKeyed(c)) {
@@ -99,7 +105,7 @@ public final class AudioFx {
         VideoProperties v = c.videoProperties;
         return v.valueAudioGain == 0f && v.valueAudioPan == 0f && v.valueAudioLeft == 1f && v.valueAudioRight == 1f
                 && normalizeLinear(c) == 1f && !channelsKeyed(c) && c.audioFadeIn <= 0f && c.audioFadeOut <= 0f
-                && !AudioDenoise.active(c);
+                && !AudioDenoise.active(c) && !com.vanvatcorporation.doubleclips.VoiceFilter.active(c.voiceFilter, c.voiceFilterAmount());
     }
 
     public static boolean hasChannelFx(Clip c) {
@@ -205,6 +211,15 @@ public final class AudioFx {
     }
 
     /**
+     * The voice filter as an FFmpeg stage ending with a comma, "" without one. It goes FIRST in the clip's chain, before the volume and
+     * ducking (its saturation depends on how loud the sound is), and takes the noise reduction with it, which comes before it.
+     */
+    public static String voiceStage(Clip c) {
+        if (!com.vanvatcorporation.doubleclips.VoiceFilter.active(c.voiceFilter, c.voiceFilterAmount())) return "";
+        return "asetpts=PTS-STARTPTS," + AudioDenoise.ffmpegStage(c) + com.vanvatcorporation.doubleclips.VoiceFilter.ffmpeg(c.voiceFilter, c.voiceFilterAmount(), c.duration);
+    }
+
+    /**
      * The export's stage for the clip's volume (plain or keyed) and these effects, ending with a comma. It goes after the
      * trim / speed and before the delay. The clip's volume used to be missing from this export; a keyed volume is sampled into
      * a piecewise-linear {@code volume} expression of the clip's own time (at most {@link #MAX_VOLUME_PIECES} pieces).
@@ -217,7 +232,7 @@ public final class AudioFx {
         String volume = volumeStage(c);
         if (!isDefault(c) || !volume.isEmpty()) needsPts = true;
         if (needsPts) sb.append("asetpts=PTS-STARTPTS,");
-        sb.append(AudioDenoise.ffmpegStage(c));
+        if (!com.vanvatcorporation.doubleclips.VoiceFilter.active(c.voiceFilter, c.voiceFilterAmount())) sb.append(AudioDenoise.ffmpegStage(c));   // else in voiceStage
         sb.append(volume);
         if (channelsKeyed(c)) {
             sb.append("aformat=channel_layouts=stereo,aeval=exprs='val(0)*(").append(curve(c, true)).append(")|val(1)*(")

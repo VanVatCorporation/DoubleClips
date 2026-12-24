@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-crack-loop","name":"Crack","direction":"loop","defaultDuration":1.6,"channels":{"shatter":{"kind":"knots","interp":"linear","points":[[0,0],[0.1,0.22],[0.3,0.08],[0.5,0],[1,0]]},"shatter.count":{"kind":"constant","value":10},"shatter.turn":{"kind":"constant","value":60}}}

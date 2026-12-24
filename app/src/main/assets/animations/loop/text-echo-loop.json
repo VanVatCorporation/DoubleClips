@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-echo-loop","name":"Echo","direction":"loop","defaultDuration":2,"channels":{"stack":{"kind":"knots","interp":"smooth","points":[[0,0],[0.5,1],[1,0]]},"stack.count":{"kind":"constant","value":4},"stack.x":{"kind":"constant","value":0},"stack.y":{"kind":"constant","value":0.45},"stack.scale":{"kind":"constant","value":1}}}

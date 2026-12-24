@@ -1,0 +1,1 @@
+{"schema":1,"id":"combo-slow-push","name":"Slow Push","description":"A slow push in, with soft ends.","direction":"in","span":"clip","defaultDuration":5,"channels":{"scale":{"kind":"knots","interp":"linear","points":[[0,1],[1,1.18]]},"opacity":{"kind":"knots","interp":"smooth","points":[[0,0],[0.1,1],[0.9,1],[1,0]]}}}

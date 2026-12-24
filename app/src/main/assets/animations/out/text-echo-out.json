@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-echo-out","name":"Echo Lines","direction":"out","defaultDuration":0.9,"mirrorOf":"text-echo-in"}

@@ -1,0 +1,1 @@
+{"schema":1,"id":"combo-deep-well","name":"Deep Well","description":"The picture sinks into copies of itself and returns.","direction":"in","span":"clip","defaultDuration":4,"channels":{"tunnel":{"kind":"knots","interp":"smooth","points":[[0,0],[0.4,0.62],[0.6,0.62],[1,0]]},"tunnel.turn":{"kind":"knots","interp":"smooth","points":[[0,0],[0.5,16],[1,0]]}}}

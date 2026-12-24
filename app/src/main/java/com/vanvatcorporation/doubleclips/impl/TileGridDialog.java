@@ -14,6 +14,7 @@ import android.view.ViewGroup;
 import android.widget.AbsListView;
 import android.widget.BaseAdapter;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.GridView;
 import android.widget.ImageView;
@@ -21,6 +22,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.vanvatcorporation.doubleclips.R;
+import com.vanvatcorporation.doubleclips.StyleSearch;
 import com.vanvatcorporation.doubleclips.StyleTileRenderer;
 
 import android.os.Handler;
@@ -100,6 +102,9 @@ public final class TileGridDialog {
         void onDelete(Tile tile);
     }
 
+    /** A dialog with fewer tiles than this shows no search box. */
+    private static final int SEARCH_FROM = 9;
+
     private TileGridDialog() { }
 
     private static int dp(Context c, float v) {
@@ -137,6 +142,32 @@ public final class TileGridDialog {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(context, 12), dp(context, 8), dp(context, 12), dp(context, 4));
 
+        // The tiles that match the search, as places in `tiles`, and the way back (tile -> its cell, -1 = not shown). Everything kept
+        // per tile below goes by its place in `tiles`, so a picture made once stays when the search changes. The second one is
+        // read from the drawing thread too, so it is replaced as a whole.
+        final java.util.concurrent.atomic.AtomicReference<int[]> shownTiles = new java.util.concurrent.atomic.AtomicReference<>(new int[tiles.size()]);
+        final java.util.concurrent.atomic.AtomicReference<int[]> cellOf = new java.util.concurrent.atomic.AtomicReference<>(new int[tiles.size()]);
+        for (int i = 0; i < tiles.size(); i++) {
+            shownTiles.get()[i] = i;
+            cellOf.get()[i] = i;
+        }
+
+        final EditText search = new EditText(context);
+        search.setHint(R.string.search_styles);
+        search.setSingleLine(true);
+        search.setTextSize(15);
+        search.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        if (tiles.size() >= SEARCH_FROM) {
+            root.addView(search, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        final TextView nothing = new TextView(context);
+        nothing.setText(R.string.nothing_found);
+        nothing.setTextColor(secondary);
+        nothing.setPadding(dp(context, 2), dp(context, 8), dp(context, 2), dp(context, 8));
+        nothing.setVisibility(View.GONE);
+        root.addView(nothing);
+
         GridView grid = new GridView(context);
         grid.setNumColumns(3);
         grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
@@ -161,15 +192,16 @@ public final class TileGridDialog {
                 .create();
 
         final SparseArray<Bitmap> previews = new SparseArray<>();
-        final SparseArray<ImageView> imageViews = new SparseArray<>(); // the cell currently showing each position
+        final SparseArray<ImageView> imageViews = new SparseArray<>(); // the cell currently showing each tile
         final SparseArray<Boolean> requested = new SparseArray<>();
-        grid.setAdapter(new BaseAdapter() {
-            @Override public int getCount() { return tiles.size(); }
-            @Override public Tile getItem(int i) { return tiles.get(i); }
+        final BaseAdapter adapter = new BaseAdapter() {
+            @Override public int getCount() { return shownTiles.get().length; }
+            @Override public Tile getItem(int i) { return tiles.get(shownTiles.get()[i]); }
             @Override public long getItemId(int i) { return i; }
 
             @Override
-            public View getView(int position, View convertView, ViewGroup parent) {
+            public View getView(int at, View convertView, ViewGroup parent) {
+                final int position = shownTiles.get()[at];
                 Tile tile = tiles.get(position);
                 LinearLayout cell = new LinearLayout(context);
                 cell.setOrientation(LinearLayout.VERTICAL);
@@ -256,14 +288,15 @@ public final class TileGridDialog {
                 }
                 return cell;
             }
-        });
+        };
+        grid.setAdapter(adapter);
 
         grid.setOnItemClickListener((p, v, position, id) -> {
             dialog.dismiss();
-            listener.onPick(tiles.get(position));
+            listener.onPick(adapterTile(tiles, shownTiles.get(), position));
         });
         grid.setOnItemLongClickListener((p, v, position, id) -> {
-            Tile tile = tiles.get(position);
+            Tile tile = adapterTile(tiles, shownTiles.get(), position);
             if (!tile.deletable) return false;
             new AlertDialog.Builder(context)
                     .setTitle("Delete \"" + tile.title + "\"?")
@@ -290,8 +323,10 @@ public final class TileGridDialog {
         final int margin = 2, maxLoops = 15;
         final long opened = android.os.SystemClock.uptimeMillis();
 
-        final java.util.function.IntPredicate nearScreen = pos ->
-                pos >= firstVisible.get() - margin && pos < firstVisible.get() + visibleCount.get() + margin;
+        final java.util.function.IntPredicate nearScreen = pos -> {
+            int cell = cellOf.get()[pos];
+            return cell >= 0 && cell >= firstVisible.get() - margin && cell < firstVisible.get() + visibleCount.get() + margin;
+        };
 
         final Runnable requestLoops = () -> {
             if (stopped[0]) return;
@@ -303,8 +338,10 @@ public final class TileGridDialog {
                     loopRequested.remove(pos);
                 }
             }
-            int first = firstVisible.get(), last = Math.min(tiles.size(), first + visibleCount.get());
-            for (int pos = Math.max(0, first); pos < last; pos++) {
+            final int[] shownNow = shownTiles.get();
+            int first = firstVisible.get(), last = Math.min(shownNow.length, first + visibleCount.get());
+            for (int cell = Math.max(0, first); cell < last; cell++) {
+                final int pos = shownNow[cell];
                 final Tile tile = tiles.get(pos);
                 if (tile.async == null || loopRequested.contains(pos) || loopFailed.contains(pos)) continue;
                 loopRequested.add(pos);
@@ -331,6 +368,37 @@ public final class TileGridDialog {
                 firstVisible.set(first);
                 visibleCount.set(visible);
                 requestLoops.run();
+            }
+        });
+
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) { }
+
+            @Override public void afterTextChanged(android.text.Editable text) {
+                int[] cells = new int[tiles.size()];
+                int[] found = new int[tiles.size()];
+                int n = 0;
+                for (int i = 0; i < cells.length; i++) {
+                    Tile tile = tiles.get(i);
+                    boolean match = StyleSearch.matches(text.toString(), tile.title, tile.author, tile.id);
+                    cells[i] = match ? n : -1;
+                    if (match) found[n++] = i;
+                }
+                shownTiles.set(java.util.Arrays.copyOf(found, n));
+                cellOf.set(cells);
+                imageViews.clear();                             // the cells are made again
+                nothing.setVisibility(n == 0 ? View.VISIBLE : View.GONE);
+                firstVisible.set(0);
+                visibleCount.set(0);                            // told again once the new cells are laid out
+                adapter.notifyDataSetChanged();
+                grid.setSelection(0);
+                grid.post(() -> {
+                    if (stopped[0]) return;
+                    firstVisible.set(grid.getFirstVisiblePosition());
+                    visibleCount.set(grid.getChildCount());
+                    requestLoops.run();
+                });
             }
         });
 
@@ -362,5 +430,10 @@ public final class TileGridDialog {
             requestLoops.run();
         });
         return dialog;
+    }
+
+    /** The tile in cell {@code cell} of the grid while it shows only {@code shown} (places in {@code tiles}). */
+    private static Tile adapterTile(List<Tile> tiles, int[] shown, int cell) {
+        return tiles.get(shown[cell]);
     }
 }

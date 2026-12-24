@@ -57,7 +57,7 @@ public class DuplicateTrackCommand implements CommandUtils.Command {
         t.trackIndex = o.trackIndex;
         t.startTime = o.startTime;
         t.duration = o.duration;
-        t.mode = o.mode;
+        t.copyTimingFrom(o);
         if (o.effect != null) {
             EditingActivity.EffectTemplate e = new EditingActivity.EffectTemplate(o.effect.style, o.effect.duration, o.effect.offset);
             e.type = o.effect.type;

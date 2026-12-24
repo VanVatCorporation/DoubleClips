@@ -1,0 +1,1 @@
+{"schema":1,"id":"edge-drag-in","name":"Edge Drag","description":"Stretched streaks pull the picture in from its edge.","direction":"in","defaultDuration":0.7,"channels":{"smear":{"kind":"knots","interp":"smooth","points":[[0,1],[0.35,0.42],[0.7,0.08],[1,0]]},"smear.angle":{"kind":"constant","value":0},"opacity":{"kind":"knots","interp":"smooth","points":[[0,0],[0.15,1],[1,1]]}}}

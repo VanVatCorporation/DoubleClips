@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-domino-in","name":"Dominoes","direction":"in","defaultDuration":0.9,"channels":{"rotation":{"kind":"knots","interp":"smooth","points":[[0,-90],[0.55,9],[0.8,-4],[1,0]]},"offsetY":{"kind":"knots","interp":"smooth","points":[[0,0.03],[0.55,0],[1,0]]},"opacity":{"kind":"knots","interp":"smooth","points":[[0,0],[0.15,1],[1,1]]}}}

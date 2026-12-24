@@ -74,22 +74,32 @@ public final class TextMotion {
     }
 
     /** The look of the whole text, when it is not (or can't be) split. */
-    public ClipAnimationFrame whole() { return frame(0f, 0f); }
+    public ClipAnimationFrame whole() { return frame(0f, 0f, 0, 0); }
 
     /** The look of one unit; {@code frac} is its rank as 0..1 (0 = first to start). */
-    public ClipAnimationFrame unit(float frac) { return frame(frac, Math.max(0f, Math.min(0.95f, slot.style.stagger))); }
+    public ClipAnimationFrame unit(float frac) { return echo(frac, 0); }
 
-    private ClipAnimationFrame frame(float frac, float stagger) {
+    /** How many ghosts follow each unit. */
+    public int echoes() { return slot.style.echoes; }
+
+    /** The look of a unit's {@code k}th ghost: the unit's own, a little earlier. The same as {@link #unit} while the unit stands still. */
+    public ClipAnimationFrame echo(float frac, int k) { return frame(frac, Math.max(0f, Math.min(0.95f, slot.style.stagger)), k, slot.style.echoes); }
+
+    /** How much of the {@code k}th ghost shows (the unit itself, 0: all of it). */
+    public float echoOpacity(int k) { return (float) Math.pow(slot.style.echoFade, k); }
+
+    private ClipAnimationFrame frame(float frac, float stagger, int echo, int echoes) {
         float window = to - from, strength = slot.strength;
         ClipAnimationFrame look;
         if (part == ClipAnimation.Direction.LOOP) {
-            float phase = (t - from) / slot.seconds - stagger * frac;
+            float phase = (t - from) / slot.seconds - stagger * frac - echo * slot.style.echoGap;
             look = slot.animation.evaluate(phase - (float) Math.floor(phase));
             if (easeIn) strength *= Math.min(1f, (t - from) / EASE_SECONDS);
             if (easeOut) strength *= Math.min(1f, (to - t) / EASE_SECONDS);
         } else {
-            float length = Math.max(window * (1f - stagger), 1e-3f);
-            float e = t - from - stagger * window * frac;
+            // The unit runs ahead a little, so its last ghost arrives as the window ends.
+            float length = Math.max(window * (1f - stagger), 1e-3f) / (1f + echoes * slot.style.echoGap);
+            float e = t - from - stagger * window * frac - echo * slot.style.echoGap * length;
             boolean in = part == ClipAnimation.Direction.IN;
             if (e < 0f) look = in ? slot.animation.evaluate(0f) : ClipAnimationFrame.NEUTRAL;           // not started yet
             else if (e >= length) look = in ? ClipAnimationFrame.NEUTRAL : slot.animation.evaluate(1f); // finished

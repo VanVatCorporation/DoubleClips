@@ -1,0 +1,1 @@
+{"schema":1,"id":"sliding-lanes","name":"Sliding Lanes","description":"Lanes of copies slide against each other.","intensity":{"label":"Strength","min":0.2,"max":2},"period":2.5,"channels":{"grid":{"kind":"constant","value":2.5},"grid.gap":{"kind":"constant","value":0.05},"grid.slide":{"kind":"knots","interp":"linear","points":[[0,0],[1,1]]}}}

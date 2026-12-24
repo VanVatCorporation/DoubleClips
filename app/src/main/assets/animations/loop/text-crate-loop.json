@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-crate-loop","name":"Crate","direction":"loop","defaultDuration":2.4,"channels":{"box.turnX":{"kind":"knots","interp":"smooth","points":[[0,0],[0.6,360],[1,360]]},"box.shade":{"kind":"constant","value":0.6}}}

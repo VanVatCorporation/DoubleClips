@@ -17,6 +17,7 @@ import android.widget.TextView;
 import com.google.android.material.button.MaterialButton;
 import com.vanvatcorporation.doubleclips.AudioDuck;
 import com.vanvatcorporation.doubleclips.AudioFx;
+import com.vanvatcorporation.doubleclips.VoiceFilter;
 import com.vanvatcorporation.doubleclips.AudioNormalize;
 import com.vanvatcorporation.doubleclips.R;
 import com.vanvatcorporation.doubleclips.activities.EditingActivity.Clip;
@@ -58,17 +59,19 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         String projectPath();
     }
 
-    private static final int GAIN = 0, PAN = 1, LEFT = 2, RIGHT = 3, FADE_IN = 4, FADE_OUT = 5, PITCH = 6, DUCK = 7, DENOISE = 8;
+    private static final int GAIN = 0, PAN = 1, LEFT = 2, RIGHT = 3, FADE_IN = 4, FADE_OUT = 5, PITCH = 6, DUCK = 7, DENOISE = 8, VOICE = 9;
 
     private Host host;
     private LinearLayout content;
-    private final Row[] rows = new Row[9];
+    private final Row[] rows = new Row[10];
     private com.google.android.material.switchmaterial.SwitchMaterial normalizeSwitch, duckSwitch, denoiseSwitch;
     /** Voice clean-up (audio clips): Off / Echo reduction / Enhance voice (VoiceCleanup). */
     private TextView cleanupTitle, cleanupNote;
     private android.widget.RadioGroup cleanupGroup;
     private final int[] cleanupIds = {View.generateViewId(), View.generateViewId(), View.generateViewId()};
     private TextView normalizeInfo;
+    /** Voice filter (VoiceFilter): opens the list; its strength is the VOICE row. */
+    private MaterialButton voiceButton;
     private com.google.android.material.switchmaterial.SwitchMaterial adjustSwitch;
     private TextView pitchNoteView;
     private MaterialButton reset;
@@ -130,13 +133,15 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             float t = host.currentTime();
             for (int i = 0; i < rows.length; i++) {
                 final int row = i;
-                rows[i].set(host.clips().number(c -> row == DUCK && !c.audioDuck && c != clip || row == DENOISE && !c.audioDenoise && c != clip ? null : shown(c, row, t)));
+                rows[i].set(host.clips().number(c -> row == DUCK && !c.audioDuck && c != clip || row == DENOISE && !c.audioDenoise && c != clip || row == VOICE && c.voiceFilter == null && c != clip ? null : shown(c, row, t)));
                 rows[i].setKeyMode(host.clips().keyMode(c -> inside(c, t), c -> modeOf(c, row, t)), host.clips().any(c -> inside(c, t)));
             }
             boolean oneKey = rows[PITCH] != null && pitchNoteView != null && countKeys(clip, ValueType.AudioPitch) == 1;
             if (pitchNoteView != null) pitchNoteView.setVisibility(oneKey ? View.VISIBLE : View.GONE);
             reset.setEnabled(host.clips().any(c -> !AudioFx.isDefault(c) || c.videoProperties.valueAudioPitch != 0f || AudioFx.isKeyed(c, ValueType.AudioPitch)
-                    || c.audioNormalize || c.audioDuck || c.audioDenoise));
+                    || c.audioNormalize || c.audioDuck || c.audioDenoise || c.voiceFilter != null));
+            voiceButton.setText(host.clips().mixed(c -> String.valueOf(c.voiceFilter)) ? "-" : voiceName(VoiceFilter.find(clip.voiceFilter)));
+            rows[VOICE].view.setVisibility(VoiceFilter.find(clip.voiceFilter) != null ? View.VISIBLE : View.GONE);
             adjustSwitch.setChecked(AudioFx.adjustPitch(clip) && !host.clips().mixed(AudioFx::adjustPitch));
             final boolean gains = host.clips().mixed(c -> c.audioNormalize ? String.format(Locale.US, "%.1f", c.audioNormalizeDb) : "");
             normalizeSwitch.setChecked(clip.audioNormalize && !host.clips().mixed(c -> c.audioNormalize));
@@ -181,9 +186,9 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     // ---- the clip's values, in the units the rows show ------------------------------------------------
 
     /** Row index -> the keyed property (null for the fades). */
-    private static final ValueType[] TYPES = {ValueType.AudioGain, ValueType.AudioPan, ValueType.AudioLeft, ValueType.AudioRight, null, null, ValueType.AudioPitch, null, null};
+    private static final ValueType[] TYPES = {ValueType.AudioGain, ValueType.AudioPan, ValueType.AudioLeft, ValueType.AudioRight, null, null, ValueType.AudioPitch, null, null, null};
     /** Row index -> shown units per stored unit. */
-    private static final float[] SCALE = {1f, 100f, 100f, 100f, 1f, 1f, 1f, 1f, 1f};
+    private static final float[] SCALE = {1f, 100f, 100f, 100f, 1f, 1f, 1f, 1f, 1f, 1f};
 
     private float now() { return host.currentTime(); }
 
@@ -199,7 +204,8 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         final Float duckDb;
         final boolean denoise;
         final float denoiseDb;
-        final String voiceCleanup;
+        final String voiceCleanup, voiceFilter;
+        final Float voiceFilterAmount;
 
         State(Clip c) {
             AudioFx.migrate(c);
@@ -214,6 +220,8 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             denoise = c.audioDenoise;
             denoiseDb = c.audioDenoiseDb;
             voiceCleanup = c.voiceCleanup;
+            voiceFilter = c.voiceFilter;
+            voiceFilterAmount = c.voiceFilterAmount;
         }
 
         void restore(Clip c) {
@@ -229,6 +237,8 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             c.audioDenoise = denoise;
             c.audioDenoiseDb = denoiseDb;
             c.voiceCleanup = voiceCleanup;
+            c.voiceFilter = voiceFilter;
+            c.voiceFilterAmount = voiceFilterAmount;
         }
 
         boolean sameAs(State o) {
@@ -236,6 +246,7 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             if (normalize != o.normalize || normalizeDb != o.normalizeDb || duck != o.duck || !java.util.Objects.equals(duckDb, o.duckDb)) return false;
             if (denoise != o.denoise || denoiseDb != o.denoiseDb) return false;
             if (!java.util.Objects.equals(voiceCleanup, o.voiceCleanup)) return false;
+            if (!java.util.Objects.equals(voiceFilter, o.voiceFilter) || !java.util.Objects.equals(voiceFilterAmount, o.voiceFilterAmount)) return false;
             for (ValueType t : ValueType.AUDIO_TYPES) if (statics.getValue(t) != o.statics.getValue(t)) return false;
             for (int i = 0; i < keys.size(); i++) {
                 Keyframe a = keys.get(i), b = o.keys.get(i);
@@ -248,6 +259,7 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
 
     private static float shown(Clip c, int i, float globalTime) {
         if (i == DUCK) return AudioDuck.depthDb(c);
+        if (i == VOICE) return c.voiceFilterAmount() * 100f;
         if (i == DENOISE) return com.vanvatcorporation.doubleclips.AudioDenoise.strength(c);
         if (TYPES[i] == null) return i == FADE_IN ? c.audioFadeIn : c.audioFadeOut;
         float raw = AudioFx.valueAt(c, TYPES[i], globalTime);
@@ -263,6 +275,7 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     private void live(int param, float value) {
         Clip clip = host.selectedClip();
         if (clip == null) return;
+        if (param == VOICE) { if (clip.voiceFilter != null) clip.voiceFilterAmount = Math.round(clamp(value, 0f, 100f)) / 100f; return; }
         if (param == DENOISE) { clip.audioDenoiseDb = Math.round(clamp(value, com.vanvatcorporation.doubleclips.AudioDenoise.MIN_DB, com.vanvatcorporation.doubleclips.AudioDenoise.MAX_DB)); return; }
         if (param == DUCK) { clip.audioDuckDb = clamp(value, AudioDuck.MIN_DB, AudioDuck.MAX_DB); return; }
         if (TYPES[param] == null) {
@@ -303,7 +316,7 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     private void commitAll(int param, float value) {
         host.clips().each(() -> {
             Clip c = host.selectedClip();
-            if (host.clips().several() && c != host.clips().first() && (param == DUCK && !c.audioDuck || param == DENOISE && !c.audioDenoise)) return;
+            if (host.clips().several() && c != host.clips().first() && (param == DUCK && !c.audioDuck || param == DENOISE && !c.audioDenoise || param == VOICE && c.voiceFilter == null)) return;
             commit(param, value);
         });
         refresh();
@@ -346,7 +359,71 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         clip.audioNormalize = false; clip.audioNormalizeDb = 0f;
         clip.audioDuck = false; clip.audioDuckDb = null;
         clip.audioDenoise = false; clip.audioDenoiseDb = 0f;
+        clip.voiceFilter = null; clip.voiceFilterAmount = null;
         finish(clip, start);
+    }
+
+    private void setVoiceFilter(String id) {
+        Clip clip = host.selectedClip();
+        if (clip == null || java.util.Objects.equals(clip.voiceFilter, id)) return;
+        State start = new State(clip);
+        clip.voiceFilter = id;
+        finish(clip, start);
+    }
+
+    private String voiceName(VoiceFilter f) {
+        if (f == null) return getContext().getString(R.string.voice_filter_none);
+        return "vi".equals(getResources().getConfiguration().getLocales().get(0).getLanguage()) ? f.vietnamese : f.name;
+    }
+
+    /** The list of voice filters with a search box; a pick applies to the selected clips and closes it. */
+    private void pickVoiceFilter() {
+        final String[] groups = {"clean", "device", "place", "character"};
+        final int[] groupNames = {R.string.voice_group_clean, R.string.voice_group_device, R.string.voice_group_place, R.string.voice_group_character};
+        final java.util.List<String> ids = new java.util.ArrayList<>();
+        final android.widget.ArrayAdapter<String> list = new android.widget.ArrayAdapter<>(getContext(), android.R.layout.simple_list_item_single_choice);
+        LinearLayout box = new LinearLayout(getContext());
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(8), dp(16), 0);
+        EditText search = new EditText(getContext());
+        search.setHint(R.string.search_styles);
+        search.setSingleLine(true);
+        android.widget.ListView view = new android.widget.ListView(getContext());
+        view.setChoiceMode(android.widget.ListView.CHOICE_MODE_SINGLE);
+        view.setAdapter(list);
+        box.addView(search, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        box.addView(view, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(360)));
+        final Clip shown = host.selectedClip();
+        final boolean mixed = host.clips().mixed(c -> String.valueOf(c.voiceFilter));
+        Runnable fill = () -> {
+            String query = search.getText().toString();
+            ids.clear();
+            list.clear();
+            view.clearChoices();
+            if (query.trim().isEmpty()) { ids.add(null); list.add(voiceName(null)); }
+            for (int g = 0; g < groups.length; g++) for (VoiceFilter f : VoiceFilter.ALL) {
+                String group = getContext().getString(groupNames[g]);
+                if (!f.group.equals(groups[g]) || !com.vanvatcorporation.doubleclips.StyleSearch.matches(query, f.name, f.vietnamese, group)) continue;
+                ids.add(f.id);
+                list.add(voiceName(f) + "  \u00b7  " + group);
+            }
+            if (!mixed && shown != null) for (int i = 0; i < ids.size(); i++) if (java.util.Objects.equals(ids.get(i), shown.voiceFilter)) view.setItemChecked(i, true);
+            if (ids.isEmpty()) list.add(getContext().getString(R.string.nothing_found));
+        };
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void afterTextChanged(android.text.Editable e) { fill.run(); }
+        });
+        fill.run();
+        final android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(getContext()).setTitle(R.string.voice_filter).setView(box)
+                .setNegativeButton(android.R.string.cancel, null).show();
+        view.setOnItemClickListener((parent, item, place, rowId) -> {
+            if (place >= ids.size()) return;
+            final String id = ids.get(place);
+            dialog.dismiss();
+            all(() -> setVoiceFilter(id));
+        });
     }
 
     private void setDenoise(boolean on) {
@@ -486,6 +563,18 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         rows[FADE_IN] = new Row(FADE_IN, R.string.audio_fade_in, 0f, 10f, 2);
         rows[FADE_OUT] = new Row(FADE_OUT, R.string.audio_fade_out, 0f, 10f, 2);
         rows[PITCH] = new Row(PITCH, R.string.audio_pitch_experimental, -12f, 12f, 1);
+        rows[VOICE] = new Row(VOICE, R.string.voice_filter_strength, 0f, 100f, 0);
+        TextView voiceTitle = new TextView(getContext());
+        voiceTitle.setText(R.string.voice_filter);
+        voiceTitle.setTextColor(primaryColor());
+        voiceTitle.setPadding(dp(4), dp(4), dp(4), dp(2));
+        content.addView(voiceTitle);
+        voiceButton = new MaterialButton(getContext());
+        voiceButton.setAllCaps(false);
+        voiceButton.setOnClickListener(v -> { if (host != null && host.selectedClip() != null) pickVoiceFilter(); });
+        content.addView(voiceButton, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        content.addView(rows[VOICE].view);
+        rows[VOICE].view.setVisibility(View.GONE);
         // Only the rows made so far; the duck and noise rows are made (and placed under their switches) further down.
         for (int i = GAIN; i <= PITCH; i++) content.addView(rows[i].view);
         pitchNoteView = new TextView(getContext());

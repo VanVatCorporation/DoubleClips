@@ -1,0 +1,1 @@
+{"schema":1,"id":"fog-lift-out","name":"Fog Lift","description":"Fog gathers, then thins out over the picture. Played backwards.","direction":"out","defaultDuration":1.5,"mirrorOf":"fog-lift-in"}

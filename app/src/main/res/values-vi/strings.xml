@@ -866,4 +866,26 @@
     <string name="looks_not_for_these">Hoạt ảnh và hiệu ứng dành cho clip video, hình ảnh và văn bản. Không có clip nào như vậy trong các clip đã chọn.</string>
     <string name="looks_some_only">Thay đổi %1$d trong số %2$d clip đã chọn: các clip video, hình ảnh và văn bản.</string>
     <string name="text_style_needs_text">Hãy chọn ít nhất một clip văn bản để đổi kiểu</string>
+    <string name="transition_end_first">Kết thúc trước</string>
+    <string name="transition_overlap">Chồng lên nhau</string>
+    <string name="transition_begin_second">Bắt đầu sau</string>
+    <string name="transition_custom">Tùy chỉnh</string>
+    <string name="transition_offset">Độ lệch so với điểm cắt (giây)</string>
+    <string name="transition_end_first_hint">Kết thúc ngay tại điểm cắt: clip đầu dừng trong lúc hòa trộn.</string>
+    <string name="transition_overlap_hint">Một nửa trước điểm cắt, một nửa sau.</string>
+    <string name="transition_begin_second_hint">Bắt đầu tại điểm cắt: clip đầu phát tiếp sang clip sau.</string>
+    <string name="transition_custom_hint">Bạn chọn vị trí hòa trộn so với điểm cắt. Dưới 0 là sớm hơn.</string>
+    <string name="transition_fits">Ở đây dài tối đa %1$s giây</string>
+    <string name="search_styles">Tìm kiếm</string>
+    <string name="nothing_found">Không tìm thấy gì</string>
+    <string name="perspective">Phối cảnh</string>
+    <string name="gizmo_box">Khung</string>
+    <string name="gizmo_handles">Tay nắm trên khung xem trước</string>
+    <string name="voice_filter">Bộ lọc giọng</string>
+    <string name="voice_filter_none">Không có</string>
+    <string name="voice_filter_strength">Độ mạnh (%)</string>
+    <string name="voice_group_clean">Thường dùng</string>
+    <string name="voice_group_device">Thiết bị</string>
+    <string name="voice_group_place">Không gian</string>
+    <string name="voice_group_character">Nhân vật</string>
 </resources>

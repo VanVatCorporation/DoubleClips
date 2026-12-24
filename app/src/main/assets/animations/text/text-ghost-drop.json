@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-ghost-drop","name":"Ghost Drop","unit":"character","stagger":0.6,"order":"forward","in":"text-ghost-drop-in","out":"text-ghost-drop-out","echoes":4,"echoGap":0.11,"echoFade":0.55}

@@ -1,0 +1,1 @@
+{"schema":1,"id":"torn-sheet-in","name":"Torn Sheet","description":"A ragged paper edge travels across and leaves the picture.","direction":"in","defaultDuration":0.9,"channels":{"reveal.torn":{"kind":"knots","interp":"smooth","points":[[0,0],[1,1]]},"reveal.count":{"kind":"constant","value":7},"reveal.angle":{"kind":"constant","value":20}}}

@@ -6,7 +6,11 @@ import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.AdapterView;
 import android.widget.Spinner;
+import android.widget.TextView;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.graphics.Bitmap;
 import com.vanvatcorporation.doubleclips.StyleTileRenderer;
 import com.vanvatcorporation.doubleclips.impl.TileGridDialog;
@@ -18,6 +22,8 @@ import com.vanvatcorporation.doubleclips.R;
 import com.vanvatcorporation.doubleclips.TransitionStyleCatalog;
 import com.vanvatcorporation.doubleclips.TransitionStyle;
 import com.vanvatcorporation.doubleclips.TransitionStyleLoader;
+import com.vanvatcorporation.doubleclips.TransitionTiming;
+import com.vanvatcorporation.doubleclips.helper.ParserHelper;
 import com.vanvatcorporation.doubleclips.activities.EditingActivity;
 
 import java.util.ArrayList;
@@ -32,6 +38,14 @@ public class TransitionEditSpecificAreaScreen extends BaseEditSpecificAreaScreen
     public Button transitionEditContent;
     public EditText transitionDurationContent;
     public Spinner transitionModeEditContent;
+    /** The custom offset: seconds from the cut to the middle of the blend (below 0 = earlier). Its row shows for the Custom mode only. */
+    public EditText transitionOffsetContent;
+    private View transitionOffsetRow, transitionOffsetDivider;
+    private TextView transitionTimingHint;
+    /** The lengths of the clips on both sides of the transition being edited. */
+    private float aDuration = 1f, bDuration = 1f;
+    /** The mode the fields show now, to tell the user's choice from the one made when the panel opens. */
+    private TransitionTiming.Mode shownMode = TransitionTiming.Mode.OVERLAP;
     /** What the style spinner shows, in order: the built-in styles plus the data-driven ones. */
     public List<TransitionStyleCatalog.Entry> styleEntries = new ArrayList<>();
     /** The chosen entry of {@link #styleEntries} (-1 = none). */
@@ -67,11 +81,39 @@ public class TransitionEditSpecificAreaScreen extends BaseEditSpecificAreaScreen
 
         refreshStyles(null);
         transitionEditContent.setOnClickListener(v -> openStyleGrid());
-        transitionModeEditContent.setAdapter(new ArrayAdapter<>(getContext(), android.R.layout.simple_list_item_1, EditingActivity.TransitionClip.TransitionMode.values()));
+        transitionOffsetContent = findViewById(R.id.transitionOffsetContent);
+        transitionOffsetRow = findViewById(R.id.transitionOffsetRow);
+        transitionOffsetDivider = findViewById(R.id.transitionOffsetDivider);
+        transitionTimingHint = findViewById(R.id.transitionTimingHint);
+        transitionModeEditContent.setAdapter(new ArrayAdapter<>(getContext(), android.R.layout.simple_list_item_1, new String[]{   // in the order of TransitionTiming.Mode
+                getContext().getString(R.string.transition_end_first), getContext().getString(R.string.transition_overlap),
+                getContext().getString(R.string.transition_begin_second), getContext().getString(R.string.transition_custom)}));
+        transitionModeEditContent.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                TransitionTiming.Mode chosen = mode();
+                // Custom starts from where the blend is now, so nothing jumps until the offset is changed.
+                if (chosen == TransitionTiming.Mode.CUSTOM && shownMode != chosen) {
+                    transitionOffsetContent.setText(number(TransitionTiming.clampOffset(
+                            TransitionTiming.centre(shownMode, duration(), 0f), aDuration, bDuration)));
+                }
+                shownMode = chosen;
+                showTiming();
+            }
+
+            @Override public void onNothingSelected(AdapterView<?> parent) { }
+        });
+        TextWatcher limits = new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { }
+            @Override public void afterTextChanged(Editable s) { showTiming(); }
+        };
+        transitionOffsetContent.addTextChangedListener(limits);
+        transitionDurationContent.addTextChangedListener(limits);
 
 
         onClose.add(() -> {
             transitionDurationContent.clearFocus();
+            transitionOffsetContent.clearFocus();
         });
     }
 
@@ -95,6 +137,61 @@ public class TransitionEditSpecificAreaScreen extends BaseEditSpecificAreaScreen
     private void showSelected() {
         transitionEditContent.setText(selectedIndex >= 0 && selectedIndex < styleEntries.size()
                 ? styleEntries.get(selectedIndex).label : "Choose...");
+    }
+
+    private static String number(float value) {
+        return new java.text.DecimalFormat("0.##", java.text.DecimalFormatSymbols.getInstance(java.util.Locale.US)).format(value);
+    }
+
+    private TransitionTiming.Mode mode() {
+        int position = transitionModeEditContent.getSelectedItemPosition();
+        TransitionTiming.Mode[] modes = TransitionTiming.Mode.values();
+        return position >= 0 && position < modes.length ? modes[position] : TransitionTiming.Mode.OVERLAP;
+    }
+
+    private float duration() {
+        return ParserHelper.TryParse(transitionDurationContent.getText().toString(), 0.5f);
+    }
+
+    private float offset() {
+        return ParserHelper.TryParse(transitionOffsetContent.getText().toString(), 0f);
+    }
+
+    /** Fills the mode, the offset and the duration from a transition between clips of these lengths. */
+    public void showTransition(EditingActivity.TransitionClip transition, float aDuration, float bDuration) {
+        this.aDuration = aDuration;
+        this.bDuration = bDuration;
+        shownMode = transition.timing();
+        transitionDurationContent.setText(String.valueOf(transition.duration));
+        transitionOffsetContent.setText(number(transition.offsetSeconds()));
+        transitionModeEditContent.setSelection(shownMode.ordinal());
+        showTiming();
+    }
+
+    /** The offset row (Custom only), what the mode does and the longest blend that fits. */
+    private void showTiming() {
+        TransitionTiming.Mode mode = mode();
+        int offsetVisible = mode == TransitionTiming.Mode.CUSTOM ? VISIBLE : GONE;
+        transitionOffsetRow.setVisibility(offsetVisible);
+        transitionOffsetDivider.setVisibility(offsetVisible);
+        int what;
+        switch (mode) {
+            case END_FIRST: what = R.string.transition_end_first_hint; break;
+            case BEGIN_SECOND: what = R.string.transition_begin_second_hint; break;
+            case CUSTOM: what = R.string.transition_custom_hint; break;
+            default: what = R.string.transition_overlap_hint; break;
+        }
+        float limit = TransitionTiming.maxDuration(mode, aDuration, bDuration, offset());
+        transitionTimingHint.setText(getContext().getString(what) + "\n" + getContext().getString(R.string.transition_fits, number((float) Math.floor(limit * 10f + 1e-3f) / 10f)));
+    }
+
+    /** Gives {@code transition} the chosen style, mode, offset and duration; the duration is cut to what fits between its own two clips. */
+    public void applyTo(EditingActivity.TransitionClip transition, float aDuration, float bDuration) {
+        TransitionTiming.Mode mode = mode();
+        transition.setTiming(mode, TransitionTiming.clampOffset(offset(), aDuration, bDuration));
+        transition.duration = Math.min(duration(), transition.maxDuration(aDuration, bDuration));
+        transition.effect.style = getStyleId(transition.effect.style);
+        transition.effect.duration = transition.duration;
     }
 
     private void openStyleGrid() {

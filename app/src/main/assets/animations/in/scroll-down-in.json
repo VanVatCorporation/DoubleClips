@@ -1,0 +1,1 @@
+{"schema":1,"id":"scroll-down-in","name":"Scroll Down","description":"The picture unrolls from top to bottom.","direction":"in","defaultDuration":1,"channels":{"curl":{"kind":"knots","interp":"smooth","points":[[0,1],[1,0]]},"curl.angle":{"kind":"constant","value":-90},"curl.size":{"kind":"constant","value":0.07}}}

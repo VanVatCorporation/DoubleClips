@@ -1,0 +1,1 @@
+{"schema":1,"id":"soft-surround","name":"Soft Surround","description":"The picture with round corners over its own blur.","intensity":{"label":"Strength","min":0.2,"max":2},"channels":{"box.scale":{"kind":"constant","value":0.78},"round":{"kind":"constant","value":0.14},"backdrop":{"kind":"constant","value":1},"backdrop.blur":{"kind":"constant","value":0.05}}}

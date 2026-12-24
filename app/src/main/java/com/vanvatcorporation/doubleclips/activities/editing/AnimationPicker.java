@@ -242,13 +242,13 @@ public final class AnimationPicker {
     private void rebuildChoices() {
         adapter.clear();
         adapter.add(new Choice("none", "None"));
-        for (ClipAnimation a : ClipAnimationLoader.listForClips(direction)) adapter.add(new Choice(a.getId(), a.getName()));
+        for (ClipAnimation a : ClipAnimationLoader.listForClips(direction)) adapter.add(new Choice(a.getId(), a.getListName()));
     }
 
     /** A saved animation the list doesn't offer: one made for letters (it still plays), or one that isn't installed. */
     private static Choice missing(String id) {
         ClipAnimation a = ClipAnimationLoader.get(id);
-        return new Choice(id, a != null ? a.getName() : id + " (not installed)");
+        return new Choice(id, a != null ? a.getListName() : id + " (not installed)");
     }
 
     private int indexOf(String id) {

@@ -220,7 +220,6 @@ public final class StyleTileRenderer {
             tc.effect.style = PackageDraftPreview.TRANSITION;
             tc.effect.duration = d;
             tc.duration = d;
-            tc.mode = EditingActivity.TransitionClip.TransitionMode.OVERLAP;
             s.a.endTransition = tc;
             s.a.endTransitionEnabled = true;    // the field, not the setter: see renderAt
             timeline.duration = each + 0.6f + d;
@@ -559,13 +558,13 @@ public final class StyleTileRenderer {
                 tc.effect.style = id;
                 tc.effect.duration = TRANSITION_SECONDS;
                 tc.duration = TRANSITION_SECONDS;
-                tc.mode = EditingActivity.TransitionClip.TransitionMode.OVERLAP;
+                tc.setTiming(TransitionTiming.Mode.END_FIRST, 0f);
                 clipA.endTransition = tc;
                 // The field, not setEndTransitionEnabled(): that also shows the timeline knot view, which this stand-in clip
                 // doesn't have (it would throw, and every transition tile would stay an empty placeholder).
                 clipA.endTransitionEnabled = true;
             }
-            // The OVERLAP window is [cut - d, cut): p = 0 is the start of A's last second, p = 1 is B alone just after the cut.
+            // The END_FIRST window is [cut - d, cut): p = 0 is the start of A's last second, p = 1 is B alone just after the cut.
             t = p >= 0.999f ? 2.02f : (2f - TRANSITION_SECONDS) + p * TRANSITION_SECONDS;
         } else if (kind == Kind.ANIMATION || kind.textPart() != null) {
             float length = kind.textPart() != null ? textLoopSeconds(styleId, kind.textPart()) : animationLoopSeconds(styleId);

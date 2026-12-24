@@ -366,7 +366,7 @@ public final class ClipCombiner {
         c.startTime = t.startTime;
         c.duration = t.duration;
         c.effect = copyEffect(t.effect);
-        c.mode = t.mode;
+        c.copyTimingFrom(t);
         c.copyUnknownKeysFrom(t);
         return c;
     }

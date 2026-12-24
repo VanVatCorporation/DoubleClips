@@ -3066,10 +3066,8 @@ public class EditingActivity extends AppCompatActivityImpl {
                     TransitionClip clip = timeline.tracks.get(selectedKnot.trackIndex).clips.get(i).endTransition;
                     if(clip == selectedKnot)
                     {
-                        clip.duration = ParserHelper.TryParse(transitionEditSpecificAreaScreen.transitionDurationContent.getText().toString(), 0.5f);
-                        clip.effect.style = transitionEditSpecificAreaScreen.getStyleId(clip.effect.style);
-                        clip.effect.duration = ParserHelper.TryParse(transitionEditSpecificAreaScreen.transitionDurationContent.getText().toString(), 0.5f);
-                        clip.mode = TransitionClip.TransitionMode.values()[transitionEditSpecificAreaScreen.transitionModeEditContent.getSelectedItemPosition()];
+                        float[] lengths = transitionSides(timeline.tracks.get(selectedKnot.trackIndex), i);
+                        transitionEditSpecificAreaScreen.applyTo(clip, lengths[0], lengths[1]);
 //
 //                        for (TransitionClip clip2 : timeline.tracks.get(selectedKnot.trackIndex).transitions)
 //                            System.err.println(clip2.duration);
@@ -3088,10 +3086,8 @@ public class EditingActivity extends AppCompatActivityImpl {
                 {
                     TransitionClip clip = timeline.tracks.get(selectedKnot.trackIndex).clips.get(i).endTransition;
                     if(clip == null) continue;
-                    clip.duration = ParserHelper.TryParse(transitionEditSpecificAreaScreen.transitionDurationContent.getText().toString(), 0.5f);
-                    clip.effect.style = transitionEditSpecificAreaScreen.getStyleId(clip.effect.style);
-                    clip.effect.duration = ParserHelper.TryParse(transitionEditSpecificAreaScreen.transitionDurationContent.getText().toString(), 0.5f);
-                    clip.mode = TransitionClip.TransitionMode.values()[transitionEditSpecificAreaScreen.transitionModeEditContent.getSelectedItemPosition()];
+                    float[] lengths = transitionSides(timeline.tracks.get(selectedKnot.trackIndex), i);
+                    transitionEditSpecificAreaScreen.applyTo(clip, lengths[0], lengths[1]);
                 }
 //                for (TransitionClip clip : timeline.tracks.get(selectedKnot.trackIndex).transitions)
 //                    System.err.println(clip.duration);
@@ -3101,8 +3097,11 @@ public class EditingActivity extends AppCompatActivityImpl {
         });
         transitionEditSpecificAreaScreen.onOpen.add(() -> {
             transitionEditSpecificAreaScreen.refreshStyles(selectedKnot.effect.style);
-            transitionEditSpecificAreaScreen.transitionDurationContent.setText(String.valueOf(selectedKnot.effect.duration));
-            transitionEditSpecificAreaScreen.transitionModeEditContent.setSelection(selectedKnot.mode.ordinal());
+            Track track = timeline.tracks.get(selectedKnot.trackIndex);
+            int at = 0;
+            for (int i = 0; i < track.clips.size(); i++) if (track.clips.get(i).endTransition == selectedKnot) at = i;
+            float[] lengths = transitionSides(track, at);
+            transitionEditSpecificAreaScreen.showTransition(selectedKnot, lengths[0], lengths[1]);
         });
 
         // ===========================       TRANSITION ZONE       ====================================
@@ -3201,6 +3200,10 @@ public class EditingActivity extends AppCompatActivityImpl {
             sheetBefore = KeyframeSnapshot.of(selectedClip);
             clipEditSpecificAreaScreen.setKeyDiamondListener(this::onSheetKeyDiamond);
             clipEditSpecificAreaScreen.setSectionKeyListener(this::onSheetSectionDiamond);
+            clipEditSpecificAreaScreen.showGizmoMode(com.vanvatcorporation.doubleclips.impl.GizmoMode.of(selectedClip), selectedClip.type != ClipType.AUDIO, mode -> {
+                com.vanvatcorporation.doubleclips.impl.GizmoMode.set(selectedClip, mode);
+                if (timelineRenderer != null) timelineRenderer.refreshGizmo();
+            }, this::onResetPerspective);
             populateSheetProperties();
 
             clipEditSpecificAreaScreen.additionFFmpegCommandField.setText(selectedClip.additionalFFmpegCommand);
@@ -4991,6 +4994,7 @@ public class EditingActivity extends AppCompatActivityImpl {
                 if (a.getValue(type) != b.getValue(type)) return false;
             }
             if (a.valueCropZoom != b.valueCropZoom || a.valueCropPanX != b.valueCropPanX || a.valueCropPanY != b.valueCropPanY) return false;
+            if (!java.util.Arrays.equals(a.perspective(), b.perspective())) return false;
             return a.flipH == b.flipH && a.flipV == b.flipV;
         }
 
@@ -5840,6 +5844,42 @@ public class EditingActivity extends AppCompatActivityImpl {
         }
     }
 
+    private boolean sheetShows(Clip clip) {
+        return clip != null && clip == selectedClip && !isClipSelectMultiple && sheetBefore != null
+                && clipEditSpecificAreaScreen != null && clipEditSpecificAreaScreen.getVisibility() == View.VISIBLE;
+    }
+
+    /** A drag on the preview starts while the clip's sheet is open: what the sheet changed so far becomes its own undo step. */
+    void sheetBeforeGesture(Clip clip) {
+        if (!sheetShows(clip)) return;
+        applySheetProperties();
+        commitKeyframeEdit("Edit clip", clip, sheetBefore);
+        sheetBefore = KeyframeSnapshot.of(clip);
+    }
+
+    /** The drag (or its undo) changed the clip: the open sheet shows the new values, or it would write its old ones back. */
+    void sheetAfterGesture(Clip clip) {
+        if (!sheetShows(clip)) return;
+        sheetBefore = KeyframeSnapshot.of(clip);
+        rebuildSheetKeyframeList();
+        populateSheetProperties();
+    }
+
+    /** The perspective off again: at the playhead when it is animated, else for the whole clip. */
+    private void onResetPerspective() {
+        Clip clip = selectedClip;
+        if (clip == null) return;
+        sheetBeforeGesture(clip);
+        KeyframeSnapshot before = KeyframeSnapshot.of(clip);
+        for (VideoProperties.ValueType type : VideoProperties.ValueType.PERSPECTIVE) {
+            if (clip.keyframes.isAnimated(type) && sheetPlayheadInsideClip()) clip.keyframes.setKey(type, sheetLocalTime(), 0f, clip, settings.frameRate, KEYFRAME_DEFAULT_EASING);
+            else clip.videoProperties.setValue(0f, type);
+        }
+        commitKeyframeEdit("Reset perspective", clip, before);
+        sheetBefore = KeyframeSnapshot.of(clip);
+        if (timelineRenderer != null) { timelineRenderer.renderNow(currentTime); timelineRenderer.refreshGizmo(); }
+    }
+
     /** Fills the sheet's properties, their diamonds and the easing from the clip at the playhead. */
     private void populateSheetProperties() {
         Clip clip = selectedClip;
@@ -5873,7 +5913,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             sheet.setKeyMode(type, mode, inside);
         }
         if (sheet.modeController != null) sheet.modeController.sync();
-        for (int section = 0; section < 2; section++) {
+        for (int section = 0; section < 3; section++) {
             boolean any = false, all = true;
             for (VideoProperties.ValueType t : sectionTypes(section)) {
                 if (clip.keyframes.isAnimated(t)) any = true;
@@ -6112,6 +6152,7 @@ public class EditingActivity extends AppCompatActivityImpl {
     }
 
     private static List<VideoProperties.ValueType> sectionTypes(int section) {
+        if (section == ClipEditSpecificAreaScreen.SECTION_PERSPECTIVE) return java.util.Arrays.asList(VideoProperties.ValueType.PERSPECTIVE);
         return section == ClipEditSpecificAreaScreen.SECTION_TRANSFORM
                 ? ClipEditSpecificAreaScreen.TRANSFORM_TYPES : ClipEditSpecificAreaScreen.COLOR_TYPES;
     }
@@ -8668,6 +8709,10 @@ public class EditingActivity extends AppCompatActivityImpl {
         @Expose public float audioDenoiseDb;
         /** Voice clean-up of an audio clip: "echo", "enhance" or null = off (VoiceCleanup). Same key on Desktop / iOS. */
         @Expose public String voiceCleanup;
+        /** Voice filter (VoiceFilter): its id, null = none, and how strong it is (0 ... 1; null = 1). Same keys as Desktop / iOS. */
+        @Expose public String voiceFilter;
+        @Expose public Float voiceFilterAmount;
+        public float voiceFilterAmount() { return voiceFilterAmount == null ? 1f : voiceFilterAmount; }
         /** Pitch shift in semitones (-12 ... 12), the duration kept. */
         @Expose public float audioPitchSemitones;
         /**
@@ -8857,6 +8902,8 @@ public class EditingActivity extends AppCompatActivityImpl {
             this.audioDuckDb = clip.audioDuckDb;
             this.audioDenoise = clip.audioDenoise;
             this.voiceCleanup = clip.voiceCleanup;
+            this.voiceFilter = clip.voiceFilter;
+            this.voiceFilterAmount = clip.voiceFilterAmount;
             this.audioDenoiseDb = clip.audioDenoiseDb;
             this.audioPitchSemitones = clip.audioPitchSemitones;
             this.audioAdjustPitch = clip.audioAdjustPitch;
@@ -10017,6 +10064,12 @@ public class EditingActivity extends AppCompatActivityImpl {
         int downScrollX;
     }
 
+    /** The lengths of the clips on both sides of the transition at the end of clip {@code i} (its own twice when nothing follows it). */
+    private static float[] transitionSides(Track track, int i) {
+        float a = track.clips.get(i).duration;
+        return new float[]{a, i + 1 < track.clips.size() ? track.clips.get(i + 1).duration : a};
+    }
+
     public static class TransitionClip implements Serializable, UnknownKeysHolder {
 
         /** Keys of this object's JSON that this build has no field for (another platform's), kept across a save. See ProjectGson. */
@@ -10036,6 +10089,51 @@ public class EditingActivity extends AppCompatActivityImpl {
         @Expose
         public TransitionMode mode;
 
+        /**
+         * Seconds from the cut to the middle of the blend, used when {@link #custom} is on. Null in a file made before it existed: OVERLAP
+         * ran up to the cut then (see {@link #timing}). Every transition written since has a number here.
+         */
+        @Expose
+        public Float offset;
+        /** The Custom mode: {@link #offset} says where the blend sits. A separate flag, because older versions fail on a mode they don't know (they play Overlap). */
+        @Expose
+        public boolean custom;
+
+        /** When the blend happens. Ask this, not {@link #mode}. */
+        public com.vanvatcorporation.doubleclips.TransitionTiming.Mode timing() {
+            if (custom) return com.vanvatcorporation.doubleclips.TransitionTiming.Mode.CUSTOM;
+            if (mode == null) return com.vanvatcorporation.doubleclips.TransitionTiming.Mode.OVERLAP;
+            if (mode == TransitionMode.OVERLAP && offset == null) return com.vanvatcorporation.doubleclips.TransitionTiming.Mode.END_FIRST;
+            return com.vanvatcorporation.doubleclips.TransitionTiming.Mode.valueOf(mode.name());
+        }
+
+        /** The custom offset, 0 when there is none. */
+        public float offsetSeconds() { return offset == null ? 0f : offset; }
+
+        /** Chooses the mode; {@code offsetSeconds} counts for CUSTOM only. */
+        public void setTiming(com.vanvatcorporation.doubleclips.TransitionTiming.Mode chosen, float offsetSeconds) {
+            custom = chosen == com.vanvatcorporation.doubleclips.TransitionTiming.Mode.CUSTOM;
+            mode = custom ? TransitionMode.OVERLAP : TransitionMode.valueOf(chosen.name());
+            offset = custom ? offsetSeconds : 0f;
+        }
+
+        /** The longest this transition may be between clips of these lengths. */
+        public float maxDuration(float aDuration, float bDuration) {
+            return com.vanvatcorporation.doubleclips.TransitionTiming.maxDuration(timing(), aDuration, bDuration, offsetSeconds());
+        }
+
+        /** Where the blend is on the timeline, or null when it is too short to draw. */
+        public com.vanvatcorporation.doubleclips.TransitionTiming.Window window(float aStart, float aDuration, float bDuration) {
+            return com.vanvatcorporation.doubleclips.TransitionTiming.window(timing(), aStart, aDuration, bDuration, duration, offsetSeconds());
+        }
+
+        /** Copies when the blend happens (the mode and the offset) from {@code other}. */
+        public void copyTimingFrom(TransitionClip other) {
+            mode = other.mode;
+            offset = other.offset;
+            custom = other.custom;
+        }
+
         public TransitionClip(Clip clipA, Clip clipB, float transitionDuration)
         {
             trackIndex = clipA.trackIndex;
@@ -10043,6 +10141,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             duration = transitionDuration;
             effect = new EffectTemplate("none", transitionDuration, startTime);
             mode = TransitionClip.TransitionMode.OVERLAP;
+            offset = 0f;
         }
 
         public TransitionClip(Clip clipA)
@@ -10052,6 +10151,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             duration = 0;
             effect = new EffectTemplate("none", 0, startTime);
             mode = TransitionClip.TransitionMode.OVERLAP;
+            offset = 0f;
         }
 
 
@@ -10309,6 +10409,15 @@ frameRate = 60;
         public float valueCropZoom = 1f;
         @Expose
         public float valueCropPanX = 0f;
+        /** Perspective: how far the corners 0 TL, 1 TR, 2 BR, 3 BL are pulled, as fractions of the clip's box (see Perspective). Keyframed like the crop. */
+        public float valuePerspX0 = 0f;
+        public float valuePerspY0 = 0f;
+        public float valuePerspX1 = 0f;
+        public float valuePerspY1 = 0f;
+        public float valuePerspX2 = 0f;
+        public float valuePerspY2 = 0f;
+        public float valuePerspX3 = 0f;
+        public float valuePerspY3 = 0f;
         @Expose
         public float valueCropPanY = 0f;
         /** Mirror of THIS clip's picture (left/right, top/bottom); not keyframed. */
@@ -10316,6 +10425,22 @@ frameRate = 60;
         public boolean flipH = false;
         @Expose
         public boolean flipV = false;
+        /** The clip's perspective: x and y of the corners TL, TR, BR, BL, how far each is pulled, as fractions of the box (see Perspective). */
+        public float[] perspective() {
+            return new float[]{valuePerspX0, valuePerspY0, valuePerspX1, valuePerspY1, valuePerspX2, valuePerspY2, valuePerspX3, valuePerspY3};
+        }
+
+        public void setPerspective(float[] c) {
+            valuePerspX0 = c == null ? 0f : c[0];
+            valuePerspY0 = c == null ? 0f : c[1];
+            valuePerspX1 = c == null ? 0f : c[2];
+            valuePerspY1 = c == null ? 0f : c[3];
+            valuePerspX2 = c == null ? 0f : c[4];
+            valuePerspY2 = c == null ? 0f : c[5];
+            valuePerspX3 = c == null ? 0f : c[6];
+            valuePerspY3 = c == null ? 0f : c[7];
+        }
+
         public boolean hasCrop() { return valueCropZoom > 1.0001f; }
         @Expose
         public float valuePivotY;
@@ -10405,6 +10530,7 @@ frameRate = 60;
             this.valueCropZoom = properties.valueCropZoom;
             this.valueCropPanX = properties.valueCropPanX;
             this.valueCropPanY = properties.valueCropPanY;
+            setPerspective(properties.perspective());
             this.flipH = properties.flipH;
             this.flipV = properties.flipV;
             this.valuePosY = properties.valuePosY;
@@ -10493,6 +10619,14 @@ frameRate = 60;
                     return valueCropPanX;
                 case CropPanY:
                     return valueCropPanY;
+                case PerspX0: return valuePerspX0;
+                case PerspY0: return valuePerspY0;
+                case PerspX1: return valuePerspX1;
+                case PerspY1: return valuePerspY1;
+                case PerspX2: return valuePerspX2;
+                case PerspY2: return valuePerspY2;
+                case PerspX3: return valuePerspX3;
+                case PerspY3: return valuePerspY3;
                 default:
                     if (valueType.isChroma()) return valueChroma == null ? 0f : valueChroma[valueType.chromaIndex()];
                     return 1;
@@ -10585,6 +10719,14 @@ frameRate = 60;
                 case CropPanY:
                     valueCropPanY = v;
                     break;
+                case PerspX0: valuePerspX0 = v; break;
+                case PerspY0: valuePerspY0 = v; break;
+                case PerspX1: valuePerspX1 = v; break;
+                case PerspY1: valuePerspY1 = v; break;
+                case PerspX2: valuePerspX2 = v; break;
+                case PerspY2: valuePerspY2 = v; break;
+                case PerspX3: valuePerspX3 = v; break;
+                case PerspY3: valuePerspY3 = v; break;
                 default:
                     if (valueType.isChroma()) {
                         if (valueChroma == null) {
@@ -10627,6 +10769,8 @@ frameRate = 60;
             AnimInStrength, AnimOutStrength,
             /** The internal crop (zoom, pan X, pan Y): like the strengths, not in CHANNELS; only a keyframe that names one holds it. */
             CropZoom, CropPanX, CropPanY,
+            /** The perspective corners (x, y of TL, TR, BR, BL): like the crop, only a keyframe that names one holds it. */
+            PerspX0, PerspY0, PerspX1, PerspY1, PerspX2, PerspY2, PerspX3, PerspY3,
             // The chroma-key sliders (see ChromaKey), one per key per slider: the LAST constants, in this order, which isChroma() and
             // chromaIndex() rely on. Not in CHANNELS either: only a keyframe that names one holds it. Raising ChromaKey.MAX_KEYS
             // needs a group more here.
@@ -10668,6 +10812,9 @@ frameRate = 60;
             /** The audio effects that can be keyed. */
             public static final ValueType[] AUDIO_TYPES = {AudioGain, AudioPan, AudioLeft, AudioRight, AudioPitch};
 
+            /** The perspective corners: x, y of TL, TR, BR, BL. */
+            public static final ValueType[] PERSPECTIVE = {PerspX0, PerspY0, PerspX1, PerspY1, PerspX2, PerspY2, PerspX3, PerspY3};
+
             public static final ValueType[] CHANNELS = {
                     PosX, PosY, Rot, ScaleX, ScaleY, PivotX, PivotY, Opacity, Speed, Volume, Hue, Saturation, Brightness, Temperature
             };
@@ -10692,6 +10839,7 @@ frameRate = 60;
                 if (CropZoom.channelName().equals(channelName)) return CropZoom;
                 if (CropPanX.channelName().equals(channelName)) return CropPanX;
                 if (CropPanY.channelName().equals(channelName)) return CropPanY;
+                for (ValueType type : PERSPECTIVE) if (type.channelName().equals(channelName)) return type;
                 if (channelName != null && channelName.startsWith(KeyframeChannels.CHROMA_PREFIX)) {
                     for (ValueType type : values()) if (type.isChroma() && type.channelName().equals(channelName)) return type;
                 }
@@ -10720,6 +10868,14 @@ frameRate = 60;
                     case CropZoom: return "Crop zoom";
                     case CropPanX: return "Crop pan X";
                     case CropPanY: return "Crop pan Y";
+                    case PerspX0: return "Perspective top left X";
+                    case PerspY0: return "Perspective top left Y";
+                    case PerspX1: return "Perspective top right X";
+                    case PerspY1: return "Perspective top right Y";
+                    case PerspX2: return "Perspective bottom right X";
+                    case PerspY2: return "Perspective bottom right Y";
+                    case PerspX3: return "Perspective bottom left X";
+                    case PerspY3: return "Perspective bottom left Y";
                     default:
                         if (isChroma()) {
                             String[] params = {"intensity", "shadow", "feather edge", "clean up edge"};
@@ -11650,6 +11806,7 @@ frameRate = 60;
 
             audioBuffer.get(audioChunk, 0, sampleSize);
             if (canApplyGain()) {
+                filterVoice(audioChunk, sampleSize, Math.max(1, audioTrack.getChannelCount()), audioTrack.getSampleRate(), playheadTime - clip.startTime);
                 float g = gainAt(playheadTime);
                 applyGainPcm16(audioChunk, sampleSize, Math.max(1, audioTrack.getChannelCount()), g, g);
                 AudioFx.applyPcm16(audioChunk, sampleSize, Math.max(1, audioTrack.getChannelCount()), audioTrack.getSampleRate(), clip, playheadTime - clip.startTime);
@@ -11681,6 +11838,36 @@ frameRate = 60;
                 }
             }
         }
+        private com.vanvatcorporation.doubleclips.VoiceFilter.Chain voiceChain;
+        private float[] voiceBuffer = new float[0];
+
+        /** Runs the clip's voice filter over interleaved 16-bit samples, before the volume and the effects. {@code local}: clip seconds at the first one. */
+        private void filterVoice(short[] data, int count, int channels, int rate, double local) {
+            voiceChain = com.vanvatcorporation.doubleclips.VoiceFilter.Chain.keep(voiceChain, clip.voiceFilter, clip.voiceFilterAmount(), rate);
+            if (voiceChain == null) return;
+            final int frames = count / channels;
+            if (voiceBuffer.length < frames * 2) voiceBuffer = new float[frames * 2];
+            for (int f = 0; f < frames; f++) {
+                voiceBuffer[f * 2] = data[f * channels];
+                voiceBuffer[f * 2 + 1] = data[f * channels + (channels > 1 ? 1 : 0)];
+            }
+            voiceChain.process(voiceBuffer, frames, Math.round(local * rate), 32768f);
+            for (int f = 0; f < frames; f++) {
+                if (channels == 1) data[f] = clip16((voiceBuffer[f * 2] + voiceBuffer[f * 2 + 1]) * 0.5f);
+                else for (int c = 0; c < channels; c++) data[f * channels + c] = clip16(voiceBuffer[f * 2 + Math.min(c, 1)]);
+            }
+        }
+
+        private void filterVoice(byte[] data, int length, int channels, int rate, double local) {
+            if (!com.vanvatcorporation.doubleclips.VoiceFilter.active(clip.voiceFilter, clip.voiceFilterAmount())) return;
+            short[] pcm = new short[length / 2];
+            java.nio.ShortBuffer view = ByteBuffer.wrap(data, 0, length).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer();
+            view.get(pcm);
+            filterVoice(pcm, pcm.length, channels, rate, local);
+            view.rewind();
+            view.put(pcm);
+        }
+
         /** The preview's audio is plain 16-bit PCM; anything else is played untouched (no gain). */
         private boolean canApplyGain() {
             return audioTrack != null && audioTrack.getAudioFormat() == AudioFormat.ENCODING_PCM_16BIT
@@ -11839,6 +12026,7 @@ frameRate = 60;
                             float local0 = Math.max(0f, chunkUs / 1_000_000f - audioBase()); // speed 1 here: local time = source time - trim
                             float g0 = gainAt(clip.startTime + local0);
                             float g1 = gainAt(clip.startTime + local0 + (float) frames / rate);
+                            filterVoice(buffer.array(), sampleSize, channels, rate, local0);
                             applyGainPcm16(buffer.array(), sampleSize, channels, g0, g1);
                             AudioFx.applyPcm16(buffer.array(), sampleSize, channels, rate, clip, local0);
                         }
@@ -11936,6 +12124,7 @@ frameRate = 60;
                         }
                         if (produced > 0) {
                             if (canApplyGain()) {
+                                filterVoice(out, produced * channels, channels, rate, t);
                                 applyGainPcm16(out, produced * channels, channels,
                                         gainAt(clip.startTime + (float) t), gainAt(clip.startTime + (float) t1));
                                 AudioFx.applyPcm16(out, produced * channels, channels, rate, clip, t);
@@ -12015,6 +12204,7 @@ frameRate = 60;
                         }
                         if (canApplyGain()) {
                             double t0 = (double) n / rate, t1 = (double) (n + frames) / rate;
+                            filterVoice(out, frames * channels, channels, rate, t0);
                             applyGainPcm16(out, frames * channels, channels,
                                     gainAt(clip.startTime + (float) t0), gainAt(clip.startTime + (float) t1));
                             AudioFx.applyPcm16(out, frames * channels, channels, rate, clip, t0);
@@ -12956,7 +13146,9 @@ frameRate = 60;
                     activity.executeCommand(new TransformGestureCommand(name, redo, undo));
                 }
                 @Override public void requestRender() { renderNow(activity.currentTime); }
+                @Override public void gestureStarts(Clip clip) { activity.sheetBeforeGesture(clip); }
                 @Override public void clipChanged(Clip clip) {
+                    activity.sheetAfterGesture(clip);
                     renderNow(activity.currentTime);
                     refreshGizmo();
                 }

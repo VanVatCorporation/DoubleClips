@@ -1,0 +1,1 @@
+{"schema":1,"id":"edge-drag-out","name":"Edge Drag","description":"Stretched streaks pull the picture in from its edge. Played backwards.","direction":"out","defaultDuration":0.7,"mirrorOf":"edge-drag-in"}

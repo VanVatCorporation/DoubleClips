@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-crate-in","name":"Line Crate","direction":"in","defaultDuration":0.9,"channels":{"box.turnX":{"kind":"knots","interp":"smooth","points":[[0,-180],[0.35,-75.6],[0.7,-14.4],[1,0]]},"box.shade":{"kind":"constant","value":0.7},"opacity":{"kind":"knots","interp":"smooth","points":[[0,0],[0.2,1],[1,1]]}}}

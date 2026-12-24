@@ -22,6 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   "schema": 1,
  *   "id": "unfold",                 // [a-z0-9_-]{1,64}, not "none"; what Clip.inAnimation.type stores
  *   "name": "Unfold",               // optional, shown in pickers
+ *   "span": "clip",                 // optional, "in" only: a combo, one animation over the whole clip
  *   "direction": "in",              // "in" | "out" | "loop" (one period of a text loop; its duration is the period)
  *   "defaultDuration": 1.5,         // optional, seconds, (0, 30]; default 0.5
  *   "referenceFrames": 45,          // only needed by "frames" knots below
@@ -116,7 +117,8 @@ public final class ClipAnimationLoader {
     /** The animations a clip's own In / Out picker offers: "text-..." ones are small moves for single letters, used by text animations. */
     public static List<ClipAnimation> listForClips(ClipAnimation.Direction direction) {
         List<ClipAnimation> out = new ArrayList<>();
-        for (ClipAnimation a : list(direction)) if (!a.getId().startsWith("text-")) out.add(a);
+        for (ClipAnimation a : list(direction)) if (!a.getId().startsWith("text-") && !a.spansClip()) out.add(a);
+        for (ClipAnimation a : list(direction)) if (a.spansClip()) out.add(a);
         return out;
     }
 
@@ -176,8 +178,8 @@ public final class ClipAnimationLoader {
     }
 
     private static final Set<String> TOP_KEYS = new HashSet<>(Arrays.asList(
-            "schema", "id", "name", "direction", "defaultDuration", "referenceFrames",
-            "mirrorOf", "channels", "description", "author"));
+            "schema", "id", "name", "direction", "span", "defaultDuration", "referenceFrames",
+            "mirrorOf", "artwork", "channels", "description", "author"));
 
     /** Parses and validates without registering. A "mirrorOf" file needs its base already registered. */
     public static ClipAnimation parse(String json, String source) throws FormatException {
@@ -244,6 +246,11 @@ public final class ClipAnimationLoader {
             }
         }
 
+        // "span": "clip" makes an "in" a combo: one animation over the whole clip (ClipAnimation.spansClip).
+        boolean spansClip = top.containsKey("span");
+        if (spansClip && !"clip".equals(reqString(top, "span", "$", 8))) throw new FormatException("$.span: must be \"clip\"");
+        if (spansClip && direction != ClipAnimation.Direction.IN) throw new FormatException("$.span: only an \"in\" animation can span the clip");
+
         boolean hasMirror = top.containsKey("mirrorOf");
         boolean hasChannels = top.containsKey("channels");
         if (hasMirror == hasChannels) {
@@ -256,7 +263,9 @@ public final class ClipAnimationLoader {
             if (base == null) {
                 throw new FormatException("$.mirrorOf: '" + baseId + "' is not registered (load it first)", true);
             }
+            if (top.containsKey("artwork")) throw new FormatException("$.artwork: a mirrorOf animation shows its base's artwork");
             if (baseId.equals(id)) throw new FormatException("$.mirrorOf: can't mirror itself");
+            if (spansClip || base.spansClip()) throw new FormatException("$.mirrorOf: a whole-clip animation has no mirror");
             return ClipAnimation.mirror(base, id, name, direction, (float) duration);
         }
 
@@ -278,7 +287,51 @@ public final class ClipAnimationLoader {
             if (ch == null) throw new FormatException(path + ": unknown channel");
             curves.put(ch, parseCurve(asObject(e.getValue(), path), ch, referenceFrames, path));
         }
-        return new ClipAnimation(id, name, direction, (float) duration, curves, false, referenceFrames);
+        return new ClipAnimation(id, name, direction, (float) duration, curves, false, referenceFrames,
+                top.containsKey("artwork") ? parseArtwork(asObject(top.get("artwork"), "$.artwork")) : null, spansClip);
+    }
+
+    /**
+     * "artwork": { "shapes": [ { "kind": "ellipse", "x": 0, "y": 0, "w": 0.5, "h": 0.3, "turn": 0, "color": "#FFAA00" }, ... ] },
+     * drawn in order over the picture. 1 = half the picture's shorter side, + = right / down, w and h are half sizes, turn is in
+     * degrees clockwise. Plain numbers and colours, like everything else in the file.
+     */
+    private static float[] parseArtwork(Map<String, Object> m) throws FormatException {
+        allowKeys(m, "$.artwork", "shapes");
+        if (!(m.get("shapes") instanceof List)) throw new FormatException("$.artwork.shapes: must be an array");
+        List<?> shapes = (List<?>) m.get("shapes");
+        if (shapes.isEmpty() || shapes.size() > ClipAnimation.MAX_ART_SHAPES) {
+            throw new FormatException("$.artwork.shapes: 1 to " + ClipAnimation.MAX_ART_SHAPES + " shapes");
+        }
+        float[] out = new float[shapes.size() * 8];
+        for (int i = 0; i < shapes.size(); i++) {
+            String path = "$.artwork.shapes[" + i + "]";
+            Map<String, Object> s = asObject(shapes.get(i), path);
+            allowKeys(s, path, "kind", "x", "y", "w", "h", "turn", "color");
+            int kind = ClipAnimation.ART_KINDS.indexOf(reqString(s, "kind", path, 16));
+            if (kind < 0) throw new FormatException(path + ".kind: one of " + ClipAnimation.ART_KINDS);
+            String color = reqString(s, "color", path, 7);
+            if (!color.matches("#[0-9A-Fa-f]{6}")) throw new FormatException(path + ".color: a colour like #FFD60A");
+            int rgb = Integer.parseInt(color.substring(1), 16);
+            double turn = artNumber(s, "turn", path, -360, 360, 0.0) / 360.0;
+            int at = i * 8;
+            out[at] = (float) artNumber(s, "x", path, -4, 4, 0.0);
+            out[at + 1] = (float) artNumber(s, "y", path, -4, 4, 0.0);
+            out[at + 2] = (float) artNumber(s, "w", path, 0.005, 4, null);
+            out[at + 3] = (float) artNumber(s, "h", path, 0.005, 4, null);
+            out[at + 4] = (rgb >> 16) / 255f;
+            out[at + 5] = (rgb >> 8 & 255) / 255f;
+            out[at + 6] = (rgb & 255) / 255f;
+            out[at + 7] = kind + (float) ((turn - Math.floor(turn)) * 0.9999);
+        }
+        return out;
+    }
+
+    private static double artNumber(Map<String, Object> m, String key, String path, double min, double max, Double fallback) throws FormatException {
+        if (fallback != null && !m.containsKey(key)) return fallback;
+        double v = reqNumber(m, key, path);
+        if (!(v >= min && v <= max)) throw new FormatException(path + "." + key + ": " + fmt(min) + " to " + fmt(max));
+        return v;
     }
 
     static ClipAnimation.Curve parseCurve(Map<String, Object> m, ClipAnimation.Channel ch,

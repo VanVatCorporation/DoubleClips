@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-dial-in","name":"Dial","direction":"in","defaultDuration":1,"channels":{"nest":{"kind":"knots","interp":"smooth","points":[[0,120],[0.35,50.4],[0.7,9.6],[1,0]]},"nest.count":{"kind":"constant","value":5},"opacity":{"kind":"knots","interp":"smooth","points":[[0,0],[0.2,1],[1,1]]}}}

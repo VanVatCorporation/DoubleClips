@@ -1,0 +1,1 @@
+{"schema":1,"id":"scroll-down-out","name":"Scroll Down","description":"The picture unrolls from top to bottom. Played backwards.","direction":"out","defaultDuration":1,"mirrorOf":"scroll-down-in"}

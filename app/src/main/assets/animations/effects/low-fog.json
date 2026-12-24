@@ -1,0 +1,1 @@
+{"schema":1,"id":"low-fog","name":"Low Fog","description":"Fog drifts over the picture.","intensity":{"label":"Strength","min":0.2,"max":2},"span":100,"channels":{"smoke":{"kind":"constant","value":0.5},"fx.time":{"kind":"knots","interp":"linear","points":[[0,0],[1,100]]}}}

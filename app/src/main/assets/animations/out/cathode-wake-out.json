@@ -1,0 +1,1 @@
+{"schema":1,"id":"cathode-wake-out","name":"Cathode Wake","description":"An old monitor warms up, line by line. Played backwards.","direction":"out","defaultDuration":0.9,"mirrorOf":"cathode-wake-in"}
