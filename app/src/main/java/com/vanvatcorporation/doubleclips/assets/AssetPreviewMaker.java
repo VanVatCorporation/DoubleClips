@@ -185,10 +185,11 @@ public final class AssetPreviewMaker {
 
     /** A clip preset's card: the words of its text in their colour (else its name), and what it holds. */
     private static Bitmap presetCard(com.vanvatcorporation.doubleclips.ClipPreset preset) {
+        boolean dark = preset.hasDarkWords();      // dark words: a light card
         Bitmap img = Bitmap.createBitmap(EDGE, 360, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(img);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        paint.setShader(new android.graphics.LinearGradient(0, 0, EDGE, 360, Color.rgb(20, 28, 48), Color.rgb(30, 112, 128), android.graphics.Shader.TileMode.CLAMP));
+        paint.setShader(new android.graphics.LinearGradient(0, 0, EDGE, 360, dark ? Color.rgb(244, 246, 250) : Color.rgb(20, 28, 48), dark ? Color.rgb(176, 214, 222) : Color.rgb(30, 112, 128), android.graphics.Shader.TileMode.CLAMP));
         canvas.drawRect(0, 0, EDGE, 360, paint);
         paint.setShader(null);
         String words = preset.words().split("\n")[0], title = words.isEmpty() ? preset.name : words;
@@ -201,7 +202,7 @@ public final class AssetPreviewMaker {
         canvas.drawText(title, (EDGE - paint.measureText(title)) / 2, 190, paint);
         paint.setTypeface(Typeface.DEFAULT);
         paint.setTextSize(24f);
-        paint.setColor(Color.argb(200, 255, 255, 255));
+        paint.setColor(dark ? Color.argb(170, 0, 0, 0) : Color.argb(200, 255, 255, 255));
         int n = preset.clips().size();
         canvas.drawText("Clip preset  \u00b7  " + (n == 1 ? "1 clip" : n + " clips") + String.format(java.util.Locale.ROOT, "  \u00b7  %.1fs", preset.seconds()), 36, 316, paint);
         return img;

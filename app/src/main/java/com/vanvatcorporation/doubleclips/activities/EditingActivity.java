@@ -744,32 +744,41 @@ public class EditingActivity extends AppCompatActivityImpl {
         });
     }
 
+    /** The track in the row under the finger, also right of its last clip, where its view has ended. */
+    private Track trackAt(float rawX, float rawY) {
+        android.graphics.Rect visible = new android.graphics.Rect();
+        if (!timelineVerticalScroll.getGlobalVisibleRect(visible) || !visible.contains((int) rawX, (int) rawY)) return null;
+        int[] where = new int[2];
+        for (Track track : timeline.tracks) {
+            if (track.viewRef == null) continue;
+            track.viewRef.getLocationOnScreen(where);
+            if (rawY >= where[1] && rawY < where[1] + track.viewRef.getHeight()) return track;
+        }
+        return null;
+    }
+
+    /** The blank part of the timeline under the last track; all of it in a new project, which has no track yet. */
+    private boolean isUnderLastTrack(float rawX, float rawY) {
+        android.graphics.Rect visible = new android.graphics.Rect();
+        return trackAt(rawX, rawY) == null && timelineVerticalScroll.getGlobalVisibleRect(visible) && visible.contains((int) rawX, (int) rawY);
+    }
+
+    private float timeAt(float rawX) {
+        int[] where = new int[2];
+        timelineScroll.getLocationOnScreen(where);
+        return Math.round(Math.max(0f, (rawX - where[0] + timelineScroll.getScrollX() - centerOffset) / pixelsPerSecond) * 100f) / 100f;
+    }
+
     /** Puts the dragged file on the track under (rawX, rawY) at the time under it; below the last track it makes a new track. */
     private boolean dropProjectFile(ProjectFileDrag drag, float rawX, float rawY) {
         if (!drag.moved || timeline == null) return false;
-        Track target = null;
-        android.graphics.Rect visible = new android.graphics.Rect();
-        for (Track track : timeline.tracks) {
-            if (track.viewRef != null && track.viewRef.getGlobalVisibleRect(visible) && visible.contains((int) rawX, (int) rawY)) {
-                target = track;
-                break;
-            }
-        }
-        if (target == null && !timeline.tracks.isEmpty()) {
-            Track last = timeline.tracks.get(timeline.tracks.size() - 1);
-            if (last.viewRef != null && last.viewRef.getGlobalVisibleRect(visible)
-                    && rawX >= visible.left && rawX <= visible.right && rawY > visible.bottom && rawY <= visible.bottom + TRACK_HEIGHT) {
-                target = addNewTrack();         // the blank row under the last track
-            }
-        }
+        Track target = trackAt(rawX, rawY);
+        if (target == null && isUnderLastTrack(rawX, rawY)) target = addNewTrack();
         if (target == null || target.viewRef == null) {
             LoggingManager.LogToToast(this, getString(R.string.assets_drop_on_track));
             return false;
         }
-        int[] where = new int[2];
-        target.viewRef.getLocationOnScreen(where);
-        float time = Math.max(0f, (rawX - where[0] - centerOffset) / pixelsPerSecond);
-        addProjectFileMediaToTrack(drag.title, drag.path, target, Math.round(time * 100f) / 100f, true);
+        addProjectFileMediaToTrack(drag.title, drag.path, target, timeAt(rawX), true);
         return true;
     }
 
@@ -7004,9 +7013,14 @@ public class EditingActivity extends AppCompatActivityImpl {
             new com.vanvatcorporation.doubleclips.activities.editing.ClipPresetsController(this, new com.vanvatcorporation.doubleclips.activities.editing.ClipPresetsController.Host() {
         @Override public String projectPath() { return properties.getProjectPath(); }
         @Override public int[] canvas() { return new int[]{ settings.videoWidth, settings.videoHeight, settings.frameRate }; }
-        @Override public void paste(List<Clip> clips) {
+        @Override public void paste(List<Clip> clips, com.vanvatcorporation.doubleclips.activities.editing.ClipPresetsController.Drop at) {
             for (Clip c : clips) if (c.keyframes != null) c.keyframes.reassignKeyframes(settings.frameRate);
-            pasteClips(clips);
+            pasteClips(clips, at);
+        }
+        @Override public com.vanvatcorporation.doubleclips.activities.editing.ClipPresetsController.Drop dropAt(float rawX, float rawY) {
+            Track over = trackAt(rawX, rawY);
+            if (over == null && !isUnderLastTrack(rawX, rawY)) return null;
+            return new com.vanvatcorporation.doubleclips.activities.editing.ClipPresetsController.Drop(timeAt(rawX), over != null ? timeline.tracks.indexOf(over) : timeline.tracks.size());
         }
         @Override public void filesAdded() { if (projectFilesEditSpecificAreaScreen != null) projectFilesEditSpecificAreaScreen.reloadingProject(); }
     });
@@ -7023,7 +7037,10 @@ public class EditingActivity extends AppCompatActivityImpl {
      * topmost pasted clip goes on the topmost selected track. Missing tracks are created. One undo step, and the
      * pasted clips become the selection.
      */
-    private void pasteClips(List<Clip> pasted) {
+    private void pasteClips(List<Clip> pasted) { pasteClips(pasted, null); }
+
+    /** {@code at}: where the clips were dropped; null = at the playhead. */
+    private void pasteClips(List<Clip> pasted, com.vanvatcorporation.doubleclips.activities.editing.ClipPresetsController.Drop at) {
         List<Clip> usable = new ArrayList<>();
         int skipped = 0;
         for (Clip c : pasted) {
@@ -7037,7 +7054,9 @@ public class EditingActivity extends AppCompatActivityImpl {
 
         // The copies form their own groups: they never join the groups of the originals.
         ClipGrouping.remapForCopy(usable, gc -> gc.groupId, (gc, gid) -> gc.groupId = gid);
-        ClipGroupMath.PastePlan plan = computePastePlan(usable, null);
+        ClipGroupMath.PastePlan plan = at == null ? computePastePlan(usable, null)
+                : ClipGroupMath.planPaste((float) usable.stream().mapToDouble(c -> c.startTime).min().orElse(0),
+                Math.max(0, usable.stream().mapToInt(c -> c.trackIndex).min().orElse(0)), at.time, at.track);
         List<AddClipsCommand.Entry> entries = new ArrayList<>();
         for (Clip c : usable) {
             int newTrack = Math.max(0, c.trackIndex + plan.trackShift);

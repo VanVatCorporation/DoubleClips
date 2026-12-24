@@ -2,6 +2,7 @@ package com.vanvatcorporation.doubleclips.activities.editing;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ClipData;
 import android.content.Intent;
 import android.content.res.TypedArray;
 import android.graphics.Color;
@@ -10,9 +11,12 @@ import android.net.Uri;
 import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.view.DragEvent;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -62,10 +66,19 @@ public final class ClipPresetsController {
         String projectPath();
         /** Canvas width, height and frame rate. */
         int[] canvas();
-        /** Adds the clips like a paste (one undo step). */
-        void paste(List<Clip> clips);
+        /** Adds the clips like a paste (one undo step), at the playhead or where they were dropped. */
+        void paste(List<Clip> clips, Drop at);
+        /** Where on the timeline a point of the screen is; null = not on the tracks. */
+        Drop dropAt(float rawX, float rawY);
         /** New files are in the project's Clips folder. */
         void filesAdded();
+    }
+
+    /** Where on the timeline a preset was dropped: the start of its first clip, and the track of its topmost one. */
+    public static final class Drop {
+        public final float time;
+        public final int track;
+        public Drop(float time, int track) { this.time = time; this.track = track; }
     }
 
     private final AppCompatActivity activity;
@@ -135,8 +148,66 @@ public final class ClipPresetsController {
 
     // ---- adding ------------------------------------------------------------------------------------------
 
-    /** Adds the preset at the playhead; each media file it played gets a grey stand-in in the project, ready for "Replace file". */
-    public void add(ClipPreset preset) {
+    /**
+     * Hold, then drag onto a track; held without moving, the menu opens when the finger lifts. A drag stays with the window it began in,
+     * so the list can't be closed on the way: it is see-through while it would cover the timeline.
+     */
+    private void drag(View row, View sample, ClipPresetLibrary.Entry entry, View more) {
+        View list = row.getRootView();
+        float far = 16 * activity.getResources().getDisplayMetrics().density;
+        float[] from = {Float.NaN, 0};
+        boolean[] moved = {false}, dropped = {false};
+        list.setOnDragListener((view, e) -> {
+            switch (e.getAction()) {
+                case DragEvent.ACTION_DRAG_LOCATION:
+                    if (Float.isNaN(from[0])) { from[0] = e.getX(); from[1] = e.getY(); }
+                    if (!moved[0] && Math.hypot(e.getX() - from[0], e.getY() - from[1]) > far) {
+                        moved[0] = true;
+                        seeThrough(list, true);
+                    }
+                    break;
+                case DragEvent.ACTION_DROP: {
+                    if (!moved[0]) break;
+                    int[] origin = new int[2];
+                    list.getLocationOnScreen(origin);
+                    Drop at = host.dropAt(origin[0] + e.getX(), origin[1] + e.getY());
+                    if (at == null) { LoggingManager.LogToToast(activity, activity.getString(R.string.assets_drop_on_track)); break; }
+                    dropped[0] = true;
+                    add(entry.preset, at);
+                    break;
+                }
+                case DragEvent.ACTION_DRAG_ENDED:
+                    list.setOnDragListener(null);
+                    if (search != null) search.setCursorVisible(true);
+                    if (dropped[0]) { if (sheet != null) sheet.dismiss(); }
+                    else seeThrough(list, false);
+                    if (!moved[0]) menu(more, entry);
+                    break;
+                default:
+            }
+            return true;
+        });
+        if (search != null) search.setCursorVisible(false);        // a text box with a cursor takes the drop for itself
+        if (row.startDragAndDrop(ClipData.newPlainText("", ""), new View.DragShadowBuilder(sample), entry, 0)) {
+            row.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        } else {
+            list.setOnDragListener(null);
+            if (search != null) search.setCursorVisible(true);
+            menu(more, entry);
+        }
+    }
+
+    private void seeThrough(View list, boolean on) {
+        list.setAlpha(on ? 0f : 1f);
+        if (sheet == null || sheet.getWindow() == null) return;
+        if (on) sheet.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        else sheet.getWindow().addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+    }
+
+    public void add(ClipPreset preset) { add(preset, null); }
+
+    /** Adds the preset at the playhead (or where it was dropped); each media file it played gets a grey stand-in in the project, ready for "Replace file". */
+    private void add(ClipPreset preset, Drop at) {
         try {
             Map<ClipPreset.Media, String> files = new LinkedHashMap<>();
             File folder = new File(host.projectPath(), Constants.DEFAULT_CLIP_DIRECTORY);
@@ -158,7 +229,7 @@ public final class ClipPresetsController {
                 clips.add(c);
             }
             if (!files.isEmpty()) host.filesAdded();
-            host.paste(clips);
+            host.paste(clips, at);
             boolean fontMissing = false;
             for (String f : preset.fontFiles()) fontMissing |= !new File(new File(host.projectPath(), "Fonts"), f).exists();
             if (fontMissing) LoggingManager.LogToToast(activity, activity.getString(R.string.preset_font_missing));
@@ -261,7 +332,7 @@ public final class ClipPresetsController {
 
         FrameLayout sample = new FrameLayout(activity);
         android.graphics.drawable.GradientDrawable box = new android.graphics.drawable.GradientDrawable();
-        box.setColor(0xFF15161B);
+        box.setColor(p.hasDarkWords() ? 0xFFE9EAEF : 0xFF15161B);
         box.setCornerRadius(px(8, d));
         sample.setBackground(box);
         FrameLayout.LayoutParams centred = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
@@ -314,7 +385,7 @@ public final class ClipPresetsController {
             if (sheet != null) sheet.dismiss();
             add(p);
         });
-        row.setOnLongClickListener(v -> { menu(more, entry); return true; });
+        row.setOnLongClickListener(v -> { drag(v, sample, entry, more); return true; });
         return row;
     }
 

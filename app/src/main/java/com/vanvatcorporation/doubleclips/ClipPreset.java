@@ -370,6 +370,14 @@ public final class ClipPreset {
         return "";
     }
 
+    /** Its words are dark: they need a light picture behind them. */
+    public boolean hasDarkWords() {
+        String hex = words().isEmpty() ? "" : wordsColor();
+        if (hex.isEmpty()) return false;
+        int rgb = Integer.parseInt(hex.substring(1, 7), 16);
+        return 0.299 * (rgb >> 16 & 0xFF) + 0.587 * (rgb >> 8 & 0xFF) + 0.114 * (rgb & 0xFF) < 96;
+    }
+
     public double seconds() {
         double end = 0;
         for (JsonElement e : clips()) end = Math.max(end, num(e.getAsJsonObject(), "startTime", 0) + num(e.getAsJsonObject(), "duration", 0));
