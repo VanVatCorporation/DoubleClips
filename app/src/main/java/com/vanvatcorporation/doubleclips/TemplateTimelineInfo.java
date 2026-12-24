@@ -48,6 +48,8 @@ public final class TemplateTimelineInfo {
         public final int number;            // 1-based, time order (top row first on a tie)
         public final double start, duration; // how long the template keeps this clip on screen
         public final boolean isImage;
+        /** Seconds of footage the clip plays in {@link #duration} at its speed (a 4 s clip at 2x plays 8 s). */
+        public double sourceLength() { return clip == null ? duration : clip.timeMap().sourceOffset((float) duration); }
         Slot(EditingActivity.Clip clip, int number, double start, double duration, boolean isImage) {
             this.clip = clip; this.number = number; this.start = start; this.duration = duration; this.isImage = isImage;
         }

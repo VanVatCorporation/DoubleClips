@@ -17,7 +17,7 @@
     <string name="template_use_hint_groups">Tiles with the same coloured dot are one source cut into several clips: one pick fills them all. In Clips you can give each clip its own media.</string>
     <string name="template_use_trim">Trim</string>
     <string name="template_use_clear">Clear</string>
-    <string name="template_use_trim_hint">The template shows this clip for %1$s s; a longer trim is cut to that.</string>
+    <string name="template_use_trim_hint">This clip plays %1$s s of video; a longer trim is cut to that.</string>
     <string name="template_use_fill_all">Pick media for every clip first.</string>
     <string name="template_use_pick_failed">A file couldn\'t be read and was skipped.</string>
     <string name="template_use_render_failed">The template couldn\'t be rendered</string>

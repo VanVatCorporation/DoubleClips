@@ -16,7 +16,7 @@
     <string name="template_use_hint_groups">Các ô có cùng chấm màu là một nguồn được cắt thành nhiều clip: một lần chọn điền cho tất cả. Ở mục Clip bạn có thể chọn riêng cho từng clip.</string>
     <string name="template_use_trim">Cắt</string>
     <string name="template_use_clear">Xóa</string>
-    <string name="template_use_trim_hint">Mẫu hiển thị clip này trong %1$s giây; đoạn cắt dài hơn sẽ bị cắt bớt.</string>
+    <string name="template_use_trim_hint">Clip này phát %1$s giây video; đoạn cắt dài hơn sẽ bị cắt bớt.</string>
     <string name="template_use_fill_all">Hãy chọn phương tiện cho mọi clip trước.</string>
     <string name="template_use_pick_failed">Có tệp không đọc được và đã bị bỏ qua.</string>
     <string name="template_use_render_failed">Không thể dựng mẫu</string>

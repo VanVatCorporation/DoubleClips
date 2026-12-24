@@ -12,6 +12,8 @@ public enum AssetKind {
     PACK("pack", "Packs", "Animation pack", "zip"),
     /** One .json with animations, effects, transitions and text animations together. */
     PACKAGE("package", "Packages", "Package", "json"),
+    /** One clip preset: clips with their look, keyframes and texts, without their media (ClipPreset). */
+    PRESET("preset", "Presets", "Clip preset", "json"),
     /** A posted Drive folder (video, image and audio files, sub-folders kept): added to a project whole as Clips/&lt;folder&gt;/. */
     FOLDER("folder", "Folders", "Folder"),
     /** A pack of other assets (a playlist): listed among the normal assets, opened as a pack, never posted as a file. Keep it LAST. */
@@ -41,7 +43,7 @@ public enum AssetKind {
     public boolean isFolder() { return this == FOLDER; }
 
     /** Effects and animation packs are installed in the app; everything else is a file for a project. */
-    public boolean isInstalledInApp() { return this == EFFECT || this == PACK || this == PACKAGE; }
+    public boolean isInstalledInApp() { return this == EFFECT || this == PACK || this == PACKAGE || this == PRESET; }
 
     /** The kind the server named; unknown names count as a pack (the same fallback as iOS and desktop). */
     public static AssetKind ofApiName(String name) {
@@ -51,8 +53,12 @@ public enum AssetKind {
         return PACK;
     }
 
+    /** What the name of a clip preset file ends with (ClipPreset.SUFFIX). */
+    private static final String PRESET_SUFFIX = ".preset.json";
+
     /** The kind a file of this name would be posted as, or null. */
     public static AssetKind detect(String fileName) {
+        if (fileName != null && fileName.toLowerCase(Locale.ROOT).endsWith(PRESET_SUFFIX)) return PRESET;
         for (AssetKind k : values()) if (k.accepts(fileName)) return k;
         return null;
     }

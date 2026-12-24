@@ -67,6 +67,13 @@
             app:navText="@string/paste" />
 
         <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
+            android:id="@+id/presetsButton"
+            android:layout_width="64dp"
+            android:layout_height="match_parent"
+            app:navIcon="@drawable/baseline_bookmark_border_24"
+            app:navText="@string/presets" />
+
+        <com.vanvatcorporation.doubleclips.impl.NavigationIconLayout
             android:id="@+id/voiceoverButton"
             android:layout_width="64dp"
             android:layout_height="match_parent"

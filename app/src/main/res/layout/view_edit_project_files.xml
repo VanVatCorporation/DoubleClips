@@ -34,6 +34,7 @@
             android:alpha="0.35" />
 
         <TextView
+            android:id="@+id/projectFilesTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_centerVertical="true"
@@ -54,6 +55,33 @@
             app:icon="@drawable/baseline_close_24"
             app:iconTint="?android:attr/textColorSecondary"
             app:iconSize="20dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/projectFilesSearchButton"
+            style="@style/Widget.Material3.Button.IconButton"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_centerVertical="true"
+            android:layout_toStartOf="@id/closeWindowButton"
+            android:contentDescription="@string/search_files"
+            app:icon="@drawable/baseline_search_24"
+            app:iconTint="?android:attr/textColorSecondary"
+            app:iconSize="20dp" />
+
+        <!-- Takes the title's place while searching -->
+        <EditText
+            android:id="@+id/projectFilesSearchField"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_centerVertical="true"
+            android:layout_toStartOf="@id/projectFilesSearchButton"
+            android:hint="@string/search_files"
+            android:imeOptions="actionSearch|flagNoExtractUi"
+            android:importantForAutofill="no"
+            android:inputType="text"
+            android:maxLines="1"
+            android:textSize="15sp"
+            android:visibility="gone" />
 
     </RelativeLayout>
 

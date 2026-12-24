@@ -285,7 +285,7 @@ public class TemplateUseActivity extends AppCompatActivityImpl {
         for (TemplateTimelineInfo.Slot s : info.slots) {
             String group = s.clip == null ? null : s.clip.templateGroup;
             double sourceTrim = s.clip == null ? 0 : s.clip.startClipTrim;
-            slots.add(new TemplateSlotModel.Slot(s.number, s.duration, s.isImage, group, sourceTrim));
+            slots.add(new TemplateSlotModel.Slot(s.number, s.duration, s.sourceLength(), s.isImage, group, sourceTrim));
         }
         model = new TemplateSlotModel(slots);
         content = TemplateContentClips.read(info.timeline);
@@ -498,7 +498,7 @@ public class TemplateUseActivity extends AppCompatActivityImpl {
         TextView hint = new TextView(this);
         hint.setTextSize(12);
         hint.setAlpha(0.7f);
-        hint.setText(getString(R.string.template_use_trim_hint, String.format(Locale.US, "%.1f", s.targetDuration)));
+        hint.setText(getString(R.string.template_use_trim_hint, String.format(Locale.US, "%.1f", s.sourceLength)));
         box.addView(hint);
         new AlertDialog.Builder(this).setTitle(R.string.template_use_trim).setView(box)
                 .setPositiveButton(android.R.string.ok, (dialog, which) -> {
@@ -537,7 +537,7 @@ public class TemplateUseActivity extends AppCompatActivityImpl {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(20), dp(8), dp(20), 0);
         TextView message = new TextView(this);
-        message.setText(getString(R.string.template_short_message, slot.usedLength(), slot.targetDuration));
+        message.setText(getString(R.string.template_short_message, slot.usedLength(), slot.sourceLength));
         box.addView(message);
         final android.widget.CheckBox same = new android.widget.CheckBox(this);
         same.setText(R.string.template_short_same);

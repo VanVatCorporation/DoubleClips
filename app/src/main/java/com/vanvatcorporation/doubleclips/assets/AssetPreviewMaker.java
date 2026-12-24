@@ -37,9 +37,10 @@ public final class AssetPreviewMaker {
                 case VIDEO: return encode(videoFrame(file));
                 case FONT: return encode(fontSample(file));
                 case PACKAGE: return encode(packageCard(new String(java.nio.file.Files.readAllBytes(file.toPath()), java.nio.charset.StandardCharsets.UTF_8)));
+                case PRESET: return encode(presetCard(com.vanvatcorporation.doubleclips.ClipPresetLibrary.read(file)));
                 default: return null;
             }
-        } catch (RuntimeException | OutOfMemoryError | IOException e) {
+        } catch (RuntimeException | OutOfMemoryError | IOException | com.vanvatcorporation.doubleclips.ClipPreset.PresetException e) {
             return null;
         }
     }
@@ -180,6 +181,30 @@ public final class AssetPreviewMaker {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /** A clip preset's card: the words of its text in their colour (else its name), and what it holds. */
+    private static Bitmap presetCard(com.vanvatcorporation.doubleclips.ClipPreset preset) {
+        Bitmap img = Bitmap.createBitmap(EDGE, 360, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(img);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setShader(new android.graphics.LinearGradient(0, 0, EDGE, 360, Color.rgb(20, 28, 48), Color.rgb(30, 112, 128), android.graphics.Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, EDGE, 360, paint);
+        paint.setShader(null);
+        String words = preset.words().split("\n")[0], title = words.isEmpty() ? preset.name : words;
+        paint.setColor(preset.wordsColor().isEmpty() ? Color.WHITE : Color.parseColor(preset.wordsColor().substring(0, 7)));
+        paint.setTypeface(Typeface.DEFAULT_BOLD);
+        paint.setTextSize(64f);
+        float width = paint.measureText(title);
+        if (width > EDGE - 72) paint.setTextSize(Math.max(28f, 64f * (EDGE - 72) / width));
+        title = fit(paint, title, EDGE - 72);
+        canvas.drawText(title, (EDGE - paint.measureText(title)) / 2, 190, paint);
+        paint.setTypeface(Typeface.DEFAULT);
+        paint.setTextSize(24f);
+        paint.setColor(Color.argb(200, 255, 255, 255));
+        int n = preset.clips().size();
+        canvas.drawText("Clip preset  \u00b7  " + (n == 1 ? "1 clip" : n + " clips") + String.format(java.util.Locale.ROOT, "  \u00b7  %.1fs", preset.seconds()), 36, 316, paint);
+        return img;
     }
 
     private static String fit(Paint paint, String text, int width) {

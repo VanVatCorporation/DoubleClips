@@ -288,7 +288,7 @@
     <string name="edit_template_no_project">Tệp của mẫu không chứa dự án nào.</string>
     <string name="template_use_edit">Chỉnh sửa</string>
     <string name="template_short_title">Clip %1$d ngắn hơn clip của mẫu</string>
-    <string name="template_short_message">Video của bạn dài %1$.1fs còn mẫu giữ clip này %2$.1fs. Phần còn lại nên thế nào?</string>
+    <string name="template_short_message">Video của bạn dài %1$.1fs còn clip này phát %2$.1fs video. Phần còn lại nên thế nào?</string>
     <string name="template_short_same">Làm tương tự cho các clip ngắn khác</string>
     <string name="template_short_loop">Lặp lại</string>
     <string name="template_short_freeze">Giữ khung hình cuối</string>

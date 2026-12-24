@@ -46,6 +46,8 @@ public final class TemplateSlotModel {
         public final int number;
         /** How long the template keeps this clip on screen (seconds). */
         public final double targetDuration;
+        /** Seconds of footage that takes at the clip's speed (2x: twice {@link #targetDuration}). */
+        public final double sourceLength;
         public final boolean isImage;
         /** Null = not in a group. */
         public final String group;
@@ -64,7 +66,13 @@ public final class TemplateSlotModel {
         /** The person's answer to "this video is shorter than the clip"; null = not asked yet (the clip just ends early). */
         public ShortFix shortFix;
 
+        /** A clip at normal speed. */
         public Slot(int number, double targetDuration, boolean isImage, String group, double sourceTrim) {
+            this(number, targetDuration, targetDuration, isImage, group, sourceTrim);
+        }
+
+        public Slot(int number, double targetDuration, double sourceLength, boolean isImage, String group, double sourceTrim) {
+            this.sourceLength = sourceLength;
             this.number = number;
             this.targetDuration = targetDuration;
             this.isImage = isImage;
@@ -76,7 +84,7 @@ public final class TemplateSlotModel {
 
         /** A video that ends before the template's clip does. */
         public boolean endsEarly() {
-            return kind == Kind.VIDEO && targetDuration > 0 && usedLength() < targetDuration - 0.05;
+            return kind == Kind.VIDEO && targetDuration > 0 && usedLength() < sourceLength - 0.05;
         }
 
         /** Too short and no answer yet. */
@@ -207,7 +215,7 @@ public final class TemplateSlotModel {
     public static void applyDefaultTrim(Slot s) {
         if (s.kind == Kind.VIDEO) {
             double total = Math.max(0.05, s.mediaDuration);
-            double length = Math.min(s.targetDuration, total);
+            double length = Math.min(s.sourceLength, total);
             double start = 0;
             if (s.group != null) start = Math.min(s.sourceTrim, Math.max(0, total - length));   // clamped to what the media allows
             s.startTrim = start;

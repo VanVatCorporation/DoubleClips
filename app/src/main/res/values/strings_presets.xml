@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Clip presets, and the search of the project files -->
+<resources>
+    <string name="presets">Presets</string>
+    <string name="preset_save_nav">Save preset</string>
+    <string name="preset_save">Save</string>
+    <string name="preset_name">Preset name</string>
+    <string name="preset_save_title">Save as preset</string>
+    <string name="preset_save_without_media">The preset keeps everything about the clips except their media files.</string>
+    <string name="preset_save_everything">The preset keeps everything about the clips.</string>
+    <string name="preset_saved">Saved “%1$s” to Presets</string>
+    <string name="preset_none">No presets yet.\nSelect a clip and tap Save preset. It keeps the clip\'s look, keyframes, effects and text, to use in any project.</string>
+    <string name="preset_nothing_found">Nothing found</string>
+    <string name="preset_search">Search presets</string>
+    <string name="preset_import">Import</string>
+    <string name="preset_more">More</string>
+    <string name="preset_rename">Rename</string>
+    <string name="preset_share">Share as an asset</string>
+    <string name="preset_export">Export to a file</string>
+    <string name="preset_delete_title">Delete the preset “%1$s”?</string>
+    <string name="preset_delete_note">Clips you already added from it stay in your projects.</string>
+    <string name="preset_font_missing">This preset uses a font that isn\'t in the project.</string>
+    <string name="preset_replace_hint">Added. Open Files and replace the grey file with your own.</string>
+    <string name="preset_add_failed">The preset could not be added.</string>
+    <string name="preset_save_failed">The preset could not be saved.</string>
+    <string name="preset_too_big">This preset file is too big.</string>
+    <string name="preset_not_one">This file is not a clip preset.</string>
+    <string name="preset_empty">This preset has no clips.</string>
+    <string name="preset_newer">This preset was made with a newer version of the app. Update the app to use it.</string>
+    <string name="preset_unreadable">The file could not be read.</string>
+    <string name="preset_clip">Clip</string>
+    <string name="assets_kind_presets">Presets</string>
+    <string name="assets_kind_preset">Clip preset</string>
+    <string name="assets_preset_installed">Preset “%1$s” installed. Find it under Presets in the editor.</string>
+    <string name="search_files">Search files</string>
+    <plurals name="preset_clips">
+        <item quantity="one">%d clip</item>
+        <item quantity="other">%d clips</item>
+    </plurals>
+</resources>

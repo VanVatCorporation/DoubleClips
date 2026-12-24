@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Clip presets, and the search of the project files -->
+<resources>
+    <string name="presets">Mẫu có sẵn</string>
+    <string name="preset_save_nav">Lưu mẫu</string>
+    <string name="preset_save">Lưu</string>
+    <string name="preset_name">Tên mẫu</string>
+    <string name="preset_save_title">Lưu thành mẫu clip</string>
+    <string name="preset_save_without_media">Mẫu giữ mọi thứ của clip, trừ tệp phương tiện.</string>
+    <string name="preset_save_everything">Mẫu giữ mọi thứ của clip.</string>
+    <string name="preset_saved">Đã lưu “%1$s” vào Mẫu có sẵn</string>
+    <string name="preset_none">Chưa có mẫu nào.\nChọn một clip rồi chạm Lưu mẫu. Mẫu giữ kiểu dáng, khung hình chính, hiệu ứng và chữ của clip để dùng trong mọi dự án.</string>
+    <string name="preset_nothing_found">Không tìm thấy gì</string>
+    <string name="preset_search">Tìm mẫu</string>
+    <string name="preset_import">Nhập</string>
+    <string name="preset_more">Thêm</string>
+    <string name="preset_rename">Đổi tên</string>
+    <string name="preset_share">Chia sẻ thành tài nguyên</string>
+    <string name="preset_export">Xuất ra tệp</string>
+    <string name="preset_delete_title">Xóa mẫu “%1$s”?</string>
+    <string name="preset_delete_note">Các clip bạn đã thêm từ mẫu vẫn còn trong dự án.</string>
+    <string name="preset_font_missing">Mẫu này dùng một phông chữ không có trong dự án.</string>
+    <string name="preset_replace_hint">Đã thêm. Mở Tệp và thay tệp màu xám bằng tệp của bạn.</string>
+    <string name="preset_add_failed">Không thể thêm mẫu.</string>
+    <string name="preset_save_failed">Không thể lưu mẫu.</string>
+    <string name="preset_too_big">Tệp mẫu này quá lớn.</string>
+    <string name="preset_not_one">Tệp này không phải mẫu clip.</string>
+    <string name="preset_empty">Mẫu này không có clip nào.</string>
+    <string name="preset_newer">Mẫu này được tạo bằng phiên bản ứng dụng mới hơn. Hãy cập nhật ứng dụng để dùng.</string>
+    <string name="preset_unreadable">Không đọc được tệp.</string>
+    <string name="preset_clip">Clip</string>
+    <string name="assets_kind_presets">Mẫu clip</string>
+    <string name="assets_kind_preset">Mẫu clip</string>
+    <string name="assets_preset_installed">Đã cài mẫu “%1$s”. Tìm trong Mẫu có sẵn của trình chỉnh sửa.</string>
+    <string name="search_files">Tìm tệp</string>
+    <plurals name="preset_clips">
+        <item quantity="other">%d clip</item>
+    </plurals>
+</resources>

@@ -788,6 +788,7 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
             case EFFECT:
             case PACK:
             case PACKAGE:
+            case PRESET:
                 install(file);
                 break;
             case FOLDER:
@@ -818,6 +819,15 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
                 } else if (asset.kind == AssetKind.PACKAGE) {
                     String name = AssetLibrary.installPackage(context, file);
                     onUi(() -> { setBusy(false); showNotice(getString(R.string.assets_package_installed, name), false); installed(); });
+                } else if (asset.kind == AssetKind.PRESET) {
+                    String name;
+                    try {
+                        name = com.vanvatcorporation.doubleclips.activities.editing.ClipPresetsController.library(context)
+                                .add(com.vanvatcorporation.doubleclips.ClipPresetLibrary.read(file)).preset.name;
+                    } catch (com.vanvatcorporation.doubleclips.ClipPreset.PresetException e) {
+                        throw new AssetLibrary.InstallException(com.vanvatcorporation.doubleclips.activities.editing.ClipPresetsController.message(context, e.getMessage()));
+                    }
+                    onUi(() -> { setBusy(false); showNotice(getString(R.string.assets_preset_installed, name), false); installed(); });
                 } else {
                     String name = AssetLibrary.installPack(context, file);
                     onUi(() -> { setBusy(false); showNotice(getString(R.string.assets_pack_installed, name), false); installed(); });

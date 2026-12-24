@@ -2287,6 +2287,15 @@ public class EditingActivity extends AppCompatActivityImpl {
         toolbarDefault.findViewById(R.id.importTrackButton).setOnClickListener(v -> {
             importSingularTrack();
         });
+        toolbarDefault.findViewById(R.id.presetsButton).setOnClickListener(v -> clipPresets.open());
+        toolbarClip.findViewById(R.id.savePresetButton).setOnClickListener(v -> {
+            if (selectedClip != null) clipPresets.save(java.util.Collections.singletonList(selectedClip));
+            else new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_a_clip_first).show();
+        });
+        toolbarClips.findViewById(R.id.savePresetButton).setOnClickListener(v -> {
+            if (selectedClips != null && !selectedClips.isEmpty()) clipPresets.save(new ArrayList<>(selectedClips));
+            else new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_clips_first).show();
+        });
         toolbarDefault.findViewById(R.id.captionsButton).setOnClickListener(v -> openCaptions());
         toolbarDefault.findViewById(R.id.translateButton).setOnClickListener(v -> openTranslate());
         toolbarClip.findViewById(R.id.captionsButton).setOnClickListener(v -> openCaptions());
@@ -6990,6 +6999,17 @@ public class EditingActivity extends AppCompatActivityImpl {
         c.filterNullAfterLoad();
         return c;
     }
+
+    private final com.vanvatcorporation.doubleclips.activities.editing.ClipPresetsController clipPresets =
+            new com.vanvatcorporation.doubleclips.activities.editing.ClipPresetsController(this, new com.vanvatcorporation.doubleclips.activities.editing.ClipPresetsController.Host() {
+        @Override public String projectPath() { return properties.getProjectPath(); }
+        @Override public int[] canvas() { return new int[]{ settings.videoWidth, settings.videoHeight, settings.frameRate }; }
+        @Override public void paste(List<Clip> clips) {
+            for (Clip c : clips) if (c.keyframes != null) c.keyframes.reassignKeyframes(settings.frameRate);
+            pasteClips(clips);
+        }
+        @Override public void filesAdded() { if (projectFilesEditSpecificAreaScreen != null) projectFilesEditSpecificAreaScreen.reloadingProject(); }
+    });
 
     /** A clip copied from another project points at a media file this project doesn't have. */
     private boolean isClipMediaMissing(Clip c) {

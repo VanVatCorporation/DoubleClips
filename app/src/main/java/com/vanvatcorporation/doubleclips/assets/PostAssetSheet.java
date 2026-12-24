@@ -437,6 +437,10 @@ public class PostAssetSheet extends BottomSheetDialogFragment {
         showError(null);
         fileLabel.setText(name);
         AssetKind detected = isFolderChosen() ? AssetKind.FOLDER : AssetKind.detect(name);
+        if (detected == AssetKind.EFFECT && fromPhone && local != null) {   // a preset exported under another name
+            try { com.vanvatcorporation.doubleclips.ClipPresetLibrary.read(local); detected = AssetKind.PRESET; }
+            catch (com.vanvatcorporation.doubleclips.ClipPreset.PresetException notOne) { /* an effect */ }
+        }
         if (detected == null && kind.isFolder()) detected = AssetKind.PACK;
         if (detected != null) {
             kind = detected;
@@ -444,7 +448,7 @@ public class PostAssetSheet extends BottomSheetDialogFragment {
         }
         if (text(titleField).isEmpty()) {
             int dot = name.lastIndexOf('.');
-            titleField.setText(dot > 0 ? name.substring(0, dot) : name);
+            titleField.setText(dot > 0 ? name.substring(0, dot).replaceFirst("\\.preset$", "") : name);
         }
         customPicture = false;
         setPreview(null);

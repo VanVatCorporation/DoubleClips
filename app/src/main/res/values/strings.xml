@@ -312,7 +312,7 @@
     <string name="edit_template_no_project">There is no project in the template\'s file.</string>
     <string name="template_use_edit">Edit</string>
     <string name="template_short_title">Clip %1$d is shorter than the template\'s clip</string>
-    <string name="template_short_message">Your video is %1$.1fs and the template keeps this clip for %2$.1fs. What should happen for the rest?</string>
+    <string name="template_short_message">Your video is %1$.1fs and this clip plays %2$.1fs of video. What should happen for the rest?</string>
     <string name="template_short_same">Do the same for the other short clips</string>
     <string name="template_short_loop">Repeat it</string>
     <string name="template_short_freeze">Hold the last picture</string>

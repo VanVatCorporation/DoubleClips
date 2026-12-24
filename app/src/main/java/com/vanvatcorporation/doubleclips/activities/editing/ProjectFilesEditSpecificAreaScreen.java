@@ -35,6 +35,7 @@ import com.vanvatcorporation.doubleclips.helper.IOHelper;
 import com.vanvatcorporation.doubleclips.helper.IOImageHelper;
 import com.vanvatcorporation.doubleclips.helper.ImageHelper;
 import com.vanvatcorporation.doubleclips.helper.MimeHelper;
+import com.vanvatcorporation.doubleclips.StyleSearch;
 import com.vanvatcorporation.doubleclips.manager.LoggingManager;
 
 import java.io.File;
@@ -68,6 +69,9 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
     /** The folder (inside Clips) the panel shows, "" for Clips itself. A file's {@code fileTitle} is its path inside Clips ("Intro/a.mp4"). */
     public String currentFolder = "";
     private TextView pathBar;
+    /** What the search field holds; while it holds something, every folder is looked through. */
+    private String query = "";
+    private EditText searchField;
     private final List<TextView> filterChips = new ArrayList<>();
 
 
@@ -109,6 +113,14 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
 
         projectFilesSwipeRefreshLayout.setOnRefreshListener(this::reloadingProject);
 
+        searchField = findViewById(R.id.projectFilesSearchField);
+        searchField.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { }
+            @Override public void afterTextChanged(android.text.Editable s) { query = s.toString().trim(); applyFilter(); }
+        });
+        findViewById(R.id.projectFilesSearchButton).setOnClickListener(v -> showSearch(searchField.getVisibility() != VISIBLE));
+
         buildFilterChips();
         pathBar = findViewById(R.id.projectFilesPathBar);
         pathBar.setOnClickListener(v -> {
@@ -130,6 +142,7 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
 
         onClose.add(() -> {
             hexColorField.clearFocus();
+            showSearch(false);
         });
         onOpen.add(() -> {
             projectFilesSwipeRefreshLayout.setRefreshing(true);
@@ -343,6 +356,23 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
                 .show();
     }
 
+    private void showSearch(boolean on) {
+        // The panel sits above the timeline, just clear of the keyboard: let the keyboard cover the timeline instead of squeezing the panel.
+        if (activityInstance != null) activityInstance.getWindow().setSoftInputMode(on
+                ? android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING : android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        searchField.setVisibility(on ? VISIBLE : GONE);
+        findViewById(R.id.projectFilesTitle).setVisibility(on ? GONE : VISIBLE);
+        android.view.inputmethod.InputMethodManager keyboard = (android.view.inputmethod.InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (on) {
+            searchField.requestFocus();
+            keyboard.showSoftInput(searchField, 0);
+        } else {
+            keyboard.hideSoftInputFromWindow(searchField.getWindowToken(), 0);
+            searchField.clearFocus();
+            if (searchField.length() > 0) searchField.setText("");
+        }
+    }
+
     // ---- filters ---------------------------------------------------------------------------------
 
     private void buildFilterChips() {
@@ -394,7 +424,7 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
         projectFilesList.clear();
         if (filter == Filter.ALL) {
             for (String folder : allFolders) {
-                if (!parentOf(folder).equals(currentFolder)) continue;
+                if (query.isEmpty() ? !parentOf(folder).equals(currentFolder) : !StyleSearch.matches(query, leafOf(folder))) continue;
                 int count = 0;
                 for (ProjectFilesData f : allFiles) if (f.fileTitle.startsWith(folder + "/")) count++;
                 ProjectFilesData card = new ProjectFilesData(folderDir(folder).getPath(), folder,
@@ -405,7 +435,7 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
             }
         }
         if (pathBar != null) {
-            pathBar.setVisibility(currentFolder.isEmpty() ? GONE : VISIBLE);
+            pathBar.setVisibility(currentFolder.isEmpty() || !query.isEmpty() ? GONE : VISIBLE);
             // "‹  Clips / A / B": each part takes you to that folder; the arrow (or the rest of the bar) goes one level up
             android.text.SpannableStringBuilder crumbs = new android.text.SpannableStringBuilder("‹  ");
             appendCrumb(crumbs, "Clips", "");
@@ -424,7 +454,7 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
             Integer n = usage.get(file.fileTitle);
             file.usedBy = n == null ? 0 : n;
             boolean show;
-            if (filter != Filter.UNUSED && !parentOf(file.fileTitle).equals(currentFolder)) continue;
+            if (query.isEmpty() ? filter != Filter.UNUSED && !parentOf(file.fileTitle).equals(currentFolder) : !StyleSearch.matches(query, file.fileTitle)) continue;
             switch (filter) {
                 case VIDEO: show = file.kind == ProjectFilesData.Kind.VIDEO; break;
                 case IMAGE: show = file.kind == ProjectFilesData.Kind.IMAGE; break;
@@ -694,6 +724,8 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
                             ViewGroup.LayoutParams imageDimension = holder.projectFilesPreview.getLayoutParams();
                             imageDimension.width = res[0];
                             imageDimension.height = res[1];
+                            // A tall picture would push the file's name out of the panel (centerCrop fills the box).
+                            imageDimension.height = Math.min(imageDimension.height, Math.round(100 * context.getResources().getDisplayMetrics().density));
                             holder.projectFilesPreview.setLayoutParams(imageDimension);
                         });
                     }

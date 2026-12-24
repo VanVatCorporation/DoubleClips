@@ -18,6 +18,7 @@ public final class AssetUi {
             case AUDIO: return R.drawable.ic_asset_audio;
             case FONT: return R.drawable.ic_asset_font;
             case EFFECT: return R.drawable.ic_asset_effect;
+            case PRESET: return R.drawable.baseline_bookmark_border_24;
             case FOLDER: return R.drawable.baseline_folder_24;
             default: return R.drawable.baseline_folder_24;
         }
@@ -32,6 +33,7 @@ public final class AssetUi {
             case FONT: return context.getString(R.string.assets_kind_fonts);
             case EFFECT: return context.getString(R.string.assets_kind_effects);
             case PACKAGE: return context.getString(R.string.assets_kind_packages);
+            case PRESET: return context.getString(R.string.assets_kind_presets);
             case COLLECTION: return context.getString(R.string.assets_kind_collections);
             case FOLDER: return context.getString(R.string.assets_kind_folders);
             default: return context.getString(R.string.assets_kind_packs);
@@ -47,6 +49,7 @@ public final class AssetUi {
             case FONT: return context.getString(R.string.assets_kind_font);
             case EFFECT: return context.getString(R.string.assets_kind_effect);
             case PACKAGE: return context.getString(R.string.assets_kind_package);
+            case PRESET: return context.getString(R.string.assets_kind_preset);
             case COLLECTION: return context.getString(R.string.assets_kind_collection);
             case FOLDER: return context.getString(R.string.assets_kind_folder);
             default: return context.getString(R.string.assets_kind_pack);
