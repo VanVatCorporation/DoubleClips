@@ -160,7 +160,106 @@ public final class ClipAnimation {
         /** More reveals: a five-pointed star, a heart, dots that grow along reveal.angle. */
         REVEAL_STAR("reveal.star", 1, 0, 1),
         REVEAL_HEART("reveal.heart", 1, 0, 1),
-        REVEAL_DOTS("reveal.dots", 1, 0, 1);
+        REVEAL_DOTS("reveal.dots", 1, 0, 1),
+        // Light and texture, drawn by the shape stage: a coloured rim along a reveal's edge (as wide as reveal.softness), hexagon
+        // and spoke reveals, tiles that turn like cards (reveal.count, reveal.angle), rays, a ring, sparks, scan lines, two-colour tint.
+        // glow.hue / glow.saturation colour the rim, rays, ring and sparks.
+        RIM("rim", 0, 0, 3),
+        REVEAL_HEX("reveal.hex", 1, 0, 1),
+        REVEAL_SPOKES("reveal.spokes", 1, 0, 1),
+        TILE_FLIP("tile.flip", 0, 0, 1),
+        GLOW_HUE("glow.hue", 40, 0, 360, true),
+        GLOW_SATURATION("glow.saturation", 0.8, 0, 1, true),
+        RAYS("rays", 0, 0, 3),
+        RAYS_COUNT("rays.count", 12, 2, 60, true),
+        RAYS_TURN("rays.turn", 0, -720, 720, true),
+        RING("ring", 0, 0, 3),
+        RING_SIZE("ring.size", 0.5, 0, 2, true),
+        RING_WIDTH("ring.width", 0.06, 0.005, 1, true),
+        SPARKS("sparks", 0, 0, 3),
+        SPARKS_COUNT("sparks.count", 14, 2, 60, true),
+        SPARKS_TIME("sparks.time", 0, -20, 20, true),
+        SCAN("scan", 0, 0, 1),
+        SCAN_COUNT("scan.count", 90, 4, 400, true),
+        DUO("duo", 0, 0, 1),
+        DUO_HUE("duo.hue", 230, 0, 360, true),
+        DUO_HUE2("duo.hue2", 35, 0, 360, true),
+        /** The file's "artwork" over the picture: opacity, place (fractions of the picture, + = right / down), size, turn in degrees. */
+        ART("art", 0, 0, 1),
+        ART_X("art.x", 0, -3, 3, true),
+        ART_Y("art.y", 0, -3, 3, true),
+        ART_SCALE("art.scale", 1, 0.01, 10, true),
+        ART_TURN("art.turn", 0, -1440, 1440, true),
+        // Second half of the shape stage (ShapeFx.MORE): shards, a wall of copies, a turning box, a page curl, copies inside copies, turning
+        // rings, stacks, printed frames, a backdrop, torn / brush / stair / panel reveals, a colour window, lightning, smoke, fire, confetti.
+        // *.angle and *.turn are degrees, colours are hues, fx.time and fx.seed move the smoke, fire and confetti / pick the lightning.
+        SHATTER("shatter", 0, 0, 2),
+        SHATTER_COUNT("shatter.count", 7, 2, 30, true),
+        SHATTER_TURN("shatter.turn", 120, -720, 720, true),
+        GRID("grid", 1, 0.2, 12),
+        GRID_GAP("grid.gap", 0.06, 0, 1, true),
+        GRID_SLIDE("grid.slide", 0, -8, 8),
+        SMEAR("smear", 0, 0, 1),
+        BOX_TURN_X("box.turnX", 0, -1440, 1440),
+        BOX_TURN_Y("box.turnY", 0, -1440, 1440),
+        BOX_SHADE("box.shade", 0.55, 0, 1, true),
+        SMEAR_ANGLE("smear.angle", 0, -360, 360, true),
+        CURL("curl", 0, 0, 1),
+        CURL_ANGLE("curl.angle", -35, -360, 360, true),
+        CURL_SIZE("curl.size", 0.14, 0.01, 1, true),
+        TUNNEL("tunnel", 0, 0, 1),
+        TUNNEL_TURN("tunnel.turn", 0, -360, 360, true),
+        NEST("nest", 0, -1440, 1440),
+        NEST_COUNT("nest.count", 5, 1, 8, true),
+        STACK("stack", 0, 0, 4),
+        STACK_COUNT("stack.count", 4, 1, 8, true),
+        STACK_X("stack.x", 0.12, -2, 2, true),
+        STACK_Y("stack.y", 0, -2, 2, true),
+        STACK_SCALE("stack.scale", 0.9, 0.2, 2, true),
+        STACK_TURN("stack.turn", 0, -180, 180, true),
+        FRAME("frame", 0, 0, 0.5),
+        ROUND("round", 0, 0, 1),
+        FRAME_FOOT("frame.foot", 0, 0, 0.8, true),
+        FRAME_HUE("frame.hue", 0, 0, 360, true),
+        FRAME_SATURATION("frame.saturation", 0, 0, 1, true),
+        FRAME_LIGHT("frame.light", 0.96, 0, 1, true),
+        BACKDROP("backdrop", 0, 0, 1),
+        BACKDROP_MONO("backdrop.mono", 0, 0, 1, true),
+        BACKDROP_BLUR("backdrop.blur", 0.03, 0, 0.2, true),
+        BACKDROP_DIM("backdrop.dim", 0.3, 0, 1, true),
+        FX_TIME("fx.time", 0, -100, 100, true),
+        REVEAL_TORN("reveal.torn", 1, 0, 1),
+        REVEAL_BRUSH("reveal.brush", 1, 0, 1),
+        REVEAL_STAIRS("reveal.stairs", 1, 0, 1),
+        REVEAL_PANELS("reveal.panels", 1, 0, 1),
+        FOCUS("focus", 0, 0, 1),
+        FOCUS_X("focus.x", 0, -2, 2, true),
+        FOCUS_Y("focus.y", 0, -2, 2, true),
+        FOCUS_SIZE("focus.size", 0.5, 0, 4, true),
+        FOCUS_SHAPE("focus.shape", 0, 0, 2, true),
+        FOCUS_LINE("focus.line", 0, 0, 1, true),
+        BOLT("bolt", 0, 0, 3),
+        BOLT_ANGLE("bolt.angle", 0, -360, 360, true),
+        FLAME("flame", 0, 0, 1),
+        SMOKE("smoke", 0, 0, 1.2),
+        CONFETTI("confetti", 0, 0, 1),
+        CONFETTI_COUNT("confetti.count", 10, 2, 40, true),
+        PANELS_HUE("panels.hue", 200, 0, 360, true),
+        PANELS_HUE2("panels.hue2", 330, 0, 360, true),
+        PANELS_WIDTH("panels.width", 0.35, 0.02, 1, true),
+        FOCUS_SOFT("focus.soft", 0.01, 0.001, 1, true),
+        FX_SEED("fx.seed", 0, 0, 1000, true),
+        BOX_TURN_Z("box.turnZ", 0, -1440, 1440),
+        BOX_SCALE("box.scale", 1, 0.05, 4),
+        // shatter.fade takes the shards away one by one, shatter.toss throws them about; swarm fills the frame with drifting copies
+        // of the picture (one turn of fx.time = one seamless round, upwards).
+        SHATTER_FADE("shatter.fade", 0, 0, 1, true),
+        SWARM("swarm", 0, 0, 1),
+        SWARM_SCALE("swarm.scale", 1, 0.1, 3, true),
+        SWARM_GAP("swarm.gap", 0.6, 0, 4, true),
+        SHATTER_TOSS("shatter.toss", 0, 0, 20, true),
+        /** Which side shatter.count shards fit along: 0 the long one, 1 the short one (a line of text: bits as big as its letters). */
+        SHATTER_SIDE("shatter.side", 0, 0, 1, true);
 
         public final String json;
         public final double neutral;
@@ -171,12 +270,17 @@ public final class ClipAnimation {
 
         /** The shape stage's "how much" channels: all neutral = the stage has nothing to do. */
         static final Channel[] SHAPE_AMOUNTS;
+        /** The ones of them that ShapeFx.MORE draws. */
+        static final Channel[] MORE_AMOUNTS;
         static {
             java.util.List<Channel> amounts = new java.util.ArrayList<>();
             for (Channel c : values()) {
                 if (c.ordinal() > PIXELATE.ordinal() && (!c.modifier || c == MIRROR_X || c == MIRROR_Y)) amounts.add(c);
             }
             SHAPE_AMOUNTS = amounts.toArray(new Channel[0]);
+            java.util.List<Channel> more = new java.util.ArrayList<>();
+            for (Channel c : amounts) if (c.ordinal() > ART_TURN.ordinal()) more.add(c);
+            MORE_AMOUNTS = more.toArray(new Channel[0]);
         }
 
         Channel(String json, double neutral, double min, double max) { this(json, neutral, min, max, false); }
@@ -277,6 +381,13 @@ public final class ClipAnimation {
         @Override public String kind() { return "gaussian"; }
     }
 
+    // ---- artwork -----------------------------------------------------------------------
+
+    /** The most shapes one "artwork" may hold, and their kinds (the index is what the shader gets). */
+    public static final int MAX_ART_SHAPES = 12;
+    static final java.util.List<String> ART_KINDS =
+            Collections.unmodifiableList(java.util.Arrays.asList("ellipse", "box", "triangle", "star", "ring", "diamond"));
+
     // ---- the animation -----------------------------------------------------------------
 
     private final String id;
@@ -288,9 +399,24 @@ public final class ClipAnimation {
     private final Channel[] activeChannels;
     private final Curve[] activeCurves;
     private final Map<Channel, Curve> curves;
+    /** The artwork as the shader takes it (8 numbers a shape, see ShapeFx), or null. */
+    private final float[] art;
+    private final boolean spansClip;
 
     ClipAnimation(String id, String name, Direction direction, float defaultDuration,
                   Map<Channel, Curve> curves, boolean reversed, int referenceFrames) {
+        this(id, name, direction, defaultDuration, curves, reversed, referenceFrames, null);
+    }
+
+    ClipAnimation(String id, String name, Direction direction, float defaultDuration,
+                  Map<Channel, Curve> curves, boolean reversed, int referenceFrames, float[] art) {
+        this(id, name, direction, defaultDuration, curves, reversed, referenceFrames, art, false);
+    }
+
+    ClipAnimation(String id, String name, Direction direction, float defaultDuration,
+                  Map<Channel, Curve> curves, boolean reversed, int referenceFrames, float[] art, boolean spansClip) {
+        this.art = art;
+        this.spansClip = spansClip;
         this.id = id;
         this.name = name;
         this.direction = direction;
@@ -307,11 +433,24 @@ public final class ClipAnimation {
 
     /** The time-reverse of {@code base}, sharing its curves, as a new animation. */
     static ClipAnimation mirror(ClipAnimation base, String id, String name, Direction direction, float defaultDuration) {
-        return new ClipAnimation(id, name, direction, defaultDuration, base.curves, !base.reversed, base.referenceFrames);
+        return new ClipAnimation(id, name, direction, defaultDuration, base.curves, !base.reversed, base.referenceFrames, base.art);
     }
 
     public String getId() { return id; }
     public String getName() { return name; }
+    /** The name in the In list, where whole-clip ("combo") animations come after the entrances. */
+    public String getListName() { return spansClip ? "Combo: " + name : name; }
+    /**
+     * A combo ("span": "clip" in the file): it sits in the clip's In slot and plays once over the whole clip, entrance and exit
+     * in one, so the slot's duration and the Out animation don't count while it is there.
+     */
+    public boolean spansClip() { return spansClip; }
+    /** How long the animation in the In slot plays, before {@link #fitDuration}: {@code slotSeconds}, or the whole clip for a combo. */
+    public static float inSeconds(ClipAnimation in, float slotSeconds, float clipSeconds) {
+        return in == null ? 0f : in.spansClip ? clipSeconds : slotSeconds;
+    }
+    /** The Out animation that plays beside this In: none beside a combo. */
+    public static ClipAnimation outBeside(ClipAnimation in, ClipAnimation out) { return in != null && in.spansClip ? null : out; }
     public Direction getDirection() { return direction; }
     /** Suggested duration in seconds (the editor's duration field default for this animation). */
     public float getDefaultDuration() { return defaultDuration; }
@@ -339,7 +478,7 @@ public final class ClipAnimation {
         for (int i = 0; i < activeChannels.length; i++) {
             v[activeChannels[i].ordinal()] = (float) activeCurves[i].at(q);
         }
-        return new ClipAnimationFrame(v);
+        return new ClipAnimationFrame(v, art);
     }
 
     // ---- progress helpers --------------------------------------------------------------

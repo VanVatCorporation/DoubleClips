@@ -40,6 +40,8 @@ import java.util.regex.Pattern;
  *       "unit":  "character",           // none (default) | character | word | line
  *       "stagger": 0.6,                 // 0 .. 0.95: how much of the animation window the units are spread over
  *       "order": "forward",             // forward (default) | reverse | centerOut | random
+ *       "echoes": 3, "echoGap": 0.1, "echoFade": 0.5,   // optional, not with unit none: ghosts of each unit that follow it (0 .. 5), how far
+ *                                       // behind each is (0.01 .. 0.5 of the animation), how much fainter than the one before (0 .. 1)
  *       "in": "pop-in", "out": "fade-out", "loop": "wave-loop"   // optional animation ids: built-in, installed, or inside this package
  *   }, ... ]                            // up to 32
  * }
@@ -82,6 +84,9 @@ public final class SharedPackage {
         public final float stagger;
         /** forward | reverse | centerOut | random */
         public final String order;
+        /** Ghosts of each unit that follow it, how far behind each is (a share of the animation) and how much of the one before is left. */
+        public final int echoes;
+        public final float echoGap, echoFade;
         /** The movement of its In, its Out and its Loop, or null when it has none. */
         public final String inId, outId, loopId;
 
@@ -101,9 +106,10 @@ public final class SharedPackage {
         public boolean motionOnly() { return colorHex == null && outlineColorHex == null && outlineWidth < 0; }
 
         TextAnimation(String id, String name, String author, String colorHex, float outlineWidth, String outlineColorHex,
-                      String unit, float stagger, String order, String inId, String outId, String loopId) {
+                      String unit, float stagger, String order, int echoes, float echoGap, float echoFade, String inId, String outId, String loopId) {
             this.id = id; this.name = name; this.author = author; this.colorHex = colorHex; this.outlineWidth = outlineWidth;
             this.outlineColorHex = outlineColorHex; this.unit = unit; this.stagger = stagger; this.order = order;
+            this.echoes = echoes; this.echoGap = echoGap; this.echoFade = echoFade;
             this.inId = inId; this.outId = outId; this.loopId = loopId;
         }
     }
@@ -148,7 +154,7 @@ public final class SharedPackage {
     /** Registers {@code t} as the previewed one, its parts being the (draft) animations with these ids. */
     static TextAnimation putDraft(TextAnimation t, String inId, String outId, String loopId) {
         TextAnimation draft = new TextAnimation(DRAFT_TEXT, t.name, t.author, t.colorHex, t.outlineWidth, t.outlineColorHex, t.unit, t.stagger, t.order,
-                inId, outId, loopId);
+                t.echoes, t.echoGap, t.echoFade, inId, outId, loopId);
         TEXT.put(DRAFT_TEXT, draft);
         return draft;
     }
@@ -386,7 +392,7 @@ public final class SharedPackage {
     }
 
     static TextAnimation parseText(Map<String, Object> m, String path, Map<String, ClipAnimation> mine) throws ClipAnimationLoader.FormatException {
-        ClipAnimationLoader.allowKeys(m, path, "id", "name", "author", "look", "unit", "stagger", "order", "in", "out", "loop");
+        ClipAnimationLoader.allowKeys(m, path, "id", "name", "author", "look", "unit", "stagger", "order", "echoes", "echoGap", "echoFade", "in", "out", "loop");
         String id = ClipAnimationLoader.reqString(m, "id", path, 64);
         if (!ID.matcher(id).matches()) throw new ClipAnimationLoader.FormatException(path + ".id: use a-z, 0-9, '-' and '_' (1 to 64 characters)");
         String name = ClipAnimationLoader.reqString(m, "name", path, 64);
@@ -414,10 +420,21 @@ public final class SharedPackage {
         }
         String order = m.containsKey("order") ? ClipAnimationLoader.reqString(m, "order", path, 16) : "forward";
         if (!ORDERS.contains(order)) throw new ClipAnimationLoader.FormatException(path + ".order: forward, reverse, centerOut or random");
+        double echoes = ranged(m, "echoes", path, 0, 0, 5), echoGap = ranged(m, "echoGap", path, 0.1, 0.01, 0.5), echoFade = ranged(m, "echoFade", path, 0.5, 0, 1);
+        if (echoes != Math.rint(echoes)) throw new ClipAnimationLoader.FormatException(path + ".echoes: a whole number");
+        if (echoes > 0 && unit.equals("none")) throw new ClipAnimationLoader.FormatException(path + ".echoes: needs a unit (character, word or line)");
         String in = animationRef(m, "in", ClipAnimation.Direction.IN, path, mine);
         String out = animationRef(m, "out", ClipAnimation.Direction.OUT, path, mine);
         String loop = animationRef(m, "loop", ClipAnimation.Direction.LOOP, path, mine);
-        return new TextAnimation(id, name.trim(), author, color, outlineWidth, outlineColor, unit, (float) stagger, order, in, out, loop);
+        return new TextAnimation(id, name.trim(), author, color, outlineWidth, outlineColor, unit, (float) stagger, order,
+                (int) echoes, (float) echoGap, (float) echoFade, in, out, loop);
+    }
+
+    private static double ranged(Map<String, Object> m, String key, String path, double otherwise, double min, double max) throws ClipAnimationLoader.FormatException {
+        if (!m.containsKey(key)) return otherwise;
+        double v = ClipAnimationLoader.reqNumber(m, key, path);
+        if (!(v >= min && v <= max)) throw new ClipAnimationLoader.FormatException(path + "." + key + ": " + min + " to " + max);
+        return v;
     }
 
     private static String hex(Map<String, Object> m, String key, String path) throws ClipAnimationLoader.FormatException {

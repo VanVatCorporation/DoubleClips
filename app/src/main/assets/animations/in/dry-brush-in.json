@@ -1,0 +1,1 @@
+{"schema":1,"id":"dry-brush-in","name":"Dry Brush","description":"Rough strokes paint the picture from both sides.","direction":"in","defaultDuration":1,"channels":{"reveal.brush":{"kind":"knots","interp":"smooth","points":[[0,0],[1,1]]},"reveal.count":{"kind":"constant","value":6},"reveal.angle":{"kind":"constant","value":8}}}

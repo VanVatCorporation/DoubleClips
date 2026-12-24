@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-brush-in","name":"Brush On","direction":"in","defaultDuration":0.9,"channels":{"reveal.brush":{"kind":"knots","interp":"smooth","points":[[0,0],[1,1]]},"reveal.count":{"kind":"constant","value":5}}}

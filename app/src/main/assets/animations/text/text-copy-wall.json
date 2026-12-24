@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-copy-wall","name":"Copy Wall","unit":"none","stagger":0,"order":"forward","in":"text-wall-in","out":"text-wall-out"}

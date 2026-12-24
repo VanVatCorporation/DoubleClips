@@ -1,0 +1,1 @@
+{"schema":1,"id":"party-paper","name":"Party Paper","description":"Paper falls over the picture.","intensity":{"label":"Strength","min":0.2,"max":2},"span":100,"channels":{"confetti":{"kind":"constant","value":1},"confetti.count":{"kind":"constant","value":9},"fx.time":{"kind":"knots","interp":"linear","points":[[0,0],[1,100]]}}}

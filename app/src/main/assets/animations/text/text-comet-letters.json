@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-comet-letters","name":"Comet Letters","unit":"character","stagger":0.65,"order":"random","in":"text-comet-in","out":"text-comet-out","echoes":5,"echoGap":0.05,"echoFade":0.6}

@@ -20,9 +20,17 @@ public final class ClipAnimationFrame {
 
     private final float[] v;
 
-    ClipAnimationFrame(float[] values) {
+    private final float[] art;
+
+    ClipAnimationFrame(float[] values) { this(values, null); }
+
+    ClipAnimationFrame(float[] values, float[] art) {
         this.v = values;
+        this.art = art;
     }
+
+    /** The animation's artwork for the shape stage (shared, never changed), or null. */
+    float[] art() { return art; }
 
     static float[] neutralValues() {
         ClipAnimation.Channel[] all = ClipAnimation.Channel.values();
@@ -121,7 +129,7 @@ public final class ClipAnimationFrame {
             }
             out[c.ordinal()] = (float) Math.min(Math.max(r, c.min), c.max);
         }
-        return new ClipAnimationFrame(out);
+        return new ClipAnimationFrame(out, other.art != null ? other.art : art);
     }
 
     /**
@@ -143,6 +151,6 @@ public final class ClipAnimationFrame {
             double n = c.neutral;
             out[i] = (float) Math.min(Math.max(n + (v[i] - n) * amount, c.min), c.max);
         }
-        return new ClipAnimationFrame(out);
+        return new ClipAnimationFrame(out, art);
     }
 }

@@ -1,0 +1,1 @@
+{"schema":1,"id":"contact-sheet-in","name":"Contact Sheet","description":"A wall of small copies zooms in until one is left.","direction":"in","defaultDuration":1,"channels":{"grid":{"kind":"knots","interp":"smooth","points":[[0,6],[0.35,3.1],[0.7,1.4],[1,1]]},"grid.gap":{"kind":"constant","value":0.1},"opacity":{"kind":"knots","interp":"smooth","points":[[0,0],[0.15,1],[1,1]]}}}

@@ -88,13 +88,13 @@ public class ClipEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     public interface SectionKeyListener {
         void onSectionDiamond(int section);
     }
-    public static final int SECTION_TRANSFORM = 0, SECTION_COLOR = 1;
+    public static final int SECTION_TRANSFORM = 0, SECTION_COLOR = 1, SECTION_PERSPECTIVE = 2;
     /** The properties of each section, in the order of the sheet (Volume stays out: it is not a picture property). */
     public static final java.util.List<EditingActivity.VideoProperties.ValueType> TRANSFORM_TYPES = java.util.Arrays.asList(
             EditingActivity.VideoProperties.ValueType.PosX, EditingActivity.VideoProperties.ValueType.PosY, EditingActivity.VideoProperties.ValueType.Rot, EditingActivity.VideoProperties.ValueType.ScaleX, EditingActivity.VideoProperties.ValueType.ScaleY, EditingActivity.VideoProperties.ValueType.PivotX, EditingActivity.VideoProperties.ValueType.PivotY);
     public static final java.util.List<EditingActivity.VideoProperties.ValueType> COLOR_TYPES = java.util.Arrays.asList(
             EditingActivity.VideoProperties.ValueType.Opacity, EditingActivity.VideoProperties.ValueType.Speed, EditingActivity.VideoProperties.ValueType.Hue, EditingActivity.VideoProperties.ValueType.Saturation, EditingActivity.VideoProperties.ValueType.Brightness, EditingActivity.VideoProperties.ValueType.Temperature);
-    private final ImageView[] sectionDiamonds = new ImageView[2];
+    private final ImageView[] sectionDiamonds = new ImageView[3];
     private SectionKeyListener sectionKeyListener;
 
     public void setSectionKeyListener(SectionKeyListener listener) {
@@ -132,6 +132,22 @@ public class ClipEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         container.addView(header, container.indexOfChild(row));
         sectionDiamonds[section] = diamond;
         setSectionKeyMode(section, KeyMode.OFF, true);
+    }
+
+    /** What the handles on the preview do (box, perspective, pivot) and the perspective's reset. A clip without a picture has neither. */
+    public void showGizmoMode(com.vanvatcorporation.doubleclips.impl.GizmoMode mode, boolean hasPicture,
+                              java.util.function.Consumer<com.vanvatcorporation.doubleclips.impl.GizmoMode> onMode, Runnable onReset) {
+        android.widget.RadioGroup group = findViewById(R.id.gizmoModeGroup);
+        View row = (View) group.getParent();
+        row.setVisibility(hasPicture ? View.VISIBLE : View.GONE);
+        if (sectionDiamonds[SECTION_PERSPECTIVE] != null) ((View) sectionDiamonds[SECTION_PERSPECTIVE].getParent()).setVisibility(row.getVisibility());
+        final int[] ids = {R.id.gizmoModeBox, R.id.gizmoModePerspective, R.id.gizmoModePivot};
+        group.setOnCheckedChangeListener(null);
+        group.check(ids[mode.ordinal()]);
+        group.setOnCheckedChangeListener((g, checked) -> {
+            for (int i = 0; i < ids.length; i++) if (ids[i] == checked) onMode.accept(com.vanvatcorporation.doubleclips.impl.GizmoMode.values()[i]);
+        });
+        findViewById(R.id.perspectiveResetButton).setOnClickListener(v -> onReset.run());
     }
 
     /** Shows the diamond of a section: filled = every property has a key at the playhead, half = some are animated. */
@@ -263,6 +279,7 @@ public class ClipEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         installKeyDiamonds();
         insertSectionHeader(SECTION_TRANSFORM, R.string.section_transform, findViewById(R.id.positionText));
         insertSectionHeader(SECTION_COLOR, R.string.section_color_effects, findViewById(R.id.opacityText));
+        insertSectionHeader(SECTION_PERSPECTIVE, R.string.perspective, findViewById(R.id.gizmoModeGroup));
         modeController = new PropertyModeController(this);
 
         // Clear focus after edit

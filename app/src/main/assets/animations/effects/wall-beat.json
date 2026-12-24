@@ -1,0 +1,1 @@
+{"schema":1,"id":"wall-beat","name":"Wall Beat","description":"The picture splits into nine copies on the beat.","intensity":{"label":"Strength","min":0.2,"max":2},"period":1,"channels":{"grid":{"kind":"knots","interp":"smooth","points":[[0,3],[0.35,3],[0.5,1],[1,1]]},"grid.gap":{"kind":"constant","value":0.04}}}

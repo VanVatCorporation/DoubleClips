@@ -1,0 +1,1 @@
+{"schema":1,"id":"combo-torn-visit","name":"Torn Visit","description":"Torn open, torn away.","direction":"in","span":"clip","defaultDuration":3,"channels":{"reveal.torn":{"kind":"knots","interp":"smooth","points":[[0,0],[0.1125,0.75],[0.25,1],[0.75,1],[0.8875,0.75],[1,0]]},"reveal.count":{"kind":"constant","value":7},"reveal.angle":{"kind":"constant","value":20}}}

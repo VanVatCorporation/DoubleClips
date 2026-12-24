@@ -1,0 +1,1 @@
+{"schema":1,"id":"ring-lock-out","name":"Ring Lock","description":"Square rings turn against each other until they line up. Played backwards.","direction":"out","defaultDuration":1.1,"mirrorOf":"ring-lock-in"}

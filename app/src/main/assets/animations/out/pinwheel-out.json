@@ -1,0 +1,1 @@
+{"schema":1,"id":"pinwheel-out","name":"Pinwheel","description":"Blades fan open around the centre. Played backwards.","direction":"out","defaultDuration":0.9,"mirrorOf":"pinwheel-in"}

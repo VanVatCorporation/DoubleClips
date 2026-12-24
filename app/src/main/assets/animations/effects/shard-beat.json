@@ -1,0 +1,1 @@
+{"schema":1,"id":"shard-beat","name":"Shard Beat","description":"The picture cracks open on the beat.","intensity":{"label":"Strength","min":0.2,"max":2},"period":1,"channels":{"shatter":{"kind":"knots","interp":"linear","points":[[0,0.22],[0.12,0.13],[0.3,0.05],[0.55,0],[1,0]]},"shatter.count":{"kind":"constant","value":8},"shatter.turn":{"kind":"constant","value":50}}}

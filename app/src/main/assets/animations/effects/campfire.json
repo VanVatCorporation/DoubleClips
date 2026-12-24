@@ -1,0 +1,1 @@
+{"schema":1,"id":"campfire","name":"Campfire","description":"Flames along the bottom of the picture.","intensity":{"label":"Strength","min":0.2,"max":2},"span":100,"channels":{"flame":{"kind":"constant","value":0.3},"fx.time":{"kind":"knots","interp":"linear","points":[[0,0],[1,100]]}}}

@@ -13,6 +13,7 @@ import android.view.View;
 import android.view.ViewConfiguration;
 
 import com.vanvatcorporation.doubleclips.KeyframeChannels;
+import com.vanvatcorporation.doubleclips.Perspective;
 import com.vanvatcorporation.doubleclips.activities.EditingActivity;
 import com.vanvatcorporation.doubleclips.activities.EditingActivity.Clip;
 import com.vanvatcorporation.doubleclips.activities.EditingActivity.ClipType;
@@ -40,6 +41,8 @@ import java.util.Locale;
  *       clips, within a few screen pixels, with pink guide lines (switch it off in the preview settings)</li>
  *   <li>the round handle above the top edge rotates it around its visual centre, snapping to 90&deg;</li>
  *   <li>a two-finger pinch scales it about its centre</li>
+ *   <li>in the sheet's Perspective mode ({@link GizmoMode}) the corner and edge handles pull the picture into a perspective</li>
+ *   <li>in its Pivot mode a cross shows the pivot; dragging it leaves the picture where it is</li>
  * </ul>
  * Every gesture is ONE undo step. Keyframes are per property: a property that some keyframe holds is edited in the
  * keyframe at the playhead (inserting one first, from the current interpolated look, when there is none - otherwise
@@ -66,6 +69,8 @@ public final class PreviewGizmoView extends View {
         void selectClip(Clip clip);
         /** Runs {@code redo} now and records one undo step. */
         void commit(String name, Runnable redo, Runnable undo);
+        /** A gesture is about to change the clip: whatever a panel has not applied yet comes first. */
+        void gestureStarts(Clip clip);
         /** Cheap re-render of the preview at the current time (live dragging). */
         void requestRender();
         /** A clip's data changed outside a live drag (commit, undo, redo, cancel): redraw and refresh. */
@@ -84,7 +89,8 @@ public final class PreviewGizmoView extends View {
     private static final float HANDLE_HIT_DP = 24f;
     private static final float ROTATE_OFFSET_DP = 36f;
     private static final float MIN_SCALE_FACTOR = 0.02f;
-    private static final int HANDLE_ROTATE = 100;
+    private static final int HANDLE_ROTATE = 100, HANDLE_PIVOT = 101;
+    private static final int PERSPECTIVE_COLOR = 0xFFFFB340;
     /** Handle ids: 0-3 are the corners (TL, TR, BR, BL), 4-7 the edge midpoints (top, right, bottom, left). */
     private static final int H_TOP = GizmoMath.H_TOP;
     /** Edge handles only appear when the edge is at least this long on screen (they'd sit on the corners otherwise). */
@@ -95,7 +101,7 @@ public final class PreviewGizmoView extends View {
     /** Snapping pulls within this many SCREEN dp, so it feels the same at any preview zoom. */
     private static final float SNAP_DP = 8f;
 
-    private enum Mode { NONE, MOVE, SCALE, ROTATE }
+    private enum Mode { NONE, MOVE, SCALE, ROTATE, CORNERS, PIVOT }
 
     private final Host host;
     private final View canvasView;
@@ -123,7 +129,8 @@ public final class PreviewGizmoView extends View {
     private int keyIndex = -1;         // keyframe being edited, or -1
     /** The properties a gesture can change. */
     private static final ValueType[] TRANSFORM = {
-            ValueType.PosX, ValueType.PosY, ValueType.Rot, ValueType.ScaleX, ValueType.ScaleY
+            ValueType.PosX, ValueType.PosY, ValueType.Rot, ValueType.ScaleX, ValueType.ScaleY,
+            ValueType.PerspX0, ValueType.PerspY0, ValueType.PerspX1, ValueType.PerspY1, ValueType.PerspX2, ValueType.PerspY2, ValueType.PerspX3, ValueType.PerspY3
     };
     private final EnumSet<ValueType> touched = EnumSet.noneOf(ValueType.class);          // changed so far by this gesture
     private final EnumSet<ValueType> animatedAtStart = EnumSet.noneOf(ValueType.class);  // held by some keyframe at its start
@@ -226,7 +233,7 @@ public final class PreviewGizmoView extends View {
 
     /** The clip's box at time {@code t} in canvas pixels, corners TL, TR, BR, BL (what the mask works in), or null. */
     public double[] boxQuad(Clip clip, float t) {
-        return clip == null ? null : quadFor(clip, resolve(clip, t));
+        return clip == null ? null : flatQuad(clip, resolve(clip, t));
     }
 
     /** Snap moves and scales to the canvas and to other clips (preview setting "Snap to guides"). */
@@ -261,10 +268,30 @@ public final class PreviewGizmoView extends View {
         path.lineTo(s[4], s[5]);
         path.lineTo(s[6], s[7]);
         path.close();
+        GizmoMode kind = GizmoMode.of(clip);
+        int plainLine = light.getColor(), plainFill = fill.getColor();
+        if (kind == GizmoMode.PERSPECTIVE) {
+            light.setColor(PERSPECTIVE_COLOR);
+            fill.setColor(PERSPECTIVE_COLOR);
+        }
         canvas.drawPath(path, dark);
         canvas.drawPath(path, light);
 
         if (mode != Mode.NONE) drawGuides(canvas);
+        if (kind == GizmoMode.PIVOT) {
+            drawPivot(canvas, pivotOnScreen(clip, p));
+            return;
+        }
+        if (kind == GizmoMode.PERSPECTIVE) {
+            drawEdgePills(canvas, s);
+            for (int i = 0; i < 4; i++) {
+                canvas.drawCircle(s[i * 2], s[i * 2 + 1], HANDLE_RADIUS_DP * density * 1.15f, fill);
+                canvas.drawCircle(s[i * 2], s[i * 2 + 1], HANDLE_RADIUS_DP * density * 1.15f, ring);
+            }
+            light.setColor(plainLine);
+            fill.setColor(plainFill);
+            return;
+        }
 
         float[] h = rotateHandle(s);
         float mx = (s[0] + s[2]) / 2f, my = (s[1] + s[3]) / 2f;
@@ -280,6 +307,30 @@ public final class PreviewGizmoView extends View {
         }
         canvas.drawCircle(h[0], h[1], r * 1.15f, fill);
         canvas.drawCircle(h[0], h[1], r * 1.15f, ring);
+    }
+
+    /** The pivot on the overlay, or null for a clip without a box. */
+    private float[] pivotOnScreen(Clip clip, VideoProperties p) {
+        double[] q = flatQuad(clip, p);
+        if (q == null) return null;
+        double x = p.valuePivotX, y = p.valuePivotY;
+        return toOverlay(q[0] + x * (q[2] - q[0]) + y * (q[6] - q[0]), q[1] + x * (q[3] - q[1]) + y * (q[7] - q[1]));
+    }
+
+    private final Paint pivotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    private void drawPivot(Canvas canvas, float[] at) {
+        if (at == null) return;
+        float r = 9f * density, arm = 15f * density;
+        pivotPaint.setStyle(Paint.Style.FILL);
+        pivotPaint.setColor(0x59000000);
+        canvas.drawCircle(at[0], at[1], r, pivotPaint);
+        pivotPaint.setStyle(Paint.Style.STROKE);
+        pivotPaint.setStrokeWidth(2f * density);
+        pivotPaint.setColor(PERSPECTIVE_COLOR);
+        canvas.drawCircle(at[0], at[1], r, pivotPaint);
+        canvas.drawLine(at[0] - arm, at[1], at[0] + arm, at[1], pivotPaint);
+        canvas.drawLine(at[0], at[1] - arm, at[0], at[1] + arm, pivotPaint);
     }
 
     /** The boxes of followed objects (motion tracking) whose clip asks for it, also while playing. */
@@ -404,8 +455,11 @@ public final class PreviewGizmoView extends View {
             if (handle == HANDLE_ROTATE) {
                 startMode = Mode.ROTATE;
                 chosen = sel;
+            } else if (handle == HANDLE_PIVOT) {
+                startMode = Mode.PIVOT;
+                chosen = sel;
             } else if (handle >= 0) {
-                startMode = Mode.SCALE;
+                startMode = GizmoMode.of(sel) == GizmoMode.PERSPECTIVE ? Mode.CORNERS : Mode.SCALE;
                 corner = handle;
                 chosen = sel;
             }
@@ -450,6 +504,12 @@ public final class PreviewGizmoView extends View {
             case ROTATE:
                 rotateTo(c[0], c[1]);
                 break;
+            case CORNERS:
+                pullCorners(c[0] - pressCanvasX, c[1] - pressCanvasY);
+                break;
+            case PIVOT:
+                movePivot(c[0] - pressCanvasX, c[1] - pressCanvasY);
+                break;
             default:
                 break;
         }
@@ -460,6 +520,7 @@ public final class PreviewGizmoView extends View {
     // ======================================================================
 
     private void beginGesture(Clip clip, Mode startMode, float canvasX, float canvasY, float overlayX, float overlayY, int corner) {
+        host.gestureStarts(clip);
         this.target = clip;
         this.mode = startMode;
         this.pressCanvasX = canvasX;
@@ -524,7 +585,11 @@ public final class PreviewGizmoView extends View {
         }
         live = v;
         host.requestRender();
-        host.showInfo(String.format(Locale.US, "Pos X: %.0f | Pos Y: %.0f\nScale X: %.2f | Scale Y: %.2f | Rot: %.1f",
+        if (mode == Mode.CORNERS) {
+            int corner = draggedHandle < H_TOP ? draggedHandle : draggedHandle - H_TOP;
+            float[] c = v.perspective();
+            host.showInfo(String.format(Locale.US, "Perspective: %+.1f%% | %+.1f%%", c[corner * 2] * 100, c[corner * 2 + 1] * 100));
+        } else host.showInfo(String.format(Locale.US, "Pos X: %.0f | Pos Y: %.0f\nScale X: %.2f | Scale Y: %.2f | Rot: %.1f",
                 v.valuePosX, v.valuePosY, v.valueScaleX, v.valueScaleY, v.valueRot));
         invalidate();
     }
@@ -588,7 +653,9 @@ public final class PreviewGizmoView extends View {
         final Snapshot start = before;
         final boolean wasChanged = changed;
         final VideoProperties from = basis, to = live;
-        final boolean rotated = touched.contains(ValueType.Rot);
+        final boolean pivot = mode == Mode.PIVOT;
+        final boolean rotated = touched.contains(ValueType.Rot) || pivot || !java.util.Arrays.equals(from.perspective(), to.perspective());
+        if (pivot && wasChanged) writePivot(clip, from, to);
         mode = Mode.NONE;
         target = null;
         live = null;
@@ -608,7 +675,7 @@ public final class PreviewGizmoView extends View {
                 return;
             }
         }
-        host.commit("Transform: " + clip.getClipName(),
+        host.commit((pivot ? "Pivot: " : "Transform: ") + clip.getClipName(),
                 () -> { end.restore(clip, host); host.clipChanged(clip); },
                 () -> { start.restore(clip, host); host.clipChanged(clip); });
         invalidate();
@@ -660,6 +727,84 @@ public final class PreviewGizmoView extends View {
         if (axes[1]) v.valueScaleY = basis.valueScaleY * (float) f;
         anchorPoint(v, opposite, anchor[0], anchor[1]);
         show(v);
+    }
+
+    /** Perspective: the grabbed corner (or both corners of the grabbed edge) follows the finger, as far as the picture can still be drawn. */
+    private void pullCorners(double dx, double dy) {
+        double[] flat = flatQuad(target, basis);
+        if (startQuad == null || flat == null || draggedHandle < 0) return;
+        boolean corner = draggedHandle < H_TOP;
+        int first = corner ? draggedHandle : draggedHandle - H_TOP, second = corner ? first : (first + 1) % 4;
+        double gx = Double.NaN, gy = Double.NaN;
+        if (snapEnabled && corner) {
+            double threshold = SNAP_DP * density / screenScale(), x = startQuad[first * 2] + dx, y = startQuad[first * 2 + 1] + dy;
+            double lineX = nearest(snapXs, x), lineY = nearest(snapYs, y);
+            if (Math.abs(lineX - x) <= threshold) { dx += lineX - x; gx = lineX; }
+            if (Math.abs(lineY - y) <= threshold) { dy += lineY - y; gy = lineY; }
+        }
+        double[] step = Perspective.boxStep(flat, dx, dy);
+        if (step == null) return;
+        float[] c = basis.perspective();
+        for (int i : corner ? new int[]{first} : new int[]{first, second}) {
+            c[i * 2] += (float) step[0];
+            c[i * 2 + 1] += (float) step[1];
+        }
+        if (!Perspective.drawable(c)) return;
+        setGuides(gx, gy);
+        VideoProperties v = new VideoProperties(basis);
+        v.setPerspective(c);
+        show(v);
+    }
+
+    private static double nearest(List<Double> lines, double at) {
+        double best = Double.MAX_VALUE;
+        for (double line : lines) if (Math.abs(line - at) < Math.abs(best - at)) best = line;
+        return best;
+    }
+
+    /** The pivot follows the finger inside the box; the position changes with it so that the picture stays where it is. */
+    private void movePivot(double dx, double dy) {
+        double[] flat = flatQuad(target, basis);
+        double[] step = flat == null ? null : Perspective.boxStep(flat, dx, dy);
+        if (step == null) return;
+        double w = Math.hypot(flat[2] - flat[0], flat[3] - flat[1]) * screenScale(), h = Math.hypot(flat[6] - flat[0], flat[7] - flat[1]) * screenScale();
+        double snap = snapEnabled ? SNAP_DP * density : 0;
+        VideoProperties v = new VideoProperties(basis);
+        v.valuePivotX = pivotAt(basis.valuePivotX + step[0], snap / Math.max(1, w));
+        v.valuePivotY = pivotAt(basis.valuePivotY + step[1], snap / Math.max(1, h));
+        double[] moved = flatQuad(target, v);
+        v.valuePosX += (float) (flat[0] - moved[0]);
+        v.valuePosY += (float) (flat[1] - moved[1]);
+        live = v;               // the picture doesn't change: only the overlay is drawn again
+        changed = v.valuePivotX != basis.valuePivotX || v.valuePivotY != basis.valuePivotY;
+        host.showInfo(String.format(Locale.US, "Pivot X: %.2f | Pivot Y: %.2f", v.valuePivotX, v.valuePivotY));
+        invalidate();
+    }
+
+    private static float pivotAt(double at, double snap) {
+        for (double stop : new double[]{0, 0.5, 1}) if (Math.abs(at - stop) <= snap) return (float) stop;
+        return (float) Math.max(0, Math.min(1, at));
+    }
+
+    /** The new pivot, and the position that goes with it: for the whole clip (every position keyframe moves along), or as a keyframe where the pivot is animated. */
+    private void writePivot(Clip clip, VideoProperties from, VideoProperties to) {
+        if (clip.keyframes.isAnimated(ValueType.PivotX) || clip.keyframes.isAnimated(ValueType.PivotY)) {
+            float local = Math.max(0f, Math.min(host.currentTime() - clip.startTime, clip.duration));
+            for (ValueType t : new ValueType[]{ValueType.PivotX, ValueType.PivotY, ValueType.PosX, ValueType.PosY}) {
+                if (clip.keyframes.isAnimated(t)) clip.keyframes.setKey(t, local, to.getValue(t), clip, frameRate, EasingType.LINEAR);
+                else clip.videoProperties.setValue(clip.videoProperties.getValue(t) + to.getValue(t) - from.getValue(t), t);
+            }
+            return;
+        }
+        List<VideoProperties> all = new ArrayList<>();
+        all.add(clip.videoProperties);
+        for (Keyframe k : clip.keyframes.keyframes) all.add(k.value);
+        for (VideoProperties p : all) {
+            p.valuePivotX = to.valuePivotX;
+            p.valuePivotY = to.valuePivotY;
+            p.valuePosX += to.valuePosX - from.valuePosX;
+            p.valuePosY += to.valuePosY - from.valuePosY;
+        }
     }
 
     /** Pinch: uniform scale that keeps the clip's centre where it is. */
@@ -782,7 +927,8 @@ public final class PreviewGizmoView extends View {
 
     private static boolean sameTransform(VideoProperties a, VideoProperties b) {
         return a.valuePosX == b.valuePosX && a.valuePosY == b.valuePosY && a.valueRot == b.valueRot
-                && a.valueScaleX == b.valueScaleX && a.valueScaleY == b.valueScaleY;
+                && a.valueScaleX == b.valueScaleX && a.valueScaleY == b.valueScaleY
+                && java.util.Arrays.equals(a.perspective(), b.perspective());
     }
 
     // ======================================================================
@@ -815,6 +961,11 @@ public final class PreviewGizmoView extends View {
 
     /** Canvas-pixel corners TL, TR, BR, BL as x0,y0,x1,y1,..., or null when the clip has no box. */
     private double[] quadFor(Clip clip, VideoProperties p) {
+        return Perspective.bend(flatQuad(clip, p), p.perspective());
+    }
+
+    /** The same without the clip's perspective: its box. */
+    private double[] flatQuad(Clip clip, VideoProperties p) {
         double baseW = stretch ? canvasW : (clip.width > 0 ? clip.width : canvasW);
         double baseH = stretch ? canvasH : (clip.height > 0 ? clip.height : canvasH);
         double originX = 0, originY = 0;
@@ -877,9 +1028,14 @@ public final class PreviewGizmoView extends View {
         float hit = HANDLE_HIT_DP * density;
         int best = -1;
         double bestDist = hit;
+        GizmoMode kind = GizmoMode.of(clip);
+        if (kind == GizmoMode.PIVOT) {
+            float[] at = pivotOnScreen(clip, resolve(clip, host.currentTime()));
+            return at != null && Math.hypot(ox - at[0], oy - at[1]) <= hit ? HANDLE_PIVOT : -1;
+        }
         float[] h = rotateHandle(s);
         double d = Math.hypot(ox - h[0], oy - h[1]);
-        if (d <= bestDist) { bestDist = d; best = HANDLE_ROTATE; }
+        if (kind == GizmoMode.BOX && d <= bestDist) { bestDist = d; best = HANDLE_ROTATE; }
         for (int i = 0; i < 4; i++) {
             d = Math.hypot(ox - s[i * 2], oy - s[i * 2 + 1]);
             if (d <= bestDist) { bestDist = d; best = i; }
@@ -991,6 +1147,7 @@ public final class PreviewGizmoView extends View {
             dst.valueTemperature = src.valueTemperature;
             dst.valuePivotX = src.valuePivotX;
             dst.valuePivotY = src.valuePivotY;
+            dst.setPerspective(src.perspective());
         }
     }
 }

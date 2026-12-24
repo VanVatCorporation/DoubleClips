@@ -892,4 +892,26 @@
     <string name="looks_not_for_these">Animations and effects are for video, picture and text clips. None of the selected clips is one.</string>
     <string name="looks_some_only">Changes %1$d of the %2$d selected clips: the video, picture and text clips.</string>
     <string name="text_style_needs_text">Select at least one text clip to change its style</string>
+    <string name="transition_end_first">End First</string>
+    <string name="transition_overlap">Overlap</string>
+    <string name="transition_begin_second">Begin Second</string>
+    <string name="transition_custom">Custom</string>
+    <string name="transition_offset">Offset from the cut (s)</string>
+    <string name="transition_end_first_hint">Finishes at the cut: the first clip ends inside the blend.</string>
+    <string name="transition_overlap_hint">Half before the cut, half after it.</string>
+    <string name="transition_begin_second_hint">Starts at the cut: the first clip plays on into the second.</string>
+    <string name="transition_custom_hint">You choose how far the blend sits from the cut. Below 0 is earlier.</string>
+    <string name="transition_fits">Up to %1$s s fits here</string>
+    <string name="search_styles">Search</string>
+    <string name="nothing_found">Nothing found</string>
+    <string name="perspective">Perspective</string>
+    <string name="gizmo_box">Box</string>
+    <string name="gizmo_handles">Handles on the preview</string>
+    <string name="voice_filter">Voice filter</string>
+    <string name="voice_filter_none">None</string>
+    <string name="voice_filter_strength">Strength (%)</string>
+    <string name="voice_group_clean">Everyday</string>
+    <string name="voice_group_device">Devices</string>
+    <string name="voice_group_place">Places</string>
+    <string name="voice_group_character">Characters</string>
 </resources>

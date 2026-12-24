@@ -1,0 +1,1 @@
+{"schema":1,"id":"step-up-in","name":"Step Up","description":"The picture climbs in as a staircase.","direction":"in","defaultDuration":0.8,"channels":{"reveal.stairs":{"kind":"knots","interp":"smooth","points":[[0,0],[1,1]]},"reveal.count":{"kind":"constant","value":7},"reveal.softness":{"kind":"constant","value":0.004}}}

@@ -65,7 +65,7 @@ public final class PackageDraftPreview {
 
     /** A loop alone is shown on a line of text, as a whole. */
     private static SharedPackage.TextAnimation loopSample() {
-        return new SharedPackage.TextAnimation("loop", "Loop", null, null, -1f, null, "none", 0f, "forward", null, null, null);
+        return new SharedPackage.TextAnimation("loop", "Loop", null, null, -1f, null, "none", 0f, "forward", 0, 0.1f, 0.5f, null, null, null);
     }
 
     private static Item textItem(String section, SharedPackage.TextAnimation t, String in, String out, String loop, float seconds) {

@@ -1,0 +1,1 @@
+{"schema":1,"id":"combo-wall-visit","name":"Wall Visit","description":"Out of a wall of copies, and back into it.","direction":"in","span":"clip","defaultDuration":3,"channels":{"grid":{"kind":"knots","interp":"smooth","points":[[0,5],[0.099,2.0],[0.22,1],[0.78,1],[0.901,2.0],[1,5]]},"grid.gap":{"kind":"constant","value":0.08}}}

@@ -244,48 +244,27 @@ public class FFmpegEdit {
             String audioLabel = "[audio-" + inputMediaIndex + "]";
 
 
-            // Transition extension
-            // First we find the exact clip associated with the TransitionClip's clipA
-            // Then extract the half duration, we don't need the rest for now at least
-            // This for loop may inefficient, but it works! Optimize this later
-            // TODO: Optimize the search.
-            float fillingTransitionDuration = 0;
+            // Transition extension: the timeline never moves, so a clip in a transition is made longer on the side of the blend.
+            // The second clip shows from the window's start (preRoll, before its own start), the first one until the window's end
+            // (postRoll, past its own end). See TransitionTiming for the modes.
+            TransitionTiming.Window windowBefore = clipIndex > 0 ? FXCommandEmitter.windowBetween(templateSettings.clips[clipIndex - 1], clip) : null;
+            TransitionTiming.Window windowAfter = clipIndex + 1 < templateSettings.clips.length ? FXCommandEmitter.windowBetween(clip, templateSettings.clips[clipIndex + 1]) : null;
+            final float preRoll = windowBefore == null ? 0f : windowBefore.preRoll(clip.startTime);
+            final float postRoll = windowAfter == null ? 0f : windowAfter.postRoll(clip.startTime + clip.duration);
 
-            if (clip.isClipTransitionAvailable() && !clip.endTransition.effect.style.equals("none")) {
-                switch (clip.endTransition.mode) {
-                    case END_FIRST:
-                        // 0. End first mean the moment the second clip begin, the fade has completed, so we
-                        // doesnt need filling as we begin the transition at the clipA entirely
-                        fillingTransitionDuration = 0;
-                        break;
-                    case OVERLAP:
-                        // Duration / 2. Overlap mean half of clipA and half of clipB are join together, we only need
-                        // to fill half the clipA as clipB is already get the half.
-                        fillingTransitionDuration = clip.endTransition.duration / 2;
-                        break;
-                    case BEGIN_SECOND:
-                        // Duration. Begin second mean the opposite to end first. The moment the second clip begin,
-                        // its when the transition begin, so we need to fill all of the duration that's going to fade
-                        fillingTransitionDuration = clip.endTransition.duration;
-                        break;
+            // A reversed clip is turned round at the very end of its chain, so until then its head is what shows last.
+            final float headRoll = clip.isReverse() ? postRoll : preRoll;
+            final float tailRoll = clip.isReverse() ? preRoll : postRoll;
 
-                }
-            }
-
-
-            // Because we based on availability of endClipTrim, we first get the few parameters
-            // correct adding (extendMediaDuration) and freeze frame duration (freezeFrameDuration)
-
-            // extendMediaDuration: We get the minimum of the clip to extend, if endClipTrim has more than filling
-            // then we just take the half duration of transition to extend.
-            // if filling is more than the available of clip, which is endClipTrim, then we only extend to the maximum duration of the clip,
-            // that mean endClipTrim is meaningless.
-            float extendMediaDuration = Math.min(clip.endClipTrim, fillingTransitionDuration);
-
-            // freezeFrameDuration: We get the max value of these 2 variable ( fillingTransitionDuration - clip.endClipTrim and 0 )
-            // fillingTransitionDuration - clip.endClipTrim will get the remaining duration after the clip extend all of it endClipTrim
-            // Why 0? If the subtraction is negative then it has no freeze frame because there is still enough endClipTrim to extend.
-            float freezeFrameDuration = Math.max(fillingTransitionDuration - clip.endClipTrim, 0);
+            // Both ends are filled with the footage the trim cut off there, as far as it goes, and then with a held picture
+            // (tpad). Footage before the clip is only used at normal speed: a speed curve starts at the clip's first frame.
+            final float headMedia = clip.type == EditingActivity.ClipType.VIDEO && !templateSettings.isTemplateCommand && !templateSettings.isTrimAllowed
+                    && clip.timeMapSnapshot().isIdentity() ? Math.min(Math.max(clip.startClipTrim, 0f), headRoll) : 0f;
+            final float headFreeze = headRoll - headMedia;
+            final float tailMedia = clip.type == EditingActivity.ClipType.VIDEO ? Math.min(Math.max(clip.endClipTrim, 0f), tailRoll) : 0f;
+            final float tailFreeze = tailRoll - tailMedia;
+            // Goes right after the step that puts the clip on the timeline: the footage before the clip belongs before its start.
+            final String headShift = headMedia > 0f ? ",setpts=PTS-" + headMedia + "/TB" : "";
 
 
             switch (clip.type) {
@@ -302,10 +281,10 @@ public class FFmpegEdit {
 
 
                     // 🖼️ Video/Image visual logic
-                    // Transition extension: Add half of the duration to the transparent layer, if transition isn't exist, then add 0
+                    // Transition extension: the transparent layer is as long as the clip with its early and late parts
                     filterComplex.append("[").append(inputLayerIndex).append(":v]")
-                            .append("trim=duration=").append(clip.duration + fillingTransitionDuration).append(",")
-                            .append("setpts=PTS-STARTPTS+").append(clip.startTime).append("/TB").append(transparentLabel).append(";\n");
+                            .append("trim=duration=").append(headRoll + clip.duration + tailRoll).append(",")
+                            .append("setpts=PTS-STARTPTS+").append(clip.startTime - headRoll).append("/TB").append(transparentLabel).append(";\n");
                     inputLayerIndex++;
 
                     int sourceInputIndex = inputLayerIndex;
@@ -327,8 +306,8 @@ public class FFmpegEdit {
                             templateSettings.isTrimAllowed ?
                                     Constants.DEFAULT_TEMPLATE_TRIM_MARK(clipIndex) :
                                     clip.type == EditingActivity.ClipType.VIDEO ?
-                                            "trim=start=" + clip.startClipTrim + ":end=" + videoTrimEnd(clip, extendMediaDuration) :
-                                            "trim=duration=" + (clip.duration + fillingTransitionDuration);
+                                            "trim=start=" + (clip.startClipTrim - headMedia) + ":end=" + videoTrimEnd(clip, tailMedia) :
+                                            "trim=duration=" + clip.duration;
 
                     // First we declared the stream of video
                     if (hasVideoMask) {
@@ -381,18 +360,20 @@ public class FFmpegEdit {
 //                                String.valueOf(templateSettings.settings.getRenderVideoHeight(templateSettings.isTemplateCommand)) :
 //                                "ih*" + clip.videoProperties.getValue(EditingActivity.VideoProperties.ValueType.ScaleY);
 
-                        String scaleXStretchExpr = (templateSettings.settings.isStretchToFull() ?
+                        // Perspective: on the clip's own picture, before it is scaled and turned. Its frame then already has the clip's size.
+                        final String perspective = perspectiveStage(clip, templateSettings.settings, headMedia, tailMedia, true);
+                        String scaleXStretchExpr = (templateSettings.settings.isStretchToFull() && perspective.isEmpty() ?
                                 String.valueOf(templateSettings.settings.getRenderVideoWidth(templateSettings.isTemplateCommand)) :
                                 "iw") + "*" + scaleXExpr;
-                        String scaleYStretchExpr = (templateSettings.settings.isStretchToFull() ?
+                        String scaleYStretchExpr = (templateSettings.settings.isStretchToFull() && perspective.isEmpty() ?
                                 String.valueOf(templateSettings.settings.getRenderVideoHeight(templateSettings.isTemplateCommand)) :
                                 "ih") + "*" + scaleYExpr;
 //
 //                        String scaleZoompan = templateSettings.settings.isStretchToFull() ? ":s=" + scaleXCmd + "x" + scaleYCmd : "";
 
                         filterComplex
-                                .append(speedAndShift(clip, speedExpr, templateSettings.settings.getFrameRate())).append(",")
-                                .append(frameCut(clip, templateSettings.settings.isStretchToFull()))
+                                .append(speedAndShift(clip, speedExpr, templateSettings.settings.getFrameRate())).append(headShift).append(",")
+                                .append(frameCut(clip, templateSettings.settings.isStretchToFull())).append(perspective)
                                 .append("scale=w='").append(scaleXStretchExpr).append("':h='").append(scaleYStretchExpr).append("':eval=frame,")
 //                                .append("pad=width=").append("'iw'").append(":height=").append("'ih'").append(":x=-1:y=-1:color=black:eval=frame,")
 //                                .append("pad=width=max(iw\\,ih*(16/9)):height=ow/(16/9):x=(ow-iw)/2:y=(oh-ih)/2:eval=frame,")
@@ -421,13 +402,14 @@ public class FFmpegEdit {
                         // And then add to filterComplex no matter
                         // the clip has merge or there are no keyframe to combine
 
-                        String scaleXCmd = (templateSettings.settings.isStretchToFull() ?
+                        final String perspective = perspectiveStage(clip, templateSettings.settings, headMedia, tailMedia, false);
+                        String scaleXCmd = (templateSettings.settings.isStretchToFull() && perspective.isEmpty() ?
                                 String.valueOf(templateSettings.settings.getRenderVideoWidth(templateSettings.isTemplateCommand)) :
                                 "iw") + "*" + clip.videoProperties.getValue(EditingActivity.VideoProperties.ValueType.ScaleX);
-                        String scaleYCmd = (templateSettings.settings.isStretchToFull() ?
+                        String scaleYCmd = (templateSettings.settings.isStretchToFull() && perspective.isEmpty() ?
                                 String.valueOf(templateSettings.settings.getRenderVideoHeight(templateSettings.isTemplateCommand)) :
                                 "ih") + "*" + clip.videoProperties.getValue(EditingActivity.VideoProperties.ValueType.ScaleY);
-                        filterComplex.append(motionHead).append(frameCut(clip, templateSettings.settings.isStretchToFull())).append("scale=").append(scaleXCmd).append(":").append(scaleYCmd).append(",")                                //.append("scale=").append(clip.width).append(":").append(clip.height).append(",")
+                        filterComplex.append(motionHead).append(frameCut(clip, templateSettings.settings.isStretchToFull())).append(perspective).append("scale=").append(scaleXCmd).append(":").append(scaleYCmd).append(",")                                //.append("scale=").append(clip.width).append(":").append(clip.height).append(",")
                                 .append("rotate=").append(radiansRotation).append(":ow=rotw(").append(radiansRotation).append("):oh=roth(").append(radiansRotation).append(")")
                                 .append(":fillcolor=0x00000000").append(",")
                                 .append("hue=h=").append(clip.videoProperties.getValue(EditingActivity.VideoProperties.ValueType.Hue))
@@ -437,13 +419,15 @@ public class FFmpegEdit {
                                 .append("format=yuva420p,colorchannelmixer=aa=").append(clip.videoProperties.getValue(EditingActivity.VideoProperties.ValueType.Opacity)).append(",")
                                 .append(motionHead.isEmpty()
                                         ? "setpts='(PTS-STARTPTS)/" + speedValue + "+" + clip.startTime + "/TB'"
-                                        : "setpts=PTS+" + clip.startTime + "/TB").append(",");
+                                        : "setpts=PTS+" + clip.startTime + "/TB").append(headShift).append(",");
                     }
 
 
                     filterComplex
                             // Transition extension: If there has freeze frames, then this line will handle it.
-                            .append("tpad=stop_mode=clone:stop_duration=").append(freezeFrameDuration);
+                            .append(headFreeze > 0f ? "fps=" + templateSettings.settings.getFrameRate() + ",tpad=start_mode=clone:start_duration=" + headFreeze
+                                    + ",setpts=PTS-" + headFreeze + "/TB," : "")
+                            .append("tpad=stop_mode=clone:stop_duration=").append(tailFreeze);
 
                     // TODO: Dynamic Ffmpeg command for transition, with custom resource.
                     //  Deliver with .zip pack, upload transition API, contains .gif for display.
@@ -455,7 +439,7 @@ public class FFmpegEdit {
                     // (scale, rotation, temperature) are left out - see getUnsupportedAnimationFeatures.
                     ClipAnimationAssets.loadAll(context); // no-op after the first call
                     ClipAnimation inAnim = ClipAnimationLoader.get(clip.inAnimation == null ? null : clip.inAnimation.type, ClipAnimation.Direction.IN);
-                    ClipAnimation outAnim = ClipAnimationLoader.get(clip.outAnimation == null ? null : clip.outAnimation.type, ClipAnimation.Direction.OUT);
+                    ClipAnimation outAnim = ClipAnimation.outBeside(inAnim, ClipAnimationLoader.get(clip.outAnimation == null ? null : clip.outAnimation.type, ClipAnimation.Direction.OUT));
                     // Blur sigma is a fraction of the width of the picture being blurred (same as the OpenGL
                     // path, which blurs a canvas-sized layer): the clip's own width here.
                     int animBlurWidth = templateSettings.settings.isStretchToFull()
@@ -463,10 +447,10 @@ public class FFmpegEdit {
                             : Math.max(1, Math.round(clip.width
                             * clip.videoProperties.getValue(EditingActivity.VideoProperties.ValueType.ScaleX)));
                     ClipAnimationFFmpeg.Plan animPlan = ClipAnimationFFmpeg.plan(
-                            inAnim, clip.inAnimation == null ? 0f : clip.inAnimation.duration,
+                            inAnim, clip.inAnimation == null ? 0f : ClipAnimation.inSeconds(inAnim, clip.inAnimation.duration, clip.duration),
                             outAnim, clip.outAnimation == null ? 0f : clip.outAnimation.duration,
                             clip.startTime, clip.duration, templateSettings.settings.getFrameRate(), animBlurWidth,
-                            templateSettings.settings.getVideoWidth(), templateSettings.settings.getVideoHeight());
+                            templateSettings.settings.getVideoWidth(), templateSettings.settings.getVideoHeight(), headRoll);
                     filterComplex.append(animPlan.filters);
 
                     filterComplex.append(clipLabel).append(";\n");
@@ -481,7 +465,7 @@ public class FFmpegEdit {
                     //'
 
 
-                    // Transition extension: because overlay are just like transparent layer so we add the raw fillingTransitionDuration
+                    // Transition extension: shown for the early and late parts as well
                     filterComplex.append(transparentLabel).append(clipLabel);
 
                     // In this second if expr: We process posX, posY (+ pivot compensation)
@@ -543,12 +527,15 @@ public class FFmpegEdit {
                     filterComplex.append(":enable='").append(
                                     getConditionThree(
                                             "t",
-                                            String.valueOf(clip.startTime),
-                                            String.valueOf(clip.startTime + clip.duration + fillingTransitionDuration),
+                                            String.valueOf(clip.startTime - headRoll),
+                                            String.valueOf(clip.startTime + clip.duration + tailRoll),
                                             "~")
                             ).append("'").append(",")
                             .append("fps=").append(templateSettings.settings.getFrameRate())
-                            .append(clip.isReverse() ? ",reverse" : "")
+                            // fps repeats the last picture up to where the source ended; cut that off, or the reversed clip would open with it.
+                            .append(clip.isReverse() ? ",trim=end=" + String.format(java.util.Locale.US, "%.5f",
+                                    clip.startTime + clip.duration + tailRoll - 0.25f / templateSettings.settings.getFrameRate()) + ",reverse" : "")
+                            .append(clip.isReverse() && (headRoll > 0f || tailRoll > 0f) ? ",setpts=PTS-STARTPTS+" + (clip.startTime - preRoll) + "/TB" : "")
                             .append(additionCmd)
                             .append(outputLabel).append(";\n");
 
@@ -570,8 +557,8 @@ public class FFmpegEdit {
                     break;
                 case TEXT:
                     filterComplex.append("[").append(inputLayerIndex).append(":v]")
-                            .append("trim=duration=").append(clip.duration).append(",")
-                            .append("setpts=PTS-STARTPTS+").append(clip.startTime).append("/TB").append(transparentLabel).append(";\n");
+                            .append("trim=duration=").append(preRoll + clip.duration + postRoll).append(",")
+                            .append("setpts=PTS-STARTPTS+").append(clip.startTime - preRoll).append("/TB").append(transparentLabel).append(";\n");
 
                     String textXExpr = clip.hasAnimatedProperties() ?
                             getKeyframeFFmpegExpr(clip.keyframes.keyframes, clip, 0, EditingActivity.VideoProperties.ValueType.PosX) :
@@ -616,12 +603,13 @@ public class FFmpegEdit {
                     // time (as the preview). Reversing at the end put the sound at the start of the video and mirrored the fades.
                     if (clip.isReverse()) filterComplex.append("areverse,");
                     filterComplex
+                            .append(AudioFx.voiceStage(clip))
                             .append(duckStage(clip, templateSettings))
                             .append(AudioFx.ffmpegStage(clip))
                             .append("adelay=").append(delayMs).append("|").append(delayMs).append(",")
 //                            .append("volume=").append(clip.getAudioVolume()).append(",")
                             .append("aformat=sample_fmts=s16").append(",")
-                            .append("asetpts=PTS-STARTPTS")
+                            .append("asetpts=N/SR/TB")   /* not PTS-STARTPTS: adelay's first block has no timestamp (FFmpeg 8), which lost the sound */
                             .append(audioLabel).append(";\n");
 
                     audioInputs.append(audioLabel);
@@ -632,7 +620,7 @@ public class FFmpegEdit {
             // 🔊 Handle embedded audio in VIDEO
             if (clip.type == EditingActivity.ClipType.VIDEO && clip.isClipHasAudio() && !clip.isMute() && !isTrackMuted(templateSettings, clip)) {
 
-                // Transition extension: Same for clip
+                // The sound keeps to the clip's own range, as in the preview: only the picture shows early or late in a transition.
                 int delayMs = (int) (clip.startTime * 1000);
                 // Note: and the video input index might have shifted if there was a mask,
                 // but audio is always in the original video input (sourceInputIndex).
@@ -643,8 +631,8 @@ public class FFmpegEdit {
                     (inputLayerIndex - (IOHelper.isFileExist(clip.getCutoutPath(templateSettings.data.getProjectPath()) + ".mp4") ? 2 : 1)) :
                     (inputLayerIndex - 1);
 
-                // At a speed other than 1 the source the clip consumes is cut and played at that speed first; the transition's
-                // extension stays silent padding (apad below). At speed 1: the plain atrim, exactly as before.
+                // At a speed other than 1 the source the clip consumes is cut and played at that speed first.
+                // At speed 1: the plain atrim, exactly as before.
                 final String videoSpeedLabel = "[asp" + audioClipCount + "]";
                 final String videoSpeedStatements = AudioSpeedGraph.statements(
                         "[" + effectiveSourceInputIndex + ":a]", videoSpeedLabel, "asp" + audioClipCount, clip.startClipTrim,
@@ -652,17 +640,16 @@ public class FFmpegEdit {
                             AudioFx.pitchKeyed(clip) ? (t -> AudioFx.pitchAt(clip, (float) (clip.startTime + t))) : null);
                 if (videoSpeedStatements != null) filterComplex.append(videoSpeedStatements).append(videoSpeedLabel);
                 else filterComplex.append("[").append(effectiveSourceInputIndex).append(":a]")
-                        .append("atrim=start=").append(clip.startClipTrim).append(":end=").append(clip.startClipTrim + clip.duration + (clip.isReverse() ? 0f : extendMediaDuration)).append(",");
+                        .append("atrim=start=").append(clip.startClipTrim).append(":end=").append(clip.startClipTrim + clip.duration).append(",");
                 if (clip.isReverse()) filterComplex.append("areverse,");   // first, as for audio clips above
                 filterComplex
+                        .append(AudioFx.voiceStage(clip))
                         .append(duckStage(clip, templateSettings))
                         .append(AudioFx.ffmpegStage(clip))
                         .append("adelay=").append(delayMs).append("|").append(delayMs).append(",")
-                        // This handle the extension in silent to match the video
-                        .append("apad=pad_dur=").append(freezeFrameDuration).append(",")
 //                        .append("volume=").append(clip.getAudioVolume()).append(",")
                         .append("aformat=sample_fmts=s16").append(",")
-                        .append("asetpts=PTS-STARTPTS")
+                        .append("asetpts=N/SR/TB")   /* not PTS-STARTPTS: adelay's first block has no timestamp (FFmpeg 8), which lost the sound */
                         .append(audioLabel).append(";\n");
 
                 audioInputs.append(audioLabel);
@@ -960,6 +947,33 @@ public class FFmpegEdit {
         } finally {
             extractor.release();
         }
+    }
+
+    /**
+     * The clip's perspective ({@link Perspective#ffmpegStage}). A keyframed one is worked out frame by frame, so the stream is brought to the
+     * project's frame rate first; its first frame then shows {@code headMedia} seconds before the clip starts.
+     */
+    private static String perspectiveStage(EditingActivity.Clip clip, EditingActivity.VideoSettings settings, float headMedia, float tailMedia, boolean keyed) {
+        int w = settings.isStretchToFull() || clip.width <= 0 ? settings.getVideoWidth() : clip.width;
+        int h = settings.isStretchToFull() || clip.height <= 0 ? settings.getVideoHeight() : clip.height;
+        List<float[]> frames = new ArrayList<>();
+        boolean moves = false;
+        if (keyed) for (EditingActivity.VideoProperties.ValueType type : EditingActivity.VideoProperties.ValueType.PERSPECTIVE) moves |= clip.keyframes.isAnimated(type);
+        if (!moves) {
+            frames.add(clip.videoProperties.perspective());
+            return Perspective.ffmpegStage(frames, w, h);
+        }
+        float rate = settings.getFrameRate();
+        int count = Math.max(2, (int) Math.ceil((headMedia + clip.duration + tailMedia) * rate) + 1);
+        for (int n = 0; n < count; n++) {
+            float t = Math.max(clip.startTime, Math.min(clip.startTime + clip.duration, clip.startTime - headMedia + n / rate));
+            float[] c = new float[8];
+            int i = 0;
+            for (EditingActivity.VideoProperties.ValueType type : EditingActivity.VideoProperties.ValueType.PERSPECTIVE) c[i++] = clip.keyframes.getValueAtTime(clip, t, type);
+            frames.add(c);
+        }
+        String stage = Perspective.ffmpegStage(frames, w, h);
+        return stage.isEmpty() ? "" : "fps=" + settings.getFrameRate() + "," + stage;
     }
 
     /** Cuts the picture to the clip's frame when a template gave it one of another shape ({@link FrameFill}); "" when there is nothing to cut. */

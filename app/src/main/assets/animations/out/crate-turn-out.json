@@ -1,0 +1,1 @@
+{"schema":1,"id":"crate-turn-out","name":"Crate Turn","description":"The picture is the side of a crate that turns to the front. Played backwards.","direction":"out","defaultDuration":1,"mirrorOf":"crate-turn-in"}

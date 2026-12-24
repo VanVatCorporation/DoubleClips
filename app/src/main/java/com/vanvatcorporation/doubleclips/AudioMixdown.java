@@ -93,6 +93,11 @@ public final class AudioMixdown {
         byte[] raw = new byte[0]; short[] pcm = new short[0];
         short[] block = new short[0]; long blockStart = Long.MIN_VALUE;
 
+        private VoiceFilter.Chain voice;
+
+        /** The clip's running voice filter, or null without one. */
+        VoiceFilter.Chain voice(int rate) { return voice = VoiceFilter.Chain.keep(voice, clip.voiceFilter, clip.voiceFilterAmount(), rate); }
+
         Src(Clip clip, Track track, String path) { this.clip = clip; this.track = track; this.path = path; }
 
         boolean open() {
@@ -271,6 +276,8 @@ public final class AudioMixdown {
                 final int ch = src.channels;
                 AudioPitch.render((frame, channel) -> src.sampleAt(frame, ch > 1 ? channel : 0), src.rate, RATE, map, adjust,
                         semis, clip.startClipTrim, reverseStart, n0, count, pitchOut);
+                final VoiceFilter.Chain voice = src.voice(RATE);
+                if (voice != null) voice.process(pitchOut, count, n0, 32768f);
                 for (int i = i0; i < i1; i++) {
                     float g = g0 + gStep * (i - i0);
                     if (fades) g *= AudioFx.fadeAt(clip, (t0 + i / (double) RATE) - c0);
@@ -289,13 +296,28 @@ public final class AudioMixdown {
             int count = (int) Math.ceil(Math.abs(posLast - pos0)) + 3;
             short[] s = src.read(first, count);
             int ch = src.channels;
+            final VoiceFilter.Chain voice = src.voice(RATE);
+            if (voice != null) {
+                // the voice filter comes before the volume and the effects: resample first, then filter, then mix
+                final int n = i1 - i0;
+                if (pitchOut.length < n * 2) pitchOut = new float[n * 2];
+                for (int i = 0; i < n; i++) {
+                    double p = pos0 + i * step - first;
+                    int k = (int) p;
+                    float f = (float) (p - k);
+                    int a = k * ch, b = (k + 1) * ch;
+                    pitchOut[i * 2] = s[a] * (1f - f) + s[b] * f;
+                    pitchOut[i * 2 + 1] = ch >= 2 ? s[a + 1] * (1f - f) + s[b + 1] * f : pitchOut[i * 2];
+                }
+                voice.process(pitchOut, n, Math.round((t0 + i0 / (double) RATE - c0) * RATE), 32768f);
+            }
             for (int i = i0; i < i1; i++) {
                 double p = pos0 + (i - i0) * step - first;
                 int k = (int) p;
                 float f = (float) (p - k);
                 int a = k * ch, b = (k + 1) * ch;
-                float left = s[a] * (1f - f) + s[b] * f;
-                float right = ch >= 2 ? s[a + 1] * (1f - f) + s[b + 1] * f : left;
+                float left = voice != null ? pitchOut[(i - i0) * 2] : s[a] * (1f - f) + s[b] * f;
+                float right = voice != null ? pitchOut[(i - i0) * 2 + 1] : ch >= 2 ? s[a + 1] * (1f - f) + s[b + 1] * f : left;
                 float g = g0 + gStep * (i - i0);
                 if (fades) g *= AudioFx.fadeAt(clip, (t0 + i / (double) RATE) - c0);
                 acc[i * 2] += left * g * (fxL0 + fxLStep * (i - i0));

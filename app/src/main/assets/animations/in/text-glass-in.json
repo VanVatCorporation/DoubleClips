@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-glass-in","name":"Glass Word","direction":"in","defaultDuration":1,"channels":{"shatter":{"kind":"knots","interp":"smooth","points":[[0,1.2],[0.35,0.504],[0.7,0.096],[1,0.0]]},"shatter.count":{"kind":"constant","value":12},"shatter.turn":{"kind":"constant","value":200},"opacity":{"kind":"knots","interp":"smooth","points":[[0,0],[0.2,1],[1,1]]}}}

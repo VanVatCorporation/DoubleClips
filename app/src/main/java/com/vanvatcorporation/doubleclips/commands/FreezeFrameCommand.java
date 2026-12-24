@@ -83,6 +83,7 @@ public class FreezeFrameCommand implements CommandUtils.Command {
         for (ValueType t : new ValueType[]{ValueType.CropZoom, ValueType.CropPanX, ValueType.CropPanY}) {
             look.setValue(source.keyframes.getValueAtTime(source, time, t), t);
         }
+        for (ValueType t : ValueType.PERSPECTIVE) look.setValue(source.keyframes.getValueAtTime(source, time, t), t);
         look.valueSpeed = HOLD_SPEED;
         look.valueVolume = 0f;
         f.videoProperties = look;

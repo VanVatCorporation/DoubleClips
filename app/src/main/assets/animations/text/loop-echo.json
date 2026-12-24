@@ -1,0 +1,1 @@
+{"schema":1,"id":"loop-echo","name":"Echo","unit":"none","stagger":0,"order":"forward","loop":"text-echo-loop"}

@@ -1,0 +1,1 @@
+{"schema":1,"id":"text-crumbs-in","name":"Crumbs","direction":"in","defaultDuration":1.1,"channels":{"shatter":{"kind":"knots","interp":"smooth","points":[[0,0.7],[0.35,0.294],[0.7,0.056],[1,0.0]]},"shatter.count":{"kind":"constant","value":30},"shatter.turn":{"kind":"constant","value":300},"opacity":{"kind":"knots","interp":"smooth","points":[[0,0],[0.4,1],[1,1]]}}}

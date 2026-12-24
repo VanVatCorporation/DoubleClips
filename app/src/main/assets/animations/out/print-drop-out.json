@@ -1,0 +1,1 @@
+{"schema":1,"id":"print-drop-out","name":"Print Drop","description":"A paper print drops on the table, then its border closes. Played backwards.","direction":"out","defaultDuration":0.9,"mirrorOf":"print-drop-in"}

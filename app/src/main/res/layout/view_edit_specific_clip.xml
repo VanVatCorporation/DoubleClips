@@ -681,6 +681,65 @@
                     android:layout_marginStart="50dp"
                     android:background="?attr/colorOutlineVariant" />
 
+                <!-- What the handles on the preview do -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:minHeight="52dp"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="16dp">
+
+                    <RadioGroup
+                        android:id="@+id/gizmoModeGroup"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:contentDescription="@string/gizmo_handles"
+                        android:orientation="horizontal">
+
+                        <RadioButton
+                            android:id="@+id/gizmoModeBox"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="8dp"
+                            android:text="@string/gizmo_box"
+                            android:textSize="13sp" />
+
+                        <RadioButton
+                            android:id="@+id/gizmoModePerspective"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="8dp"
+                            android:text="@string/perspective"
+                            android:textSize="13sp" />
+
+                        <RadioButton
+                            android:id="@+id/gizmoModePivot"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="8dp"
+                            android:text="@string/pivot"
+                            android:textSize="13sp" />
+                    </RadioGroup>
+
+                    <TextView
+                        android:id="@+id/perspectiveResetButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:padding="8dp"
+                        android:text="@string/reset"
+                        android:textColor="@color/ios_blue"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="0.5dp"
+                    android:layout_marginStart="50dp"
+                    android:background="?attr/colorOutlineVariant" />
+
                 <!-- Volume row -->
                 <RelativeLayout
                     android:layout_width="match_parent"
