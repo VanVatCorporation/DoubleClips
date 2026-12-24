@@ -900,6 +900,11 @@
     <string name="nothing_found">Không tìm thấy gì</string>
     <string name="perspective">Phối cảnh</string>
     <string name="gizmo_box">Khung</string>
+    <string name="corner_top_left">Góc trên trái</string>
+    <string name="corner_top_right">Góc trên phải</string>
+    <string name="corner_bottom_right">Góc dưới phải</string>
+    <string name="corner_bottom_left">Góc dưới trái</string>
+    <string name="gizmo_pivot_hint">Kéo dấu chữ thập trên khung xem trước: hình phóng to và xoay quanh điểm đó</string>
     <string name="gizmo_handles">Tay nắm trên khung xem trước</string>
     <string name="voice_filter">Bộ lọc giọng</string>
     <string name="voice_filter_none">Không có</string>

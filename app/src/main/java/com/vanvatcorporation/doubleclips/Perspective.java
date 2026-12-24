@@ -52,6 +52,20 @@ public final class Perspective {
         return true;
     }
 
+    /** The corners {@code to}, or when those can't be drawn the last ones on the way there from {@code from} that can (for typed and slid values). */
+    public static float[] limit(float[] from, float[] to) {
+        if (drawable(to) || !drawable(from)) return to;
+        float[] best = from;
+        float low = 0, high = 1;
+        for (int step = 0; step < 16; step++) {
+            float mid = (low + high) / 2;
+            float[] c = new float[8];
+            for (int i = 0; i < 8; i++) c[i] = from[i] + (to[i] - from[i]) * mid;
+            if (drawable(c)) { best = c; low = mid; } else high = mid;
+        }
+        return best;
+    }
+
     /** The homography that takes the box (0..1, 0..1) to its pulled corners: 9 numbers, row by row. */
     static double[] homography(float[] c) {
         double[] x = new double[4], y = new double[4];

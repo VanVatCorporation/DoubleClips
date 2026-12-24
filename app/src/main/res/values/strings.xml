@@ -930,6 +930,11 @@
     <string name="nothing_found">Nothing found</string>
     <string name="perspective">Perspective</string>
     <string name="gizmo_box">Box</string>
+    <string name="corner_top_left">Top left</string>
+    <string name="corner_top_right">Top right</string>
+    <string name="corner_bottom_right">Bottom right</string>
+    <string name="corner_bottom_left">Bottom left</string>
+    <string name="gizmo_pivot_hint">Drag the cross on the preview: scaling and rotation happen around it</string>
     <string name="gizmo_handles">Handles on the preview</string>
     <string name="voice_filter">Voice filter</string>
     <string name="voice_filter_none">None</string>

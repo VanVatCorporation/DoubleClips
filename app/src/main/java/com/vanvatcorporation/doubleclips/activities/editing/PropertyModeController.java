@@ -16,7 +16,9 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 
 import com.google.android.material.switchmaterial.SwitchMaterial;
+import com.vanvatcorporation.doubleclips.Perspective;
 import com.vanvatcorporation.doubleclips.R;
+import com.vanvatcorporation.doubleclips.activities.EditingActivity.VideoProperties.ValueType;
 import com.warkiz.widget.IndicatorSeekBar;
 import com.warkiz.widget.OnSeekChangeListener;
 import com.warkiz.widget.SeekParams;
@@ -47,6 +49,9 @@ public final class PropertyModeController {
     private boolean advanced;
     private boolean syncing;
     private Item scaleX, scaleY;
+    private final Item[] corners = new Item[8];
+    /** Called when the box or the perspective was changed by a slider or a typed number, so that the preview can follow. */
+    public Runnable onPlacementEdited;
 
     /** One property: the original view the sheet reads, and its companion in the other mode. */
     private final class Item {
@@ -61,6 +66,8 @@ public final class PropertyModeController {
         EditText companionField;
         View[] hiddenInAdvanced = new View[0];
         View hiddenInSimple;
+        View diamond;                    // a text-box property's keyframe diamond: beside whichever of the two is shown
+        boolean placement;
         float lastValue;
 
         Item(String label, EditText field, IndicatorSeekBar seekbar, float min, float max, int decimals) {
@@ -91,15 +98,19 @@ public final class PropertyModeController {
         this.advanced = prefs.getBoolean(KEY_ADVANCED, false);
 
         // Text-box properties (slider companions in Simple mode)
-        add(sheet.positionXField, "Position X", -4000f, 4000f, 0);
-        add(sheet.positionYField, "Position Y", -4000f, 4000f, 0);
-        add(sheet.rotationField, "Rotation", -360f, 360f, 1);
-        scaleX = add(sheet.scaleXField, "Scale X", 0f, 5f, 2);
-        scaleY = add(sheet.scaleYField, "Scale Y", 0f, 5f, 2);
-        add(sheet.pivotXField, "Pivot X", 0f, 1f, 2);
-        add(sheet.pivotYField, "Pivot Y", 0f, 1f, 2);
-        add(sheet.hueField, "Hue", -180f, 180f, 0);
-        add(sheet.volumeField, "Volume", 0f, 2f, 2);
+        add(sheet, ValueType.PosX, sheet.positionXField, "Position X", -4000f, 4000f, 0);
+        add(sheet, ValueType.PosY, sheet.positionYField, "Position Y", -4000f, 4000f, 0);
+        add(sheet, ValueType.Rot, sheet.rotationField, "Rotation", -360f, 360f, 1);
+        scaleX = add(sheet, ValueType.ScaleX, sheet.scaleXField, "Scale X", 0f, 5f, 2);
+        scaleY = add(sheet, ValueType.ScaleY, sheet.scaleYField, "Scale Y", 0f, 5f, 2);
+        add(sheet, ValueType.PivotX, sheet.pivotXField, "Pivot X", 0f, 1f, 2);
+        add(sheet, ValueType.PivotY, sheet.pivotYField, "Pivot Y", 0f, 1f, 2);
+        add(sheet, ValueType.Hue, sheet.hueField, "Hue", -180f, 180f, 0);
+        add(sheet, ValueType.Volume, sheet.volumeField, "Volume", 0f, 2f, 2);
+        for (int i = 0; i < 8; i++) {
+            corners[i] = add(sheet, ValueType.PERSPECTIVE[i], sheet.perspectiveFields[i], sheet.cornerLabel(i), -1f, 1f, 2);
+            corners[i].hiddenInSimple = rowOf(sheet.perspectiveFields[i]);   // the sliders name the corner themselves
+        }
         // Slider properties (text-box companions in Advanced mode)
         add(sheet.opacitySeekbar, "Opacity");
         add(sheet.speedSeekbar, "Speed");
@@ -121,8 +132,10 @@ public final class PropertyModeController {
         return null;
     }
 
-    private Item add(EditText field, String label, float min, float max, int decimals) {
+    private Item add(ClipEditSpecificAreaScreen sheet, ValueType type, EditText field, String label, float min, float max, int decimals) {
         Item item = new Item(label, field, null, min, max, decimals);
+        item.placement = type != ValueType.Hue && type != ValueType.Volume;
+        item.diamond = sheet.keyDiamond(type);
         RelativeLayout row = rowOf(field);
         if (row == null || !(row.getParent() instanceof LinearLayout) || !(field.getParent() instanceof View)) return item;
         LinearLayout column = (LinearLayout) row.getParent();
@@ -158,9 +171,11 @@ public final class PropertyModeController {
                 if (!fromUser || syncing) return;
                 float v = item.min + (item.max - item.min) * progress / 1000f;
                 v = Float.parseFloat(format(v, item.decimals).replace(',', '.'));
+                v = drawable(item, v);
                 item.setValue(v);
                 item.companionValue.setText(format(v, item.decimals));
                 committed(item, v);
+                if (item.placement && onPlacementEdited != null) onPlacementEdited.run();
             }
             @Override public void onStartTrackingTouch(SeekBar bar) { }
             @Override public void onStopTrackingTouch(SeekBar bar) { }
@@ -259,11 +274,34 @@ public final class PropertyModeController {
                 // text-box property: the text group in Advanced, the slider row in Simple
                 if (item.hiddenInSimple != null) item.hiddenInSimple.setVisibility(advanced ? View.VISIBLE : View.GONE);
                 item.companion.setVisibility(advanced ? View.GONE : View.VISIBLE);
+                moveDiamond(item);
             } else {
                 for (View v : item.hiddenInAdvanced) v.setVisibility(advanced ? View.GONE : View.VISIBLE);
                 item.companion.setVisibility(advanced ? View.VISIBLE : View.GONE);
             }
         }
+    }
+
+    /** The keyframe diamond sits after the text box in Advanced and at the end of the slider row in Simple. */
+    private void moveDiamond(Item item) {
+        if (item.diamond == null || !(item.diamond.getParent() instanceof ViewGroup)) return;
+        ViewGroup to = (ViewGroup) (advanced ? item.field.getParent() : item.companion);
+        if (item.diamond.getParent() == to) return;
+        ((ViewGroup) item.diamond.getParent()).removeView(item.diamond);
+        to.addView(item.diamond, advanced ? to.indexOfChild(item.field) + 1 : to.getChildCount());
+    }
+
+    /** A perspective corner stops where the picture couldn't be drawn any more; any other value stays as it is. */
+    private float drawable(Item item, float v) {
+        for (int i = 0; i < corners.length; i++) {
+            if (corners[i] != item) continue;
+            float[] from = new float[8];
+            for (int k = 0; k < 8; k++) from[k] = corners[k] == item ? item.lastValue : corners[k].value();
+            float[] to = from.clone();
+            to[i] = v;
+            return Perspective.limit(from, to)[i];
+        }
+        return v;
     }
 
     /** A box was left / confirmed: the other mirrors it; Scale X / Y keep their ratio while Uniform scale is on. */
@@ -272,12 +310,16 @@ public final class PropertyModeController {
         float v;
         if (item.field != null) {
             v = item.value();
+            float allowed = drawable(item, v);
+            if (allowed != v) { v = allowed; item.setValue(v); }
         } else {
             try { v = Float.parseFloat(item.companionField.getText().toString().trim().replace(',', '.')); } catch (NumberFormatException e) { return; }
             if (item.seekbar != null) item.seekbar.setProgress(v);
         }
+        boolean moved = Math.abs(v - item.lastValue) > 1e-6f;
         committed(item, v);
         sync();
+        if (moved && item.placement && onPlacementEdited != null) onPlacementEdited.run();
     }
 
     private void committed(Item item, float newValue) {

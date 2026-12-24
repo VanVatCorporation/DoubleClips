@@ -95,6 +95,7 @@ public final class PreviewGizmoView extends View {
     /** Edge handles only appear when the edge is at least this long on screen (they'd sit on the corners otherwise). */
     private static final float EDGE_MIN_DP = 64f;
     private static final float EDGE_HIT_DP = 20f;
+    private static final float PIVOT_HIT_DP = 16f;
     private static final float EDGE_PILL_LENGTH_DP = 20f;
     private static final float EDGE_PILL_THICKNESS_DP = 7f;
     /** Snapping pulls within this many SCREEN dp, so it feels the same at any preview zoom. */
@@ -275,10 +276,6 @@ public final class PreviewGizmoView extends View {
         canvas.drawPath(path, light);
 
         if (mode != Mode.NONE) drawGuides(canvas);
-        if (kind == GizmoMode.PIVOT) {
-            drawPivot(canvas, pivotOnScreen(clip, p));
-            return;
-        }
         if (kind == GizmoMode.PERSPECTIVE) {
             drawEdgePills(canvas, s);
             for (int i = 0; i < 4; i++) {
@@ -287,6 +284,7 @@ public final class PreviewGizmoView extends View {
             }
             light.setColor(plainLine);
             fill.setColor(plainFill);
+            drawPivot(canvas, pivotOnScreen(clip, p));
             return;
         }
 
@@ -304,6 +302,7 @@ public final class PreviewGizmoView extends View {
         }
         canvas.drawCircle(h[0], h[1], r * 1.15f, fill);
         canvas.drawCircle(h[0], h[1], r * 1.15f, ring);
+        drawPivot(canvas, pivotOnScreen(clip, p));
     }
 
     /** The pivot on the overlay, or null for a clip without a box. */
@@ -585,7 +584,7 @@ public final class PreviewGizmoView extends View {
         if (mode == Mode.CORNERS) {
             int corner = draggedHandle < H_TOP ? draggedHandle : draggedHandle - H_TOP;
             float[] c = v.perspective();
-            host.showInfo(String.format(Locale.US, "Perspective: %+.1f%% | %+.1f%%", c[corner * 2] * 100, c[corner * 2 + 1] * 100));
+            host.showInfo(String.format(Locale.US, "Perspective X: %.2f | Y: %.2f", c[corner * 2], c[corner * 2 + 1]));
         } else host.showInfo(String.format(Locale.US, "Pos X: %.0f | Pos Y: %.0f\nScale X: %.2f | Scale Y: %.2f | Rot: %.1f",
                 v.valuePosX, v.valuePosY, v.valueScaleX, v.valueScaleY, v.valueRot));
         invalidate();
@@ -1014,7 +1013,20 @@ public final class PreviewGizmoView extends View {
         return hits;
     }
 
-    /** Which handle of {@code clip} is under an overlay point: 0-3 a corner, 4-7 an edge, HANDLE_ROTATE, or -1. Nearest wins. */
+    /** How near the pivot a finger takes it: less in a small box, so that there is room to move the clip, and less on top of a corner or edge handle. */
+    private double pivotReach(float[] s, float[] pivot) {
+        double full = PIVOT_HIT_DP * density, reach = full;
+        boolean onHandle = false;
+        for (int i = 0; i < 4; i++) {
+            int j = (i + 1) % 4;
+            reach = Math.min(reach, Math.hypot(s[j * 2] - s[i * 2], s[j * 2 + 1] - s[i * 2 + 1]) * 0.15);
+            if (Math.hypot(s[i * 2] - pivot[0], s[i * 2 + 1] - pivot[1]) < full
+                    || Math.hypot((s[i * 2] + s[j * 2]) / 2 - pivot[0], (s[i * 2 + 1] + s[j * 2 + 1]) / 2 - pivot[1]) < full) onHandle = true;
+        }
+        return onHandle ? reach / 2 : reach;
+    }
+
+    /** Which handle of {@code clip} is under an overlay point: 0-3 a corner, 4-7 an edge, HANDLE_ROTATE, HANDLE_PIVOT, or -1. The pivot first, then the nearest. */
     private int handleAt(Clip clip, float ox, float oy) {
         double[] quad = quadFor(clip, resolve(clip, host.currentTime()));
         if (quad == null) return -1;
@@ -1023,10 +1035,8 @@ public final class PreviewGizmoView extends View {
         int best = -1;
         double bestDist = hit;
         GizmoMode kind = GizmoMode.of(clip);
-        if (kind == GizmoMode.PIVOT) {
-            float[] at = pivotOnScreen(clip, resolve(clip, host.currentTime()));
-            return at != null && Math.hypot(ox - at[0], oy - at[1]) <= hit ? HANDLE_PIVOT : -1;
-        }
+        float[] pivot = pivotOnScreen(clip, resolve(clip, host.currentTime()));
+        if (pivot != null && Math.hypot(ox - pivot[0], oy - pivot[1]) <= pivotReach(s, pivot)) return HANDLE_PIVOT;
         float[] h = rotateHandle(s);
         double d = Math.hypot(ox - h[0], oy - h[1]);
         if (kind == GizmoMode.BOX && d <= bestDist) { bestDist = d; best = HANDLE_ROTATE; }

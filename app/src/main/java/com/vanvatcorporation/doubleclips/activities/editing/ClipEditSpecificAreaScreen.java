@@ -134,20 +134,74 @@ public class ClipEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         setSectionKeyMode(section, KeyMode.OFF, true);
     }
 
-    /** What the handles on the preview do (box, perspective, pivot) and the perspective's reset. A clip without a picture has neither. */
+    private static final int[] CORNERS = {R.string.corner_top_left, R.string.corner_top_right, R.string.corner_bottom_right, R.string.corner_bottom_left};
+    /** How far the corners TL, TR, BR, BL are pulled: X and Y of each, in the order of ValueType.PERSPECTIVE. */
+    public final EditText[] perspectiveFields = new EditText[8];
+    private TextView perspectiveReset;
+
+    /** The Perspective section: its title with diamond and reset, then a row "corner   X __ Y __" for each corner. */
+    private void buildPerspectiveRows() {
+        LinearLayout column = findViewById(R.id.perspectiveRows);
+        TypedArray a = getContext().obtainStyledAttributes(new int[]{android.R.attr.textColorPrimary, android.R.attr.textColorSecondary});
+        ColorStateList primary = a.getColorStateList(0), secondary = a.getColorStateList(1);
+        a.recycle();
+        for (int corner = 0; corner < 4; corner++) {
+            RelativeLayout row = new RelativeLayout(getContext());
+            row.setPadding(dp(16), 0, dp(16), 0);
+            TextView name = new TextView(getContext());
+            name.setText(CORNERS[corner]);
+            name.setTextSize(15);
+            name.setTextColor(primary);
+            RelativeLayout.LayoutParams start = new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            start.addRule(RelativeLayout.CENTER_VERTICAL);
+            row.addView(name, start);
+            LinearLayout pair = new LinearLayout(getContext());
+            pair.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            for (int axis = 0; axis < 2; axis++) {
+                TextView letter = new TextView(getContext());
+                letter.setText(axis == 0 ? "X " : "Y ");
+                letter.setTextSize(13);
+                letter.setTextColor(secondary);
+                pair.addView(letter);
+                EditText field = new EditText(getContext());
+                field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+                field.setBackground(null);
+                field.setGravity(android.view.Gravity.CENTER);
+                field.setHint("0.0");
+                field.setTextSize(14);
+                field.setTextColor(secondary);
+                field.setSingleLine(true);
+                pair.addView(field, new LinearLayout.LayoutParams(dp(56), ViewGroup.LayoutParams.WRAP_CONTENT));
+                perspectiveFields[corner * 2 + axis] = field;
+            }
+            RelativeLayout.LayoutParams end = new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            end.addRule(RelativeLayout.ALIGN_PARENT_END);
+            end.addRule(RelativeLayout.CENTER_VERTICAL);
+            row.addView(pair, end);
+            column.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
+        }
+    }
+
+    /** "Top left X"... for the sliders and the diamonds. */
+    String cornerLabel(int index) {
+        return getContext().getString(CORNERS[index / 2]) + (index % 2 == 0 ? " X" : " Y");
+    }
+
+    /** What the handles on the preview do (box or perspective), and the perspective's reset. A clip without a picture has neither. */
     public void showGizmoMode(com.vanvatcorporation.doubleclips.impl.GizmoMode mode, boolean hasPicture,
                               java.util.function.Consumer<com.vanvatcorporation.doubleclips.impl.GizmoMode> onMode, Runnable onReset) {
         android.widget.RadioGroup group = findViewById(R.id.gizmoModeGroup);
         View row = (View) group.getParent();
         row.setVisibility(hasPicture ? View.VISIBLE : View.GONE);
-        if (sectionDiamonds[SECTION_PERSPECTIVE] != null) ((View) sectionDiamonds[SECTION_PERSPECTIVE].getParent()).setVisibility(row.getVisibility());
-        final int[] ids = {R.id.gizmoModeBox, R.id.gizmoModePerspective, R.id.gizmoModePivot};
+        findViewById(R.id.gizmoPivotHint).setVisibility(row.getVisibility());
+        findViewById(R.id.perspectiveRows).setVisibility(row.getVisibility());
+        final int[] ids = {R.id.gizmoModeBox, R.id.gizmoModePerspective};
         group.setOnCheckedChangeListener(null);
         group.check(ids[mode.ordinal()]);
         group.setOnCheckedChangeListener((g, checked) -> {
             for (int i = 0; i < ids.length; i++) if (ids[i] == checked) onMode.accept(com.vanvatcorporation.doubleclips.impl.GizmoMode.values()[i]);
         });
-        findViewById(R.id.perspectiveResetButton).setOnClickListener(v -> onReset.run());
+        perspectiveReset.setOnClickListener(v -> onReset.run());
     }
 
     /** Shows the diamond of a section: filled = every property has a key at the playhead, half = some are animated. */
@@ -276,10 +330,17 @@ public class ClipEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
 
 
 
+        buildPerspectiveRows();
         installKeyDiamonds();
         insertSectionHeader(SECTION_TRANSFORM, R.string.section_transform, findViewById(R.id.positionText));
         insertSectionHeader(SECTION_COLOR, R.string.section_color_effects, findViewById(R.id.opacityText));
-        insertSectionHeader(SECTION_PERSPECTIVE, R.string.perspective, findViewById(R.id.gizmoModeGroup));
+        insertSectionHeader(SECTION_PERSPECTIVE, R.string.perspective, ((ViewGroup) ((ViewGroup) findViewById(R.id.perspectiveRows)).getChildAt(0)).getChildAt(0));
+        perspectiveReset = new TextView(getContext());
+        perspectiveReset.setText(R.string.reset);
+        perspectiveReset.setTextSize(13);
+        perspectiveReset.setTextColor(getContext().getColor(R.color.ios_blue));
+        perspectiveReset.setPadding(dp(8), dp(8), dp(8), dp(8));
+        ((LinearLayout) sectionDiamonds[SECTION_PERSPECTIVE].getParent()).addView(perspectiveReset, 1);
         modeController = new PropertyModeController(this);
 
         // Clear focus after edit
@@ -294,6 +355,7 @@ public class ClipEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             scaleYField.clearFocus();
             if (pivotXField != null) pivotXField.clearFocus();
             if (pivotYField != null) pivotYField.clearFocus();
+            for (EditText field : perspectiveFields) field.clearFocus();
             hueField.clearFocus();
             volumeField.clearFocus();
             additionFFmpegCommandField.clearFocus();
@@ -332,6 +394,7 @@ public class ClipEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         insertKeyDiamond(EditingActivity.VideoProperties.ValueType.ScaleY, scaleYField);
         insertKeyDiamond(EditingActivity.VideoProperties.ValueType.PivotX, pivotXField);
         insertKeyDiamond(EditingActivity.VideoProperties.ValueType.PivotY, pivotYField);
+        for (int i = 0; i < perspectiveFields.length; i++) insertKeyDiamond(EditingActivity.VideoProperties.ValueType.PERSPECTIVE[i], perspectiveFields[i]);
         insertKeyDiamond(EditingActivity.VideoProperties.ValueType.Volume, volumeField);
         insertKeyDiamond(EditingActivity.VideoProperties.ValueType.Hue, hueField);
         insertKeyDiamond(EditingActivity.VideoProperties.ValueType.Opacity, findViewById(R.id.opacityResetButton));
@@ -381,6 +444,9 @@ public class ClipEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         keyDiamonds.put(type, diamond);
         setKeyMode(type, KeyMode.OFF, true);
     }
+
+    /** The diamond of one property (it moves between the text box and the slider with the Simple / Advanced switch), or null. */
+    View keyDiamond(EditingActivity.VideoProperties.ValueType type) { return keyDiamonds.get(type); }
 
     /** Shows the diamond of one property; {@code enabled} is false while the playhead is outside the clip. */
     public void setKeyMode(EditingActivity.VideoProperties.ValueType type, KeyMode mode, boolean enabled) {

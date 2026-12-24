@@ -3211,6 +3211,7 @@ public class EditingActivity extends AppCompatActivityImpl {
                 com.vanvatcorporation.doubleclips.impl.GizmoMode.set(selectedClip, mode);
                 if (timelineRenderer != null) timelineRenderer.refreshGizmo();
             }, this::onResetPerspective);
+            clipEditSpecificAreaScreen.modeController.onPlacementEdited = this::onSheetPlacementEdited;
             populateSheetProperties();
 
             clipEditSpecificAreaScreen.additionFFmpegCommandField.setText(selectedClip.additionalFFmpegCommand);
@@ -5324,6 +5325,8 @@ public class EditingActivity extends AppCompatActivityImpl {
             case ScaleY: return ParserHelper.TryParse(sheet.scaleYField.getText().toString(), fallback);
             case PivotX: return ParserHelper.TryParse(sheet.pivotXField.getText().toString(), fallback);
             case PivotY: return ParserHelper.TryParse(sheet.pivotYField.getText().toString(), fallback);
+            case PerspX0: case PerspY0: case PerspX1: case PerspY1: case PerspX2: case PerspY2: case PerspX3: case PerspY3:
+                return ParserHelper.TryParse(sheet.perspectiveFields[type.ordinal() - VideoProperties.ValueType.PerspX0.ordinal()].getText().toString(), fallback);
             case Hue: return ParserHelper.TryParse(sheet.hueField.getText().toString(), fallback);
             case Volume: return ParserHelper.TryParse(sheet.volumeField.getText().toString(), fallback);
             case Opacity: return clampSheetValue(type, sheet.opacitySeekbar.getProgressFloat());
@@ -5348,7 +5351,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         Keyframe keyframeHere = clip.keyframes.keyframeAtLocal(local); // before any edit can add one
         boolean changed = false;
         boolean speedChanged = false;
-        for (VideoProperties.ValueType type : VideoProperties.ValueType.CHANNELS) {
+        for (VideoProperties.ValueType type : VideoProperties.ValueType.SHEET) {
             float current = clampSheetValue(type, clip.keyframes.getValueAtTime(clip, currentTime, type));
             float edited = readSheetValue(type, current);
             if (Math.abs(edited - current) <= KeyframeChannels.SAME_VALUE_TOLERANCE) continue;
@@ -5884,6 +5887,14 @@ public class EditingActivity extends AppCompatActivityImpl {
         }
         commitKeyframeEdit("Reset perspective", clip, before);
         sheetBefore = KeyframeSnapshot.of(clip);
+        populateSheetProperties();
+        if (timelineRenderer != null) { timelineRenderer.renderNow(currentTime); timelineRenderer.refreshGizmo(); }
+    }
+
+    /** A slider or box of the sheet moved, scaled, turned or bent the clip: the preview follows (still one undo step when the sheet closes). */
+    private void onSheetPlacementEdited() {
+        if (!sheetShows(selectedClip) || !applySheetProperties()) return;
+        refreshSheetDiamonds();
         if (timelineRenderer != null) { timelineRenderer.renderNow(currentTime); timelineRenderer.refreshGizmo(); }
     }
 
@@ -5893,9 +5904,8 @@ public class EditingActivity extends AppCompatActivityImpl {
         if (clip == null) return;
         ClipEditSpecificAreaScreen sheet = clipEditSpecificAreaScreen;
         float local = sheetLocalTime();
-        boolean inside = sheetPlayheadInsideClip();
         populateAnimStrength();
-        for (VideoProperties.ValueType type : VideoProperties.ValueType.CHANNELS) {
+        for (VideoProperties.ValueType type : VideoProperties.ValueType.SHEET) {
             float value = clip.keyframes.getValueAtTime(clip, currentTime, type);
             switch (type) {
                 case PosX: sheet.positionXField.setText(String.valueOf(value)); break;
@@ -5903,8 +5913,10 @@ public class EditingActivity extends AppCompatActivityImpl {
                 case Rot: sheet.rotationField.setText(String.valueOf(value)); break;
                 case ScaleX: sheet.scaleXField.setText(String.valueOf(value)); break;
                 case ScaleY: sheet.scaleYField.setText(String.valueOf(value)); break;
-                case PivotX: sheet.pivotXField.setText(String.valueOf(value)); break;
-                case PivotY: sheet.pivotYField.setText(String.valueOf(value)); break;
+                case PivotX: sheet.pivotXField.setText(multiText(value)); break;
+                case PivotY: sheet.pivotYField.setText(multiText(value)); break;
+                case PerspX0: case PerspY0: case PerspX1: case PerspY1: case PerspX2: case PerspY2: case PerspX3: case PerspY3:
+                    sheet.perspectiveFields[type.ordinal() - VideoProperties.ValueType.PerspX0.ordinal()].setText(multiText(value)); break;   // two decimals: the handles give long ones
                 case Hue: sheet.hueField.setText(String.valueOf(value)); break;
                 case Volume: sheet.volumeField.setText(String.valueOf(value)); break;
                 case Opacity: sheet.opacitySeekbar.setProgress(value); break;
@@ -5914,12 +5926,25 @@ public class EditingActivity extends AppCompatActivityImpl {
                 case Temperature: sheet.temperatureSeekbar.setProgress(value); break;
                 default: break;
             }
-            ClipEditSpecificAreaScreen.KeyMode mode = !clip.keyframes.isAnimated(type) ? ClipEditSpecificAreaScreen.KeyMode.OFF
-                    : (clip.keyframes.keyframeIndex(local, type) >= 0 ? ClipEditSpecificAreaScreen.KeyMode.ON_KEY
-                    : ClipEditSpecificAreaScreen.KeyMode.ANIMATED);
-            sheet.setKeyMode(type, mode, inside);
         }
         if (sheet.modeController != null) sheet.modeController.sync();
+        refreshSheetDiamonds();
+        Keyframe here = clip.keyframes.keyframeAtLocal(local);
+        if (here != null) sheet.easingPicker.setEasing(here.easing);
+    }
+
+    /** The diamonds of the open sheet at the playhead: one per property and one per section. */
+    private void refreshSheetDiamonds() {
+        Clip clip = selectedClip;
+        if (clip == null) return;
+        ClipEditSpecificAreaScreen sheet = clipEditSpecificAreaScreen;
+        float local = sheetLocalTime();
+        boolean inside = sheetPlayheadInsideClip();
+        for (VideoProperties.ValueType type : VideoProperties.ValueType.SHEET) {
+            sheet.setKeyMode(type, !clip.keyframes.isAnimated(type) ? ClipEditSpecificAreaScreen.KeyMode.OFF
+                    : (clip.keyframes.keyframeIndex(local, type) >= 0 ? ClipEditSpecificAreaScreen.KeyMode.ON_KEY
+                    : ClipEditSpecificAreaScreen.KeyMode.ANIMATED), inside);
+        }
         for (int section = 0; section < 3; section++) {
             boolean any = false, all = true;
             for (VideoProperties.ValueType t : sectionTypes(section)) {
@@ -5929,8 +5954,6 @@ public class EditingActivity extends AppCompatActivityImpl {
             sheet.setSectionKeyMode(section, all ? ClipEditSpecificAreaScreen.KeyMode.ON_KEY
                     : any ? ClipEditSpecificAreaScreen.KeyMode.ANIMATED : ClipEditSpecificAreaScreen.KeyMode.OFF, inside);
         }
-        Keyframe here = clip.keyframes.keyframeAtLocal(local);
-        if (here != null) sheet.easingPicker.setEasing(here.easing);
     }
 
     // ---- effect strength keyframes (K2) ---------------------------------------------------
@@ -6154,6 +6177,14 @@ public class EditingActivity extends AppCompatActivityImpl {
             case ScaleY: return VideoProperties.ValueType.ScaleX;
             case PivotX: return VideoProperties.ValueType.PivotY;
             case PivotY: return VideoProperties.ValueType.PivotX;
+            case PerspX0: return VideoProperties.ValueType.PerspY0;
+            case PerspY0: return VideoProperties.ValueType.PerspX0;
+            case PerspX1: return VideoProperties.ValueType.PerspY1;
+            case PerspY1: return VideoProperties.ValueType.PerspX1;
+            case PerspX2: return VideoProperties.ValueType.PerspY2;
+            case PerspY2: return VideoProperties.ValueType.PerspX2;
+            case PerspX3: return VideoProperties.ValueType.PerspY3;
+            case PerspY3: return VideoProperties.ValueType.PerspX3;
             default: return null;
         }
     }
@@ -10828,6 +10859,9 @@ frameRate = 60;
             public static final ValueType[] CHANNELS = {
                     PosX, PosY, Rot, ScaleX, ScaleY, PivotX, PivotY, Opacity, Speed, Volume, Hue, Saturation, Brightness, Temperature
             };
+
+            /** What the clip sheet has a row for. */
+            public static final ValueType[] SHEET = java.util.stream.Stream.concat(java.util.Arrays.stream(CHANNELS), java.util.Arrays.stream(PERSPECTIVE)).toArray(ValueType[]::new);
 
             /** The name a keyframe's {@code channels} list uses for this property ("posX", "scaleY"...): iOS's raw values. */
             public String channelName() {

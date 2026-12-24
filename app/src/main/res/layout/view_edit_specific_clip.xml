@@ -687,14 +687,22 @@
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
                     android:minHeight="52dp"
-                    android:orientation="horizontal"
+                    android:orientation="vertical"
+                    android:paddingTop="8dp"
                     android:paddingHorizontal="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="12dp"
+                        android:text="@string/gizmo_handles"
+                        android:textColor="?android:attr/textColorPrimary"
+                        android:textSize="15sp" />
 
                     <RadioGroup
                         android:id="@+id/gizmoModeGroup"
-                        android:layout_width="0dp"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
                         android:contentDescription="@string/gizmo_handles"
                         android:orientation="horizontal">
 
@@ -713,26 +721,25 @@
                             android:layout_marginEnd="8dp"
                             android:text="@string/perspective"
                             android:textSize="13sp" />
-
-                        <RadioButton
-                            android:id="@+id/gizmoModePivot"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginEnd="8dp"
-                            android:text="@string/pivot"
-                            android:textSize="13sp" />
                     </RadioGroup>
-
-                    <TextView
-                        android:id="@+id/perspectiveResetButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:background="?attr/selectableItemBackgroundBorderless"
-                        android:padding="8dp"
-                        android:text="@string/reset"
-                        android:textColor="@color/ios_blue"
-                        android:textSize="13sp" />
                 </LinearLayout>
+
+                <TextView
+                    android:id="@+id/gizmoPivotHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingHorizontal="16dp"
+                    android:paddingBottom="8dp"
+                    android:text="@string/gizmo_pivot_hint"
+                    android:textColor="?android:attr/textColorSecondary"
+                    android:textSize="12sp" />
+
+                <!-- Perspective: one row per corner, filled in by ClipEditSpecificAreaScreen -->
+                <LinearLayout
+                    android:id="@+id/perspectiveRows"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
 
                 <View
                     android:layout_width="match_parent"
