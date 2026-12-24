@@ -3,10 +3,15 @@ package com.vanvatcorporation.doubleclips;
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Bundle;
+import android.text.Html;
+import android.text.method.LinkMovementMethod;
+import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.preference.PreferenceManager;
 
+import com.google.ads.mediation.admob.AdMobAdapter;
 import com.google.android.gms.ads.AdError;
 import com.google.android.gms.ads.AdRequest;
 import com.google.android.gms.ads.FullScreenContentCallback;
@@ -16,6 +21,7 @@ import com.google.android.gms.ads.interstitial.InterstitialAd;
 import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback;
 import com.google.android.gms.ads.rewarded.RewardedAd;
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
+import com.vanvatcorporation.doubleclips.dynamiclibs.auth.OpenEditzTerms;
 import com.vanvatcorporation.doubleclips.popups.AdsConsentPopup;
 
 public class AdsHandler {
@@ -129,7 +135,7 @@ public class AdsHandler {
     public static void loadRewardedAds(Context context, Activity activity) {
         RewardedAd.load(context, "ca-app-pub-1708105276845874/6458040635", // Test:
                                                                            // ca-app-pub-3940256099942544/5224354917
-                new AdRequest.Builder().build(), new RewardedAdLoadCallback() {
+                buildAdRequest(context), new RewardedAdLoadCallback() {
                     @Override
                     public void onAdLoaded(@NonNull RewardedAd rewardedAd) {
                         mRewardedAd = rewardedAd;
@@ -148,7 +154,7 @@ public class AdsHandler {
     public static void loadInterstitialAd(Context context, Activity activity) {
         InterstitialAd.load(context,
                 "ca-app-pub-1708105276845874/3681324746", // Test: ca-app-pub-3940256099942544/1033173712
-                new AdRequest.Builder().build(),
+                buildAdRequest(context),
                 new InterstitialAdLoadCallback() {
                     @Override
                     public void onAdLoaded(@NonNull InterstitialAd interstitialAd) {
@@ -225,6 +231,9 @@ public class AdsHandler {
         boolean adsAllowed = prefs.getBoolean("ads_popup", true);
         if (!adsAllowed)
             return;
+        // No ad request (and so no device data to Google) until the user has made the ad-data choice.
+        if (adDataChoice(context) == null)
+            return;
 
         AdsHandler.loadRewardedAds(context, activity);
         AdsHandler.loadInterstitialAd(context, activity);
@@ -236,7 +245,63 @@ public class AdsHandler {
         if (!adsAllowed)
             return;
 
+        // The SDK starts only after the user chose what ad data may be used (Law 91/2025/QH15 Art. 28(8)): asked once, changeable in Settings.
+        if (adDataChoice(context) == null) {
+            askAdDataChoice(activity, () -> MobileAds.initialize(context, initializationStatus -> loadBothAds(context, activity)));
+            return;
+        }
         MobileAds.initialize(context, initializationStatus -> loadBothAds(context, activity));
+    }
+
+    // ─── Ad data consent ───────────────────────────────────────────────────────
+
+    /** Preference (default prefs, also the ListPreference in Settings): "granted", "denied", or absent when not asked yet. */
+    public static final String KEY_AD_DATA = "ads_personalization";
+    public static final String AD_DATA_GRANTED = "granted";
+    public static final String AD_DATA_DENIED = "denied";
+
+    /** The user's choice, or null when they have not been asked yet. */
+    public static String adDataChoice(Context context) {
+        String v = PreferenceManager.getDefaultSharedPreferences(context).getString(KEY_AD_DATA, null);
+        return AD_DATA_GRANTED.equals(v) || AD_DATA_DENIED.equals(v) ? v : null;
+    }
+
+    /**
+     * Every ad request: personalised only when the user said yes. Otherwise "npa=1", which tells Google to serve
+     * non-personalised ads (no targeting by the user's past behaviour).
+     */
+    private static AdRequest buildAdRequest(Context context) {
+        AdRequest.Builder builder = new AdRequest.Builder();
+        if (!AD_DATA_GRANTED.equals(adDataChoice(context))) {
+            Bundle extras = new Bundle();
+            extras.putString("npa", "1");
+            builder.addNetworkExtrasBundle(AdMobAdapter.class, extras);
+        }
+        return builder.build();
+    }
+
+    /**
+     * Asks, once, whether Google may use the user's data to personalise ads. The two answers are equal buttons and neither is
+     * pre-selected; either one keeps the app fully usable. {@code then} runs after an answer.
+     */
+    public static void askAdDataChoice(Activity activity, Runnable then) {
+        if (activity == null || activity.isFinishing()) return;
+        String policy = OpenEditzTerms.pageUrl(activity, "privacy");
+        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(activity)
+                .setTitle(R.string.ads_data_title)
+                .setMessage(Html.fromHtml(activity.getString(R.string.ads_data_body, policy), Html.FROM_HTML_MODE_LEGACY))
+                .setPositiveButton(R.string.ads_data_allow, (d, w) -> saveAdDataChoice(activity, AD_DATA_GRANTED, then))
+                .setNegativeButton(R.string.ads_data_deny, (d, w) -> saveAdDataChoice(activity, AD_DATA_DENIED, then))
+                .setCancelable(false)
+                .create();
+        dialog.show();
+        TextView message = dialog.findViewById(android.R.id.message);
+        if (message != null) message.setMovementMethod(LinkMovementMethod.getInstance());
+    }
+
+    private static void saveAdDataChoice(Context context, String value, Runnable then) {
+        PreferenceManager.getDefaultSharedPreferences(context).edit().putString(KEY_AD_DATA, value).apply();
+        if (then != null) then.run();
     }
 
     // ─── Thank-you popup ───────────────────────────────────────────────────────

@@ -339,6 +339,15 @@
     <string name="terms_of_service">Điều khoản dịch vụ</string>
     <string name="privacy_policy">Chính sách quyền riêng tư</string>
     <string name="login_success">Đăng nhập thành công!</string>
+    <string name="login_failed">Đăng nhập không thành công (%1$d). Vui lòng thử lại.</string>
+    <string name="two_factor_title">Xác thực 2 bước</string>
+    <string name="two_factor_message">Nhập mã 6 số từ ứng dụng xác thực, mã đã gửi qua email hoặc mã khôi phục.</string>
+    <string name="two_factor_code">Mã xác thực</string>
+    <string name="two_factor_verify">Xác nhận</string>
+    <string name="two_factor_email">Gửi mã qua email</string>
+    <string name="two_factor_back">Quay lại đăng nhập</string>
+    <string name="two_factor_code_missing">Vui lòng nhập mã.</string>
+    <string name="two_factor_expired">Đã hết thời gian nhập mã. Vui lòng đăng nhập lại.</string>
     <string name="cancelling">Đang hủy...</string>
     <string name="clips_already_using_this_style_kee">Các clip đang dùng kiểu này vẫn giữ nguyên giao diện.</string>
     <string name="error">Lỗi</string>
@@ -753,6 +762,17 @@
     <string name="live_trouble_disk">Ổ đĩa của người chia sẻ đã đầy: chưa gửi được %1$s.</string>
     <string name="live_trouble_access">Chưa gửi %1$s: bạn chỉ có thể xem dự án này.</string>
     <string name="live_trouble_lost">Không truyền được %1$s. Sẽ thử lại khi có lại kết nối.</string>
+
+    <!-- Ad data consent (AdsHandler.askAdDataChoice, Settings) -->
+    <string name="ads_data_title">Quảng cáo và dữ liệu của bạn</string>
+    <string name="ads_data_body"><![CDATA[DoubleClips miễn phí và hiển thị quảng cáo từ Google AdMob. Google có thể dùng mã quảng cáo của thiết bị và cách bạn dùng ứng dụng để hiển thị quảng cáo phù hợp với bạn (quảng cáo cá nhân hóa). Bạn cũng có thể chọn quảng cáo không dựa trên dữ liệu của bạn. Dù chọn cách nào, ứng dụng vẫn hoạt động như nhau, và bạn có thể đổi lại bất kỳ lúc nào trong Cài đặt. Xem <a href="%1$s">Chính sách bảo mật</a>.]]></string>
+    <string name="ads_data_allow">Cho phép quảng cáo cá nhân hóa</string>
+    <string name="ads_data_deny">Chỉ quảng cáo không cá nhân hóa</string>
+    <string name="ads_data_setting">Quảng cáo và dữ liệu của bạn</string>
+    <string-array name="ads_data_entries">
+        <item>Cho phép quảng cáo cá nhân hóa</item>
+        <item>Chỉ quảng cáo không cá nhân hóa</item>
+    </string-array>
 
     <!-- Speed curve, smooth slow-mo, velocity effects -->
     <string name="speed_short">Tốc độ</string>

@@ -1,7 +1,12 @@
 package com.vanvatcorporation.doubleclips.dynamiclibs.auth;
 
+import com.google.gson.annotations.SerializedName;
+
+// The release build (R8) drops or renames fields without @SerializedName, and then nothing is sent or read.
 public class LoginRequest {
+    @SerializedName("email")
     private String email;
+    @SerializedName("password")
     private String password;
 
     public LoginRequest(String email, String password) {

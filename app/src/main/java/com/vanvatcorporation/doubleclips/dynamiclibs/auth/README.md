@@ -30,8 +30,10 @@ Use the `AuthRepository` singleton to perform authentication operations.
 
 ### Login
 ```java
-AuthRepository.getInstance(context).login("email@example.com", "password", new AuthRepository.AuthCallback<User>() { ... });
+AuthRepository.getInstance(context).login("email@example.com", "password", new AuthRepository.LoginCallback() { ... });
 ```
+
+When `onTwoFactorRequired` is called, ask for the code and call `verifyTwoFactor(code, ...)`; `requestEmailOtp(...)` emails one.
 
 ### Google Login
 ```java

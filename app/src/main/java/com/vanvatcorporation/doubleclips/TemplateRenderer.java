@@ -75,8 +75,8 @@ public final class TemplateRenderer {
     }
 
     public static Prepared prepare(Context context, TemplateAreaScreen.TemplateData template, List<TemplateSlotModel.Slot> slots,
-                                   EditingActivity.VideoSettings settings, Log log) throws RenderError {
-        return prepareIn(context, context.getCacheDir(), template, slots, settings, log);
+                                   TemplateContent content, EditingActivity.VideoSettings settings, Log log) throws RenderError {
+        return prepareIn(context, context.getCacheDir(), template, slots, content, settings, log);
     }
 
     /**
@@ -84,10 +84,10 @@ public final class TemplateRenderer {
      * saved with its timeline and settings, ready to open in the editor. The caller must NOT {@link #cleanup} it.
      */
     public static Prepared prepareAsProject(Context context, TemplateAreaScreen.TemplateData template, List<TemplateSlotModel.Slot> slots,
-                                            EditingActivity.VideoSettings settings, Log log) throws RenderError {
+                                            TemplateContent content, EditingActivity.VideoSettings settings, Log log) throws RenderError {
         File projects = new File(Constants.DEFAULT_PROJECT_DIRECTORY(context));
         projects.mkdirs();
-        Prepared prepared = prepareIn(context, projects, template, slots, settings, log);
+        Prepared prepared = prepareIn(context, projects, template, slots, content, settings, log);
         try {
             String title = prepared.project.getProjectTitle();
             String safe = title == null ? "" : title.replaceAll("[\\\\/:*?\"<>|]", " ").trim();
@@ -114,7 +114,7 @@ public final class TemplateRenderer {
     }
 
     private static Prepared prepareIn(Context context, File workRoot, TemplateAreaScreen.TemplateData template, List<TemplateSlotModel.Slot> slots,
-                                      EditingActivity.VideoSettings settings, Log log) throws RenderError {
+                                      TemplateContent content, EditingActivity.VideoSettings settings, Log log) throws RenderError {
         // 1. A FRESH timeline (never the one the screen shows: this one gets edited).
         log.log("Loading the template's timeline...");
         TemplateTimelineInfo info;
@@ -127,6 +127,7 @@ public final class TemplateRenderer {
         if (info.slots.size() != slots.size()) {
             throw new RenderError("The template changed: it now has " + info.slots.size() + " replaceable clips, not " + slots.size() + ". Reopen it.");
         }
+        if (!TemplateContentClips.matches(info.timeline, content)) throw new RenderError("The template changed: its texts or sounds are different now. Reopen it.");
 
         File directory = new File(workRoot, RENDER_FOLDER_PREFIX + UUID.randomUUID());
         File clipsDir = new File(directory, Constants.DEFAULT_CLIP_DIRECTORY);
@@ -155,11 +156,25 @@ public final class TemplateRenderer {
                     default: break;
                 }
             }
-            fetchResources(context, cleanNames(needed), template, clipsDir, fontsDir, log);
+            needed = cleanNames(needed);
+            needed.removeAll(TemplateContentClips.replacedFiles(timeline, content));   // a sound the person replaced isn't downloaded
+            fetchResources(context, needed, template, clipsDir, fontsDir, log);
             for (EditingActivity.Clip clip : all) {                      // a text clip's font now lives at Fonts/<name>
                 String font = projectFontOf(clip);
                 if (!font.isEmpty() && clip.textStyle != null) clip.textStyle.fontPath = TextFonts.PROJECT_FONT_DIR + "/" + new File(font).getName();
             }
+
+            // The person's words and sounds.
+            List<String> soundFiles = new ArrayList<>();
+            for (TemplateContent.Sound sound : content.sounds) {
+                String name = null;
+                if (sound.isReplaced()) {
+                    name = "template-sound-" + sound.number + "." + extensionOf(new File(sound.path).getName(), "m4a");
+                    copy(new File(sound.path), new File(clipsDir, name));
+                }
+                soundFiles.add(name);
+            }
+            Set<String> measure = TemplateContentClips.apply(timeline, content, soundFiles, settings.getFrameRate());
 
             // 3. The user's media into the replaceable clips.
             final boolean stretch = settings.isStretchToFull();
@@ -226,7 +241,7 @@ public final class TemplateRenderer {
                     System.currentTimeMillis(), 0, (long) (timeline.duration * 1000));
             List<EditingActivity.Clip> placed = new ArrayList<>();             // the short-video pieces included
             for (EditingActivity.Track track : timeline.tracks) if (track.clips != null) placed.addAll(track.clips);
-            processMedia(context, placed, project, log);
+            processMedia(context, placed, measure, project, log);
             log.log("Ready to render.");
             return new Prepared(project, timeline, settings, directory);
         } catch (RenderError e) {
@@ -335,7 +350,7 @@ public final class TemplateRenderer {
      * starting over, and what belongs to the clip's start (in animation, fade-in) stays with the first piece, what belongs to its
      * end (out animation, fade-out, transition) goes to the last one.
      */
-    private static void continuePiece(EditingActivity.Clip piece, float offset, int frameRate) {
+    static void continuePiece(EditingActivity.Clip piece, float offset, int frameRate) {
         KeyframeCut.shift(piece, -offset, frameRate);
         KeyframeCut.foldStart(piece, frameRate);
         piece.inAnimation = null;
@@ -343,7 +358,7 @@ public final class TemplateRenderer {
     }
 
     /** {@code next} now ends what {@code before} used to end. */
-    private static void handOverEnd(EditingActivity.Clip before, EditingActivity.Clip next) {
+    static void handOverEnd(EditingActivity.Clip before, EditingActivity.Clip next) {
         next.outAnimation = before.outAnimation;
         next.audioFadeOut = before.audioFadeOut;
         next.endTransition = before.endTransition;
@@ -360,14 +375,16 @@ public final class TemplateRenderer {
      * maker's sound so far. (Reversed copies, noise reduction, voice clean-up and optical flow are made by the export.) What can't
      * be made is logged and the clip renders without it.
      */
-    private static void processMedia(Context context, List<EditingActivity.Clip> clips, MainAreaScreen.ProjectData project, Log log) {
+    private static void processMedia(Context context, List<EditingActivity.Clip> clips, Set<String> measure, MainAreaScreen.ProjectData project, Log log) {
         Map<String, Float> gains = new HashMap<>();
         for (EditingActivity.Clip clip : clips) {
             if (clip.removeBackground && (clip.type == EditingActivity.ClipType.VIDEO || clip.type == EditingActivity.ClipType.IMAGE)
                     && !com.vanvatcorporation.doubleclips.utils.BackgroundRemover.exists(clip, project)) {
                 removeBackground(context, clip, project, log);
             }
-            if (clip.audioNormalize && clip.type == EditingActivity.ClipType.VIDEO && clip.isClipHasAudio && clip.getClipName().startsWith("template-slot-")) {
+            boolean usersVideo = clip.type == EditingActivity.ClipType.VIDEO && clip.isClipHasAudio && clip.getClipName().startsWith("template-slot-");
+            boolean changedSound = clip.type == EditingActivity.ClipType.AUDIO && measure.contains(clip.getClipName());
+            if (clip.audioNormalize && (usersVideo || changedSound)) {
                 // the pieces of a repeated clip start on the same footage: one gain for all of them
                 String key = clip.getClipName() + '|' + (clip.playsBackwards() ? "e" + clip.endClipTrim : "s" + clip.startClipTrim);
                 Float db = gains.get(key);

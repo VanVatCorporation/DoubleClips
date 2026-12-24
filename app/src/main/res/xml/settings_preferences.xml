@@ -25,6 +25,15 @@
             android:key="ads_popup"
             android:title="@string/settings_general_ads_popup" />
 
+        <!-- Whether Google may personalise ads with the user's data (AdsHandler.KEY_AD_DATA). No default: absent = not asked yet. -->
+        <ListPreference
+            app:key="ads_personalization"
+            app:title="@string/ads_data_setting"
+            app:dialogTitle="@string/ads_data_title"
+            app:entries="@array/ads_data_entries"
+            app:entryValues="@array/ads_data_values"
+            app:useSimpleSummaryProvider="true" />
+
         <SwitchPreference
             android:defaultValue="true"
             android:key="early_access_issues_notification"

@@ -53,6 +53,11 @@
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="ca-app-pub-1708105276845874~2243285845" />
 
+        <!-- Google Mobile Ads: no app measurement before MobileAds.initialize, which runs only after the ad-data choice (AdsHandler) -->
+        <meta-data
+            android:name="com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT"
+            android:value="true" />
+
         <meta-data
             android:name="android.content.pm.ATTRIBUTION_TAGS"
             android:value="" />
@@ -114,24 +119,24 @@
         </activity>
         <!-- "Open in OpenEditz" on the web: openeditz://template/<id>, openeditz://asset/<id> (helper/TemplateLink). singleTask: otherwise the link that started the app only brings the app forward when it is tapped again -->
         <activity android:name=".activities.TemplateLinkActivity"
+            android:launchMode="singleTask"
             android:theme="@style/Theme.DoubleClips.Link"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
-            android:launchMode="singleTask"
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="openeditz" android:host="template" />
+                <data android:scheme="openeditz" android:host="asset" />
             </intent-filter>
         </activity>
+        <receiver android:name=".popups.ShareSheet$Chosen"
+            android:exported="false" />
         <activity android:name=".activities.TemplateCollectionActivity"
             android:exported="false">
         </activity>
-                <data android:scheme="openeditz" android:host="asset" />
         <activity android:name=".activities.CreatorActivity"
             android:exported="false">
-        <receiver android:name=".popups.ShareSheet$Chosen"
-            android:exported="false" />
         </activity>
         <activity android:name=".activities.CreatorPeopleActivity"
             android:exported="false">

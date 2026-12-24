@@ -3,7 +3,6 @@ package com.vanvatcorporation.doubleclips.impl;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.DashPathEffect;
-import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.view.HapticFeedbackConstants;
@@ -104,7 +103,7 @@ public final class PreviewGizmoView extends View {
     private enum Mode { NONE, MOVE, SCALE, ROTATE, CORNERS, PIVOT }
 
     private final Host host;
-    private final View canvasView;
+    private final CanvasPaneMapping mapping;
     private final int canvasW, canvasH;
     private final boolean stretch;
     private final int frameRate;
@@ -116,8 +115,6 @@ public final class PreviewGizmoView extends View {
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
-    private final Matrix inverse = new Matrix();
-    private final float[] pt = new float[2];
 
     private final ScaleGestureDetector pinchDetector;
 
@@ -159,9 +156,9 @@ public final class PreviewGizmoView extends View {
     public PreviewGizmoView(Context context, Host host, View canvasView, int canvasW, int canvasH, boolean stretch, int frameRate) {
         super(context);
         this.host = host;
-        this.canvasView = canvasView;
         this.canvasW = Math.max(1, canvasW);
         this.canvasH = Math.max(1, canvasH);
+        this.mapping = new CanvasPaneMapping(canvasView, this, this.canvasW, this.canvasH);
         this.stretch = stretch;
         this.frameRate = frameRate;
         this.trackStage = new com.vanvatcorporation.doubleclips.MotionTrackApply.Stage(this.canvasW, this.canvasH, stretch, frameRate);
@@ -851,10 +848,7 @@ public final class PreviewGizmoView extends View {
 
     /** On-screen pixels per canvas pixel (the preview is scaled to fit its pane). */
     private double screenScale() {
-        float[] v = {1f, 0f};
-        canvasView.getMatrix().mapVectors(v);
-        double d = Math.hypot(v[0], v[1]);
-        return d > 1e-6 ? d : 1;
+        return mapping.scale();
     }
 
     /** The lines a gesture can snap to: the canvas edges and centre, plus every other visible clip's edges and centre. */
@@ -1056,32 +1050,22 @@ public final class PreviewGizmoView extends View {
 
     private float[] overlayCorners(double[] quad) {
         float[] out = new float[8];
-        Matrix m = canvasView.getMatrix();
         for (int i = 0; i < 4; i++) {
-            pt[0] = (float) quad[i * 2];
-            pt[1] = (float) quad[i * 2 + 1];
-            m.mapPoints(pt);
-            out[i * 2] = pt[0] + canvasView.getLeft() - getLeft();
-            out[i * 2 + 1] = pt[1] + canvasView.getTop() - getTop();
+            float[] p = mapping.toOverlay(quad[i * 2], quad[i * 2 + 1]);
+            out[i * 2] = p[0];
+            out[i * 2 + 1] = p[1];
         }
         return out;
     }
 
     /** Canvas pixels -> overlay pixels. */
     private float[] toOverlay(double x, double y) {
-        pt[0] = (float) x;
-        pt[1] = (float) y;
-        canvasView.getMatrix().mapPoints(pt);
-        return new float[]{pt[0] + canvasView.getLeft() - getLeft(), pt[1] + canvasView.getTop() - getTop()};
+        return mapping.toOverlay(x, y);
     }
 
     /** Overlay point -> canvas pixels, or null if the pane's matrix can't be inverted. */
     private float[] toCanvas(float ox, float oy) {
-        Matrix m = canvasView.getMatrix();
-        if (!m.invert(inverse)) return null;
-        float[] p = {ox - canvasView.getLeft() + getLeft(), oy - canvasView.getTop() + getTop()};
-        inverse.mapPoints(p);
-        return p;
+        return mapping.toCanvas(ox, oy);
     }
 
     // ======================================================================

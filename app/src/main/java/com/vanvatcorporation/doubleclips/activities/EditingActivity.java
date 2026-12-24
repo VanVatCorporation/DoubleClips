@@ -1944,6 +1944,10 @@ public class EditingActivity extends AppCompatActivityImpl {
         outerPreviewViewGroup.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> {
             if (r - l != orr - ol || b - t != ob - ot) v.post(this::fitPreviewCanvas);
         });
+        // The selection box and the mask outline are placed from the canvas pane's laid-out size.
+        previewViewGroup.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> {
+            if (timelineRenderer != null) timelineRenderer.refreshGizmo();
+        });
 
         pausedCanvasAlertPanel = findViewById(R.id.pausedCanvasAlertPanel);
         findViewById(R.id.pausedCanvasAlertResumeButton).setOnClickListener(v -> {
@@ -2941,6 +2945,8 @@ public class EditingActivity extends AppCompatActivityImpl {
                 selectedClip.textContent = textEditSpecificAreaScreen.textEditContent.getText().toString();
                 selectedClip.fontSize = ParserHelper.TryParse(textEditSpecificAreaScreen.textSizeContent.getText().toString(), 28f);
                 if (selectedClip.type == ClipType.TEXT) {
+                    selectedClip.setLockedForTemplate(textEditSpecificAreaScreen.templateLockSwitch.isChecked());
+                    selectedClip.allowTemplateStyle = textEditSpecificAreaScreen.templateStyleSwitch.isChecked();
                     textEditSpecificAreaScreen.clipEffectPicker.applyTimingTo(selectedClip);
                     selectedClip.textStyle = textEditSpecificAreaScreen.readStyle(selectedClip.textStyle);
                     textEditSpecificAreaScreen.inAnimationPicker.applyTo(animSlot(selectedClip, true));
@@ -2977,6 +2983,7 @@ public class EditingActivity extends AppCompatActivityImpl {
                 textEditSpecificAreaScreen.textEditContent.setText(selectedClip.textContent);
                 textEditSpecificAreaScreen.textSizeContent.setText(String.valueOf(selectedClip.fontSize));
                 textEditSpecificAreaScreen.showStyle(selectedClip.textStyle);
+                textEditSpecificAreaScreen.showTemplateRights(selectedClip.isLockedForTemplate(), selectedClip.allowTemplateStyle);
                 textEditSpecificAreaScreen.inAnimationPicker.show(animSlot(selectedClip, true));
                 textEditSpecificAreaScreen.outAnimationPicker.show(animSlot(selectedClip, false));
                 populateAnimStrength();
@@ -8722,6 +8729,8 @@ public class EditingActivity extends AppCompatActivityImpl {
         @Expose public Boolean audioAdjustPitch;
         @Expose
         public boolean isLockedForTemplate;    // for VIDEO type
+        /** TEXT: whoever uses this project as a template may also change the text's font and colour (its words can be changed unless it is locked). */
+        @Expose public boolean allowTemplateStyle;
         /**
          * Template group: clips that share one source (the pieces of one split video, one photo used several times) carry the same id
          * ("g1", "g2", ... in order of first appearance; only groups of 2+). Read by the "Use template" screen only, which lets one
@@ -8916,6 +8925,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             this.removeBackgroundShift = clip.removeBackgroundShift;
             this.removeBackgroundSharpness = clip.removeBackgroundSharpness;
             this.isLockedForTemplate = clip.isLockedForTemplate;
+            this.allowTemplateStyle = clip.allowTemplateStyle;
 
             this.additionalFFmpegCommand = clip.additionalFFmpegCommand;
             this.endTransition = clip.endTransition;
@@ -13000,6 +13010,15 @@ frameRate = 60;
             }
         }
 
+        /** The preview was built again, maybe at another canvas size: so is the mask overlay, if there is one. */
+        private void rebuildMaskGizmo() {
+            if (maskGizmo == null) return;
+            boolean editing = maskGizmo.getVisibility() == View.VISIBLE;
+            if (maskGizmo.getParent() instanceof ViewGroup) ((ViewGroup) maskGizmo.getParent()).removeView(maskGizmo);
+            maskGizmo = null;
+            if (editing) setMaskEditing(true);
+        }
+
         private void buildMaskGizmo() {
             if (maskGizmoPane == null || !(maskGizmoPane.getParent() instanceof ViewGroup)
                     || maskGizmoActivity == null || maskGizmoActivity.maskController == null) return;
@@ -13015,7 +13034,7 @@ frameRate = 60;
                     return gizmo == null ? null : gizmo.boxQuad(clip, activity.currentTime);
                 }
             };
-            maskGizmo = new MaskGizmoView(maskGizmoContext, host, activity.maskController, maskGizmoPane);
+            maskGizmo = new MaskGizmoView(maskGizmoContext, host, activity.maskController, maskGizmoPane, canvasW, canvasH);
             ViewGroup outer = (ViewGroup) maskGizmoPane.getParent();
             int above = Math.max(outer.indexOfChild(maskGizmoPane), outer.indexOfChild(gizmo != null ? gizmo : maskGizmoPane));
             outer.addView(maskGizmo, above + 1,
@@ -13075,6 +13094,7 @@ frameRate = 60;
                     gpuSurfaceView = gpuView;
                     engine.attach(gpuView);
                     attachGizmo(context, editingActivity, previewViewGroup, settings, textCanvasControllerInfo);
+                    rebuildMaskGizmo();
                 } catch (Exception e) {
                     LoggingManager.LogExceptionToNoteOverlay(context, e);
                     if (engine != null) { engine.close(); engine = null; }
@@ -13156,12 +13176,14 @@ frameRate = 60;
                 @Override public void addKeyframe(Clip clip, Keyframe keyframe) { activity.addKeyframe(clip, keyframe); }
                 @Override public void removeKeyframe(Clip clip, Keyframe keyframe) { activity.removeKeyframe(clip, keyframe); }
                 @Override public boolean claimedByOtherView(float cx, float cy) {
+                    // The children are laid out in the pane's own pixels, not the canvas's.
+                    float px = cx * pane.getWidth() / Math.max(1, settings.videoWidth), py = cy * pane.getHeight() / Math.max(1, settings.videoHeight);
                     android.graphics.Rect r = new android.graphics.Rect();
                     for (int i = 0; i < pane.getChildCount(); i++) {
                         View child = pane.getChildAt(i);
                         if (child == blackBoxView || child == gpuSurfaceView || child.getVisibility() != View.VISIBLE) continue;
                         child.getHitRect(r);
-                        if (r.contains((int) cx, (int) cy)) return true;
+                        if (r.contains((int) px, (int) py)) return true;
                     }
                     return false;
                 }

@@ -38,6 +38,8 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.slider.RangeSlider;
 import com.vanvatcorporation.doubleclips.R;
+import com.vanvatcorporation.doubleclips.TemplateContent;
+import com.vanvatcorporation.doubleclips.TemplateContentClips;
 import com.vanvatcorporation.doubleclips.TemplateRenderer;
 import com.vanvatcorporation.doubleclips.TemplateSlotModel;
 import com.vanvatcorporation.doubleclips.TemplateTimelineInfo;
@@ -77,6 +79,9 @@ public class TemplateUseActivity extends AppCompatActivityImpl {
 
     private TemplateAreaScreen.TemplateData data;
     private TemplateSlotModel model = new TemplateSlotModel();
+    /** The template's texts and sounds, listed under the tiles. */
+    private TemplateContent content = new TemplateContent();
+    private int pendingSound = -1;
     private EditingActivity.VideoSettings settings;
     private boolean groupStage = true;
     private boolean busy;
@@ -107,6 +112,12 @@ public class TemplateUseActivity extends AppCompatActivityImpl {
                     uris.add(result.getData().getData());
                 }
                 importPicks(uris, pendingEntry);
+            });
+
+    private final ActivityResultLauncher<Intent> soundLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) return;
+                importSound(result.getData().getData(), pendingSound);
             });
 
     @Override
@@ -187,7 +198,11 @@ public class TemplateUseActivity extends AppCompatActivityImpl {
         main.addView(hintText);
 
         grid = new RecyclerView(this);
-        grid.setLayoutManager(new GridLayoutManager(this, 3));
+        GridLayoutManager columns = new GridLayoutManager(this, 3);
+        columns.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
+            @Override public int getSpanSize(int position) { return adapter.getItemViewType(position) == TileAdapter.TILE ? 1 : 3; }
+        });
+        grid.setLayoutManager(columns);
         grid.setPadding(dp(6), 0, dp(6), 0);
         adapter = new TileAdapter();
         grid.setAdapter(adapter);
@@ -273,6 +288,7 @@ public class TemplateUseActivity extends AppCompatActivityImpl {
             slots.add(new TemplateSlotModel.Slot(s.number, s.duration, s.isImage, group, sourceTrim));
         }
         model = new TemplateSlotModel(slots);
+        content = TemplateContentClips.read(info.timeline);
         if (info.canvas != null) {                                   // the canvas the template was made for
             settings.videoWidth = info.canvas.videoWidth;
             settings.videoHeight = info.canvas.videoHeight;
@@ -378,6 +394,73 @@ public class TemplateUseActivity extends AppCompatActivityImpl {
         } catch (java.io.IOException | RuntimeException e) {
             return null;
         }
+    }
+
+    // ---- texts and sounds --------------------------------------------------------------------------
+
+    private void openText(int index) {
+        if (busy) return;
+        TemplateContentDialogs.editText(this, content.texts.get(index), () -> adapter.notifyDataSetChanged());
+    }
+
+    private void openSound(int index) {
+        if (busy) return;
+        TemplateContent.Sound sound = content.sounds.get(index);
+        String base = data.getResolvedContentLink();
+        TemplateContentDialogs.editSound(this, sound, base.isEmpty() ? "" : base + Uri.encode(sound.original), () -> {
+            pendingSound = index;
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("audio/*");
+            soundLauncher.launch(intent);
+        }, this::askShortSounds);
+    }
+
+    private void askShortSounds() {
+        TemplateContentDialogs.askShort(this, content.sounds, 0, () -> adapter.notifyDataSetChanged());
+    }
+
+    /** Copies the picked sound into the app, then opens it so the part that plays can be chosen. */
+    private void importSound(Uri uri, int index) {
+        if (index < 0 || index >= content.sounds.size()) return;
+        busy = true;
+        refreshRenderButton();
+        io.execute(() -> {
+            String display = displayName(uri);
+            File dir = new File(getCacheDir(), PICKS_FOLDER);
+            dir.mkdirs();
+            File copy = new File(dir, "sound-" + UUID.randomUUID() + "." + TemplateRendererExt.extensionOf(display, "m4a"));
+            double seconds = 0;
+            MediaMetadataRetriever r = new MediaMetadataRetriever();
+            try (InputStream in = getContentResolver().openInputStream(uri); OutputStream out = new FileOutputStream(copy)) {
+                byte[] buf = new byte[64 * 1024];
+                int n;
+                while (in != null && (n = in.read(buf)) > 0) out.write(buf, 0, n);
+                out.flush();
+                r.setDataSource(copy.getAbsolutePath());
+                String duration = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+                boolean sound = "yes".equals(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO));
+                if (sound && duration != null) seconds = Long.parseLong(duration.trim()) / 1000.0;
+            } catch (java.io.IOException | RuntimeException e) {
+                seconds = 0;
+            } finally {
+                try { r.release(); } catch (java.io.IOException | RuntimeException ignored) { }
+            }
+            final double length = seconds;
+            ui.post(() -> {
+                busy = false;
+                refreshRenderButton();
+                if (isFinishing() || isDestroyed()) return;
+                if (length < TemplateContent.MIN_PIECE) {
+                    copy.delete();
+                    LoggingManager.LogToToast(this, getString(R.string.template_sound_pick_failed));
+                    return;
+                }
+                content.sounds.get(index).replace(copy.getAbsolutePath(), display, length);
+                adapter.notifyDataSetChanged();
+                openSound(index);
+            });
+        });
     }
 
     private String displayName(Uri uri) {
@@ -498,10 +581,10 @@ public class TemplateUseActivity extends AppCompatActivityImpl {
             try {
                 TemplateRenderer.Log log = line -> ui.post(() -> logText.append(line + "\n"));
                 if (asProject) {
-                    TemplateRenderer.Prepared p = TemplateRenderer.prepareAsProject(app, data, model.slots, settings, log);
+                    TemplateRenderer.Prepared p = TemplateRenderer.prepareAsProject(app, data, model.slots, content, settings, log);
                     ui.post(() -> openInEditor(p));
                 } else {
-                    TemplateRenderer.Prepared p = TemplateRenderer.prepare(app, data, model.slots, settings, log);
+                    TemplateRenderer.Prepared p = TemplateRenderer.prepare(app, data, model.slots, content, settings, log);
                     ui.post(() -> launchExport(p));
                 }
             } catch (TemplateRenderer.RenderError e) {
@@ -556,22 +639,97 @@ public class TemplateUseActivity extends AppCompatActivityImpl {
 
     // ---- tiles --------------------------------------------------------------------------------------------
 
-    private final class TileAdapter extends RecyclerView.Adapter<TileHolder> {
-        @NonNull @Override
-        public TileHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            return new TileHolder(new TileView(TemplateUseActivity.this));
+    /** The tiles, and under them a row for each text and sound that can be changed. */
+    private final class TileAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+        static final int TILE = 0, HEADER = 1, ROW = 2;
+
+        private int tiles() { return model.entries(groupStage).size(); }
+
+        /** {header string, -1}, {0, text index} or {1, sound index} of the rows after the tiles. */
+        private int[] rowAt(int position) {
+            int at = position - tiles();
+            if (!content.texts.isEmpty()) {
+                if (at == 0) return new int[]{R.string.template_content_texts, -1};
+                if (--at < content.texts.size()) return new int[]{0, at};
+                at -= content.texts.size();
+            }
+            return at == 0 ? new int[]{R.string.template_content_sounds, -1} : new int[]{1, at - 1};
         }
 
         @Override
-        public void onBindViewHolder(@NonNull TileHolder holder, int position) {
-            List<TemplateSlotModel.Entry> entries = model.entries(groupStage);
-            if (position >= entries.size()) return;
-            holder.tile.bind(entries.get(position), position);
+        public int getItemViewType(int position) {
+            if (position < tiles()) return TILE;
+            return rowAt(position)[1] < 0 ? HEADER : ROW;
+        }
+
+        @NonNull @Override
+        public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            if (viewType == TILE) return new TileHolder(new TileView(TemplateUseActivity.this));
+            TextView view = viewType == HEADER ? new TextView(TemplateUseActivity.this) : new ContentRow(TemplateUseActivity.this);
+            RecyclerView.LayoutParams lp = new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(dp(4), dp(viewType == HEADER ? 14 : 3), dp(4), dp(3));
+            view.setLayoutParams(lp);
+            if (viewType == HEADER) view.setTypeface(null, Typeface.BOLD);
+            return new RecyclerView.ViewHolder(view) { };
+        }
+
+        @Override
+        public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
+            if (holder instanceof TileHolder) {
+                List<TemplateSlotModel.Entry> entries = model.entries(groupStage);
+                if (position < entries.size()) ((TileHolder) holder).tile.bind(entries.get(position), position);
+                return;
+            }
+            int[] row = rowAt(position);
+            if (row[1] < 0) ((TextView) holder.itemView).setText(row[0]);
+            else if (row[0] == 0) ((ContentRow) holder.itemView).bindText(row[1]);
+            else ((ContentRow) holder.itemView).bindSound(row[1]);
         }
 
         @Override
         public int getItemCount() {
-            return loaded ? model.entries(groupStage).size() : 0;
+            if (!loaded) return 0;
+            return tiles() + (content.texts.isEmpty() ? 0 : content.texts.size() + 1) + (content.sounds.isEmpty() ? 0 : content.sounds.size() + 1);
+        }
+    }
+
+    /** One text or sound: what it is now, and when it is on. Tap to change it. */
+    private final class ContentRow extends androidx.appcompat.widget.AppCompatTextView {
+        ContentRow(android.content.Context context) {
+            super(context);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(dp(10));
+            bg.setColor(0xFF262626);
+            setBackground(bg);
+            setTextColor(Color.WHITE);
+            setTextSize(14);
+            setMaxLines(3);
+            setEllipsize(android.text.TextUtils.TruncateAt.END);
+            setPadding(dp(12), dp(10), dp(12), dp(10));
+        }
+
+        private void show(int number, String what, String when, boolean changed) {
+            android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder(number + "   " + what + "\n");
+            int from = b.length();
+            b.append(when);
+            b.setSpan(new android.text.style.RelativeSizeSpan(0.8f), from, b.length(), 0);
+            b.setSpan(new android.text.style.ForegroundColorSpan(changed ? 0xFF64B5F6 : 0xFFAAAAAA), from, b.length(), 0);
+            setText(b);
+        }
+
+        void bindText(int index) {
+            TemplateContent.Text t = content.texts.get(index);
+            String words = t.isRemoved() ? getString(R.string.template_text_removed) : t.text.trim().replace('\n', ' ');
+            show(t.number, words, TemplateContentDialogs.time(t.start) + " \u2013 " + TemplateContentDialogs.time(t.start + t.duration), t.isChanged());
+            setOnClickListener(v -> openText(index));
+        }
+
+        void bindSound(int index) {
+            TemplateContent.Sound s = content.sounds.get(index);
+            String part = TemplateContentDialogs.time(s.windowStart) + " \u2013 " + TemplateContentDialogs.time(s.playsUntil());
+            if (s.isShort() && s.fix != null) part += ", " + getString(s.fix == TemplateContent.SoundFix.LOOP ? R.string.template_sound_loops : R.string.template_sound_silent);
+            show(s.number, s.isReplaced() ? s.fileName : getString(R.string.template_sound_own), part, s.isChanged());
+            setOnClickListener(v -> openSound(index));
         }
     }
 

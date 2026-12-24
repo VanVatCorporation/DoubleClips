@@ -29,6 +29,8 @@ public class TextEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     public ClipEffectPicker clipEffectPicker;
     public EditText textEditContent;
     public EditText textSizeContent;
+    /** What someone who uses this project as a template may change of the text. */
+    public android.widget.CompoundButton templateLockSwitch, templateStyleSwitch;
     public EditText colorContent, outlineWidthContent, outlineColorContent;
     private TextView stylePresetValue, fontValue, unitModeValue, unitOrderValue, emphasisValue, alignValue;
     private View stylePresetRow, fontRow, unitModeRow, unitOrderRow, emphasisRow, alignRow;
@@ -114,6 +116,9 @@ public class TextEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         emphasisValue = findViewById(R.id.emphasisValue);
         alignRow = findViewById(R.id.alignRow);
         alignValue = findViewById(R.id.alignValue);
+        templateLockSwitch = findViewById(R.id.templateLockSwitch);
+        templateStyleSwitch = findViewById(R.id.templateStyleSwitch);
+        templateLockSwitch.setOnCheckedChangeListener((b, locked) -> templateStyleSwitch.setEnabled(!locked));
         makeParts();
         emphasisRow.setOnClickListener(v -> pickEmphasis());
         alignRow.setOnClickListener(v -> pickAlignment());
@@ -136,6 +141,12 @@ public class TextEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
                 field.clearFocus();
             }
         });
+    }
+
+    public void showTemplateRights(boolean locked, boolean styleAllowed) {
+        templateLockSwitch.setChecked(locked);
+        templateStyleSwitch.setChecked(styleAllowed);
+        templateStyleSwitch.setEnabled(!locked);
     }
 
     private static final String[] MODES = {"NONE", "CHARACTER", "WORD", "LINE"};
@@ -251,6 +262,7 @@ public class TextEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         android.view.ViewGroup rows = (android.view.ViewGroup) unitModeRow.getParent();
         for (int i = 0; i < rows.indexOfChild(unitModeRow); i++) rows.getChildAt(i).setVisibility(visibility);
         textAnimationRows.setVisibility(visibility);
+        findViewById(R.id.templateRightsSection).setVisibility(visibility);
         clipEffectPicker.getSection().setVisibility(visibility);
         severalBefore = null;
         for (Part p : parts) p.differs = false;

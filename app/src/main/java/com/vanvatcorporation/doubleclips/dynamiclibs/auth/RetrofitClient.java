@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
+import com.vanvatcorporation.doubleclips.BuildConfig;
 
 import okhttp3.Cookie;
 import okhttp3.CookieJar;
@@ -30,8 +31,12 @@ public class RetrofitClient {
         // Use PersistentCookieJar based on SharedPreferences
         PersistentCookieJar cookieJar = new PersistentCookieJar(context);
 
+        // Request lines only (method, URL, status, time), and nothing in a release build: bodies carry passwords, two-factor codes
+        // and the profile, and headers the session cookie. The redaction keeps the cookie out even if someone raises the level.
         HttpLoggingInterceptor logging = new HttpLoggingInterceptor();
-        logging.setLevel(HttpLoggingInterceptor.Level.BODY);
+        logging.setLevel(BuildConfig.DEBUG ? HttpLoggingInterceptor.Level.BASIC : HttpLoggingInterceptor.Level.NONE);
+        logging.redactHeader("Cookie");
+        logging.redactHeader("Set-Cookie");
 
         OkHttpClient client = new OkHttpClient.Builder()
                 .cookieJar(cookieJar) // Handles httpOnly cookies and persists them!
@@ -61,10 +66,18 @@ public class RetrofitClient {
 
     /** The account JWT (cookie "authToken") the login stored in the cookie jar; null when signed out. The Drive API takes it as a Bearer token. */
     public String getAuthToken() {
+        return cookieValue("authToken");
+    }
+
+    public boolean hasCookie(String name) {
+        return cookieValue(name) != null;
+    }
+
+    private String cookieValue(String name) {
         if (!(retrofit.callFactory() instanceof OkHttpClient)) return null;
         CookieJar jar = ((OkHttpClient) retrofit.callFactory()).cookieJar();
         for (okhttp3.Cookie cookie : jar.loadForRequest(okhttp3.HttpUrl.get(BASE_URL + "/"))) {
-            if ("authToken".equals(cookie.name())) return cookie.value();
+            if (name.equals(cookie.name())) return cookie.value();
         }
         return null;
     }
@@ -94,23 +107,42 @@ public class RetrofitClient {
             loadCookies();
         }
 
-        public void clear() {
+        public synchronized void clear() {
             cookieStore.clear();
             sharedPreferences.edit().remove(COOKIE_KEY).apply();
         }
 
         @Override
-        public void saveFromResponse(HttpUrl url, List<Cookie> cookies) {
-            // Update in-memory store
-            cookieStore.put(url.host(), cookies);
+        public synchronized void saveFromResponse(HttpUrl url, List<Cookie> cookies) {
+            // An answer changes only the cookies it names. One per name: the old backend set authToken for this host and the new one
+            // sets it for the whole domain, and two of them would leave it open which account is signed in.
+            List<Cookie> merged = new ArrayList<>();
+            List<Cookie> old = cookieStore.get(url.host());
+            if (old != null) merged.addAll(old);
+            for (Cookie c : cookies) merged.removeIf(m -> m.name().equals(c.name()));
+            // A cookie that is already expired is how the server deletes it.
+            for (Cookie c : cookies) {
+                if (!isLive(c)) continue;
+                merged.removeIf(m -> m.name().equals(c.name()));
+                merged.add(c);
+            }
+            cookieStore.put(url.host(), merged);
             // Persist to SharedPreferences
             saveCookies();
         }
 
         @Override
-        public List<Cookie> loadForRequest(HttpUrl url) {
+        public synchronized List<Cookie> loadForRequest(HttpUrl url) {
+            List<Cookie> live = new ArrayList<>();
             List<Cookie> cookies = cookieStore.get(url.host());
-            return cookies != null ? cookies : new ArrayList<>();
+            if (cookies != null) {
+                for (Cookie c : cookies) if (isLive(c)) live.add(c);
+            }
+            return live;
+        }
+
+        private static boolean isLive(Cookie cookie) {
+            return cookie.expiresAt() > System.currentTimeMillis();
         }
 
         private void saveCookies() {

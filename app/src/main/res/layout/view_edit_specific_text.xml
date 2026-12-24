@@ -985,6 +985,34 @@
             <!-- Effect (this clip only): shared with the clip screen -->
             <include layout="@layout/view_clip_effect_section" />
 
+            <com.vanvatcorporation.doubleclips.impl.SectionView
+                android:id="@+id/templateRightsSection"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:sectionTitle="Template">
+
+                <com.google.android.material.switchmaterial.SwitchMaterial
+                    android:id="@+id/templateLockSwitch"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="52dp"
+                    android:paddingHorizontal="16dp"
+                    android:text="@string/lock_for_template"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:textSize="15sp" />
+
+                <com.google.android.material.switchmaterial.SwitchMaterial
+                    android:id="@+id/templateStyleSwitch"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="52dp"
+                    android:paddingHorizontal="16dp"
+                    android:text="@string/template_allow_style"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:textSize="15sp" />
+
+            </com.vanvatcorporation.doubleclips.impl.SectionView>
+
         </LinearLayout>
     </ScrollView>
 
