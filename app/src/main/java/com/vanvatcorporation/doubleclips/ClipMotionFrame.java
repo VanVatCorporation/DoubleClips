@@ -11,6 +11,8 @@ public final class ClipMotionFrame {
     public final float flowFps;
     /** Optical flow on, but as frame blending: the two frames are only mixed. */
     public final boolean blendOnly;
+    /** Optical flow on, but as a glitch morph that looks like this ({@link ClipOpticalFlow#glitchLook}); -1 = not. */
+    public final int glitch;
     /** Motion blur on. */
     public final boolean blur;
     /** The streak length and the share of the sharp picture mixed back, both 0 ... 1 (the panel's 0 ... 100). */
@@ -19,10 +21,11 @@ public final class ClipMotionFrame {
     public final int direction;
     public final int passes;
 
-    private ClipMotionFrame(boolean flow, float flowFps, boolean blendOnly, boolean blur, float blurLength, float blend, int direction, int passes) {
+    private ClipMotionFrame(boolean flow, float flowFps, boolean blendOnly, int glitch, boolean blur, float blurLength, float blend, int direction, int passes) {
         this.flow = flow;
         this.flowFps = flowFps;
         this.blendOnly = blendOnly;
+        this.glitch = glitch;
         this.blur = blur;
         this.blurLength = blurLength;
         this.blend = blend;
@@ -36,7 +39,8 @@ public final class ClipMotionFrame {
         boolean blur = clip.hasMotionBlur();
         if (!flow && !blur) return null;
         float scale = ClipMotionBlur.SCALE_MAX;
-        return new ClipMotionFrame(flow, flow ? clip.opticalFlow.effectiveFps() : 0f, flow && clip.opticalFlow.blends(), blur,
+        return new ClipMotionFrame(flow, flow ? clip.opticalFlow.effectiveFps() : 0f, flow && clip.opticalFlow.blends(),
+                flow && clip.opticalFlow.method() == ClipOpticalFlow.Method.GLITCH ? clip.opticalFlow.glitchLook() : -1, blur,
                 Math.max(0f, Math.min(1f, blurValue / scale)), Math.max(0f, Math.min(1f, blendValue / scale)),
                 blur ? clip.motionBlur.direction().ordinal() : 0, blur ? clip.motionBlur.effectivePasses() : 1);
     }

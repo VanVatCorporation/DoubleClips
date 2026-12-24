@@ -52,7 +52,10 @@ public class MotionEditController {
         panel.onOpen.add(this::refresh);
         panel.setListener(new MotionEditSpecificAreaScreen.Listener() {
             @Override public void onOpticalFlow(boolean on) { all(() -> setOpticalFlow(on)); }
-            @Override public void onBlend(boolean blend) { all(() -> setBlend(blend)); }
+            @Override public void onMethod(ClipOpticalFlow.Method method) { all(() -> setMethod(method)); }
+            @Override public void onSearch(ClipOpticalFlow.Search search) { all(() -> setSearch(search)); }
+            @Override public void onStaysInPlace(boolean stays) { all(() -> setStaysInPlace(stays)); }
+            @Override public void onAdaptsEdges(boolean adapts) { all(() -> setAdaptsEdges(adapts)); }
             @Override public void onFps(float fps) { all(() -> setFps(fps)); }
             @Override public void onMotionBlur(boolean on) { all(() -> setMotionBlur(on)); }
             @Override public void onDirection(ClipMotionBlur.Direction direction) { all(() -> setDirection(direction)); }
@@ -121,7 +124,12 @@ public class MotionEditController {
         MotionEditSpecificAreaScreen.State s = new MotionEditSpecificAreaScreen.State();
         s.projectFps = host.frameRate();
         s.flowOn = clip.hasOpticalFlow();
-        s.blends = clip.opticalFlow != null && clip.opticalFlow.blends();
+        if (clip.opticalFlow != null) {
+            s.method = clip.opticalFlow.method();
+            s.search = clip.opticalFlow.searchMethod();
+            s.staysInPlace = clip.opticalFlow.staysInPlace();
+            s.adaptsEdges = clip.opticalFlow.adaptsEdges();
+        }
         s.fps = clip.opticalFlow == null ? ClipOpticalFlow.DEFAULT_FPS : host.clips().number(c -> c.hasOpticalFlow() ? c.opticalFlow.effectiveFps() : c == clip ? clip.opticalFlow.effectiveFps() : null);
         s.exceedsProject = clip.opticalFlow != null && clip.opticalFlow.exceedsProject(host.frameRate());
         s.blurOn = clip.hasMotionBlur();
@@ -149,11 +157,35 @@ public class MotionEditController {
         finish(clip);
     }
 
-    private void setBlend(boolean blend) {
+    private void setMethod(ClipOpticalFlow.Method method) {
         EditingActivity.Clip clip = host.selectedClip();
-        if (!supports(clip) || clip.opticalFlow == null || clip.opticalFlow.blends() == blend) return;
+        if (!supports(clip) || clip.opticalFlow == null || clip.opticalFlow.method() == method) return;
         gestureBefore = Snapshot.of(clip);
-        clip.opticalFlow.setBlends(blend);
+        clip.opticalFlow.setMethod(method);
+        finish(clip);
+    }
+
+    private void setSearch(ClipOpticalFlow.Search search) {
+        EditingActivity.Clip clip = host.selectedClip();
+        if (!supports(clip) || clip.opticalFlow == null || clip.opticalFlow.searchMethod() == search) return;
+        gestureBefore = Snapshot.of(clip);
+        clip.opticalFlow.search = search.id;
+        finish(clip);
+    }
+
+    private void setStaysInPlace(boolean stays) {
+        EditingActivity.Clip clip = host.selectedClip();
+        if (!supports(clip) || clip.opticalFlow == null || clip.opticalFlow.staysInPlace() == stays) return;
+        gestureBefore = Snapshot.of(clip);
+        clip.opticalFlow.setStaysInPlace(stays);
+        finish(clip);
+    }
+
+    private void setAdaptsEdges(boolean adapts) {
+        EditingActivity.Clip clip = host.selectedClip();
+        if (!supports(clip) || clip.opticalFlow == null || !clip.opticalFlow.staysInPlace() || clip.opticalFlow.adaptsEdges() == adapts) return;
+        gestureBefore = Snapshot.of(clip);
+        clip.opticalFlow.setAdaptsEdges(adapts);
         finish(clip);
     }
 
@@ -310,7 +342,7 @@ public class MotionEditController {
             this.plainBlend = plainBlend;
             this.keyframes = keyframes;
             StringBuilder sb = new StringBuilder();
-            sb.append(flow == null ? "-" : flow.enabled + "|" + flow.fps + "|" + flow.mode).append('#');
+            sb.append(flow == null ? "-" : flow.enabled + "|" + flow.fps + "|" + flow.mode + "|" + flow.search + "|" + flow.matching + "|" + flow.compensation).append('#');
             sb.append(blur == null ? "-" : blur.enabled + "|" + blur.direction + "|" + blur.passes).append('#');
             sb.append(plainBlur).append('|').append(plainBlend).append('#');
             if (keyframes != null) {

@@ -19,4 +19,23 @@
     <string name="motion_blur_note_off">Streaks moving things along their path, using the same flow between frames. It works on this clip only.</string>
     <string name="motion_video_only">Motion works on video clips.</string>
     <string name="motion_playhead_outside">Move the playhead onto the clip to place a keyframe.</string>
+    <string name="motion_glitch">Glitch morph</string>
+    <string name="motion_search">Search</string>
+    <string name="motion_search_esa">Full search (slowest)</string>
+    <string name="motion_search_tss">Three step</string>
+    <string name="motion_search_tdls">Logarithmic</string>
+    <string name="motion_search_ntss">New three step</string>
+    <string name="motion_search_fss">Four step</string>
+    <string name="motion_search_ds">Diamond</string>
+    <string name="motion_search_hexbs">Hexagon</string>
+    <string name="motion_search_epzs">Neighbours</string>
+    <string name="motion_search_umh">Wide rings (slow)</string>
+    <string name="motion_blocks">Blocks</string>
+    <string name="motion_blocks_dragged">Dragged along</string>
+    <string name="motion_blocks_stay">Stay in place</string>
+    <string name="motion_edges">Block edges</string>
+    <string name="motion_edges_soft">Soft</string>
+    <string name="motion_edges_adaptive">Adaptive</string>
+    <string name="motion_glitch_note_stay">Blocks stay in place and fill with what looks alike on opposite sides of them in the two frames, also over a cut. Slow the clip down a lot to see it.</string>
+    <string name="motion_glitch_note_on">Blocks of one frame are dragged to whatever looks alike in the next, also over a cut, so pictures melt into each other. Slow the clip down a lot to see it.</string>
 </resources>

@@ -790,8 +790,8 @@
     <string name="speed_reset">Đặt lại</string>
     <string name="speed_duration">Thời lượng %1$.1fs → %2$.1fs</string>
     <string name="speed_smooth">Chuyển động chậm mượt</string>
-    <string name="speed_frame_blending">Trộn khung hình (nhanh hơn)</string>
-    <string name="speed_optical_flow">Luồng quang học (đẹp hơn)</string>
+    <string name="speed_frame_blending">Trộn khung hình</string>
+    <string name="speed_optical_flow">Luồng quang học</string>
     <string name="speed_pick_clip">Hãy chọn một clip video hoặc âm thanh trước.</string>
     <string name="velocity_effects">Hiệu ứng tốc độ</string>
     <string name="velocity_flash">Chớp sáng</string>

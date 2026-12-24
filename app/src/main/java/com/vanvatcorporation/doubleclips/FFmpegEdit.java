@@ -1042,8 +1042,10 @@ public class FFmpegEdit {
         if (!flow && blur.isEmpty()) return "";
         String curved = curvedSetptsBody(clip, 0);
         StringBuilder sb = new StringBuilder(curved != null ? "setpts='" + curved + "'," : "setpts='(PTS-STARTPTS)/" + speedExpr + "',");
-        if (flow) sb.append("minterpolate=fps=").append(ClipOpticalFlow.format(clip.opticalFlow.effectiveFps()))
-                .append(clip.opticalFlow.blends() ? ":mi_mode=blend," : ",");
+        // minterpolate looks two frames ahead and drops what it holds at the end: without the repeats the clip would stand still for
+        // its last two source frames, which is long in slow motion.
+        if (flow) sb.append("tpad=stop_mode=clone:stop=2,minterpolate=fps=").append(ClipOpticalFlow.format(clip.opticalFlow.effectiveFps()))
+                .append(clip.opticalFlow.ffmpegOptions()).append(',');
         sb.append(blur);
         return sb.toString();
     }
@@ -1139,7 +1141,7 @@ public class FFmpegEdit {
                 }
                 if (clip.type == EditingActivity.ClipType.VIDEO && clip.hasOpticalFlow() && !clip.opticalFlow.blends()) {
                     // FFmpeg's own motion-compensated interpolation: right in kind, but a software filter on a phone's CPU.
-                    found.add("Optical flow is made by FFmpeg's minterpolate here: it looks different from the preview and is very slow on a phone "
+                    found.add((clip.opticalFlow.method() == ClipOpticalFlow.Method.GLITCH ? "The glitch morph" : "Optical flow") + " is made by FFmpeg's minterpolate here: it looks different from the preview and is very slow on a phone "
                             + "(the OpenGL engine uses the GPU, and is the one the preview shows)");
                 }
                 if (clip.type == EditingActivity.ClipType.VIDEO && clip.hasMotionBlur()) {

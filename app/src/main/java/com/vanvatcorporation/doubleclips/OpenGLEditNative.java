@@ -868,15 +868,9 @@ public class OpenGLEditNative {
             if (!EGL14.eglMakeCurrent(eglDisplay, encoderEglSurface, encoderEglSurface, eglContext)) {
                 throw new RuntimeException("Unable to make encoder EGL surface current");
             }
-            if (!swapIntervalSet) {
-                // EGL's default is one swap per display refresh. An encoder surface has no display, but some GPU
-                // drivers still pace it like one, which would cap an export at the screen's 60 Hz.
-                EGL14.eglSwapInterval(eglDisplay, 0);
-                swapIntervalSet = true;
-            }
+            // Leave the swap interval at EGL's default of 1. With 0 a new frame replaces the one still waiting for the
+            // encoder instead of waiting itself, so whenever drawing is faster than encoding, frames go missing from the file.
         }
-
-        private boolean swapIntervalSet;
 
         /**
          * Call after drawing one composited frame into the encoder surface.
@@ -904,7 +898,8 @@ public class OpenGLEditNative {
             while (true) {
                 // Mid-export: take only what is ready and carry on. Waiting here made every frame idle for up to
                 // 10 ms (the frame just submitted is never ready yet), which alone caps the export near 100 fps.
-                // The input surface blocks eglSwapBuffers if the encoder falls behind, so nothing can pile up.
+                // The input surface blocks eglSwapBuffers if the encoder falls behind (at swap interval 1, see
+                // makeEncoderSurfaceCurrent), so nothing can pile up or get lost.
                 int outputIndex = encoder.dequeueOutputBuffer(bufferInfo, endOfStream ? 10_000 : 0);
 
                 if (outputIndex == MediaCodec.INFO_TRY_AGAIN_LATER) {
@@ -2893,7 +2888,7 @@ public class OpenGLEditNative {
         }
         OpticalFlowGl.Blur blur = motion.smears() ? new OpticalFlowGl.Blur(motion.blurLength, motion.blend, motion.direction, motion.passes) : null;
         return opticalFlow().render(state, source.frameSerial(), source.previousFrameTexture(), source.currentFrameTexture(),
-                alpha, motion.flow, motion.blendOnly, blur);
+                alpha, motion.flow, motion.blendOnly, motion.glitch, blur);
     }
 
     /** Releases and removes every entry whose clip is not in stillActive. Shared by the video and image source maps. */

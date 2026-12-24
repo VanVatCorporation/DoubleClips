@@ -36,6 +36,37 @@ public final class OpticalFlowMath {
     /** A fraction this close to a frame is that frame (no flow needed, and the cheap path is exact). */
     public static final double SNAP_ALPHA = 0.02;
 
+    /** Glitch morph (GlitchMorphGl): the blocks are this big and looked for this far on a picture whose long side is GLITCH_SIDE. */
+    public static final int GLITCH_SIDE = 1920, GLITCH_BLOCK = 16, GLITCH_REACH = 400;
+
+    /** How many blocks a glitch morph has across and down: the same for a small preview picture and a 4K export of a clip. */
+    public static int[] glitchBlocks(int width, int height) {
+        int across = GLITCH_SIDE / GLITCH_BLOCK;
+        int shorter = Math.max(4, (int) Math.round((double) across * Math.min(width, height) / Math.max(width, height)));
+        return width >= height ? new int[]{across, shorter} : new int[]{shorter, across};
+    }
+
+    /** The coarsest mip level of a picture that still has the glitch morph's search size (0 = the picture itself). */
+    public static int glitchLevel(int width, int height) {
+        int lod = 0;
+        while ((Math.max(width, height) >> (lod + 1)) >= GLITCH_SIDE) lod++;
+        return lod;
+    }
+
+    /**
+     * The search that follows the neighbours goes over the blocks in diagonals, x + 2 y = 0, 1, 2 ...: a block's left, upper and upper
+     * right neighbours are all on earlier ones. How many diagonals there are ...
+     */
+    public static int glitchWaves(int blocksX, int blocksY) {
+        return blocksX + 2 * (blocksY - 1);
+    }
+
+    /** ... and the first block row a diagonal touches, and how many. */
+    public static int[] glitchWaveRows(int wave, int blocksX, int blocksY) {
+        int first = Math.max(0, (wave - blocksX + 2) / 2), end = Math.min(blocksY - 1, wave / 2);
+        return new int[]{first, end - first + 1};
+    }
+
     /** What to draw for a position between two frames. */
     public enum Mode { FIRST, SECOND, MIX }
 

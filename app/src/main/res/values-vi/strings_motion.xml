@@ -19,4 +19,23 @@
     <string name="motion_blur_note_off">Kéo vệt các vật đang chuyển động theo quỹ đạo của chúng, dùng cùng luồng chuyển động giữa các khung hình. Chỉ áp dụng cho clip này.</string>
     <string name="motion_video_only">Chuyển động chỉ áp dụng cho clip video.</string>
     <string name="motion_playhead_outside">Hãy đưa đầu phát vào clip để đặt keyframe.</string>
+    <string name="motion_glitch">Biến hình glitch</string>
+    <string name="motion_search">Cách tìm</string>
+    <string name="motion_search_esa">Tìm toàn bộ (chậm nhất)</string>
+    <string name="motion_search_tss">Ba bước</string>
+    <string name="motion_search_tdls">Logarit</string>
+    <string name="motion_search_ntss">Ba bước mới</string>
+    <string name="motion_search_fss">Bốn bước</string>
+    <string name="motion_search_ds">Hình thoi</string>
+    <string name="motion_search_hexbs">Lục giác</string>
+    <string name="motion_search_epzs">Khối lân cận</string>
+    <string name="motion_search_umh">Vòng rộng (chậm)</string>
+    <string name="motion_blocks">Các khối</string>
+    <string name="motion_blocks_dragged">Kéo theo</string>
+    <string name="motion_blocks_stay">Đứng yên</string>
+    <string name="motion_edges">Viền khối</string>
+    <string name="motion_edges_soft">Mềm</string>
+    <string name="motion_edges_adaptive">Thích ứng</string>
+    <string name="motion_glitch_note_stay">Các khối đứng yên và lấy hình từ những chỗ trông giống nhau ở hai phía đối diện của chúng trong hai khung hình, kể cả qua điểm cắt. Hãy làm chậm clip thật nhiều để thấy rõ.</string>
+    <string name="motion_glitch_note_on">Các khối của một khung hình được kéo tới chỗ trông giống ở khung tiếp theo, kể cả qua điểm cắt, nên các hình tan vào nhau. Hãy làm chậm clip thật nhiều để thấy rõ.</string>
 </resources>

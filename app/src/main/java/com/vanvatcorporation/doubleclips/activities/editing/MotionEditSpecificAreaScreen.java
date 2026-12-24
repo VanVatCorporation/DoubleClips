@@ -12,6 +12,7 @@ import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.TextView;
 
 import com.google.android.material.button.MaterialButton;
@@ -28,7 +29,7 @@ import java.util.Locale;
 /**
  * The "Motion" panel (toolbar: Motion), the same two blocks as iOS and Desktop:
  * <ul>
- *   <li><b>Smooth slow-mo</b>: a switch, frame blending or optical flow, and the frame rate the clip's in-between frames are made at (typed, any positive
+ *   <li><b>Smooth slow-mo</b>: a switch, the method (frame blending, optical flow or a glitch morph with its block search), and the frame rate the clip's in-between frames are made at (typed, any positive
  *       number). Above the project's frame rate the extra frames can't be shown, and the panel says so.</li>
  *   <li><b>Motion blur</b>: a switch, Blur and Blend (0 ... 100, each a ruler with a number box and a keyframe diamond like every
  *       other slider), the streak Direction, and Speed: how many times the blur is applied (typed, 1 or more).</li>
@@ -41,8 +42,14 @@ public class MotionEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     /** What the panel tells its owner. */
     public interface Listener {
         void onOpticalFlow(boolean on);
-        /** How the in-between frames are made: mixed (frame blending) or by optical flow. */
-        void onBlend(boolean blend);
+        /** How the in-between frames are made. */
+        void onMethod(ClipOpticalFlow.Method method);
+        /** The glitch morph's block search. */
+        void onSearch(ClipOpticalFlow.Search search);
+        /** Its blocks stay in place instead of being dragged along. */
+        void onStaysInPlace(boolean stays);
+        /** ... and get harder edges where they move differently. */
+        void onAdaptsEdges(boolean adapts);
         /** The frame rate box lost focus / Done with a usable number. */
         void onFps(float fps);
         void onMotionBlur(boolean on);
@@ -59,12 +66,20 @@ public class MotionEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     }
 
     public static final int BLUR = 0, BLEND = 1;
+    /** In the order of {@link ClipOpticalFlow.Method} and {@link ClipOpticalFlow.Search}. */
+    private static final int[] METHOD_NAMES = {R.string.speed_frame_blending, R.string.speed_optical_flow, R.string.motion_glitch};
+    private static final int[] SEARCH_NAMES = {R.string.motion_search_esa, R.string.motion_search_tss, R.string.motion_search_tdls, R.string.motion_search_ntss,
+            R.string.motion_search_fss, R.string.motion_search_ds, R.string.motion_search_hexbs, R.string.motion_search_epzs,
+            R.string.motion_search_umh};
+    private static final int[] BLOCKS_NAMES = {R.string.motion_blocks_dragged, R.string.motion_blocks_stay};
+    private static final int[] EDGES_NAMES = {R.string.motion_edges_soft, R.string.motion_edges_adaptive};
 
     /** Everything the panel shows. */
     public static final class State {
         public boolean flowOn;
-        /** Frame blending instead of optical flow. */
-        public boolean blends;
+        public ClipOpticalFlow.Method method = ClipOpticalFlow.Method.FLOW;
+        public ClipOpticalFlow.Search search = ClipOpticalFlow.Search.TSS;
+        public boolean staysInPlace, adaptsEdges;
         public float fps = ClipOpticalFlow.DEFAULT_FPS;
         /** Optical flow asks for more frames a second than the project plays. */
         public boolean exceedsProject;
@@ -91,7 +106,8 @@ public class MotionEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     private LinearLayout flowOnBlock;
     private EditText fpsField;
     private MaterialButtonToggleGroup methodGroup;
-    private final MaterialButton[] methodButtons = new MaterialButton[2];
+    private final MaterialButton[] methodButtons = new MaterialButton[3];
+    private MaterialButton searchButton, blocksButton, edgesButton;
     private TextView exceedsNote, flowNoteOn, flowNoteOff;
 
     // motion blur
@@ -134,8 +150,13 @@ public class MotionEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             flowSwitch.setChecked(s.flowOn);
             flowOnBlock.setVisibility(s.flowOn ? VISIBLE : GONE);
             flowNoteOff.setVisibility(s.flowOn ? GONE : VISIBLE);
-            methodGroup.check(methodButtons[s.blends ? 0 : 1].getId());
-            flowNoteOn.setText(s.blends ? R.string.motion_blend_note_on : R.string.motion_flow_note_on);
+            methodGroup.check(methodButtons[s.method.ordinal()].getId());
+            boolean isGlitch = s.method == ClipOpticalFlow.Method.GLITCH;
+            showChoice(searchButton, isGlitch, SEARCH_NAMES[s.search.ordinal()]);
+            showChoice(blocksButton, isGlitch, BLOCKS_NAMES[s.staysInPlace ? 1 : 0]);
+            showChoice(edgesButton, isGlitch && s.staysInPlace, EDGES_NAMES[s.adaptsEdges ? 1 : 0]);
+            flowNoteOn.setText(s.method == ClipOpticalFlow.Method.BLEND ? R.string.motion_blend_note_on
+                    : isGlitch ? s.staysInPlace ? R.string.motion_glitch_note_stay : R.string.motion_glitch_note_on : R.string.motion_flow_note_on);
             if (!fpsField.hasFocus()) fpsField.setText(Float.isNaN(s.fps) ? "-" : ClipOpticalFlow.format(s.fps));
             exceedsNote.setVisibility(s.flowOn && s.exceedsProject ? VISIBLE : GONE);
             exceedsNote.setText(getContext().getString(R.string.motion_exceeds_project, s.projectFps));
@@ -166,11 +187,10 @@ public class MotionEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         methodGroup = new MaterialButtonToggleGroup(context);
         methodGroup.setSingleSelection(true);
         methodGroup.setSelectionRequired(true);
-        int[] methods = {R.string.speed_frame_blending, R.string.speed_optical_flow};
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < METHOD_NAMES.length; i++) {
             MaterialButton b = new MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
             b.setId(View.generateViewId());
-            b.setText(methods[i]);
+            b.setText(METHOD_NAMES[i]);
             b.setTextSize(12f);
             b.setInsetTop(0);
             b.setInsetBottom(0);
@@ -179,9 +199,15 @@ public class MotionEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             methodGroup.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         }
         methodGroup.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
-            if (!suppress && isChecked && listener != null) listener.onBlend(checkedId == methodButtons[0].getId());
+            if (suppress || !isChecked || listener == null) return;
+            for (int i = 0; i < methodButtons.length; i++) {
+                if (methodButtons[i].getId() == checkedId) listener.onMethod(ClipOpticalFlow.Method.values()[i]);
+            }
         });
         flowOnBlock.addView(methodGroup, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
+        searchButton = choice(R.string.motion_search, SEARCH_NAMES, i -> listener.onSearch(ClipOpticalFlow.Search.values()[i]));
+        blocksButton = choice(R.string.motion_blocks, BLOCKS_NAMES, i -> listener.onStaysInPlace(i == 1));
+        edgesButton = choice(R.string.motion_edges, EDGES_NAMES, i -> listener.onAdaptsEdges(i == 1));
         LinearLayout fpsRow = row();
         fpsRow.addView(label(R.string.motion_frame_rate), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         fpsField = numberBox(true);
@@ -272,6 +298,35 @@ public class MotionEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     }
 
     private interface OnSwitch { void onChanged(boolean on); }
+
+    private interface OnPick { void onPicked(int index); }
+
+    /** A row of the glitch morph: a label and a button that shows what is picked and opens the list. */
+    private MaterialButton choice(int labelRes, int[] names, OnPick onPick) {
+        LinearLayout r = row();
+        r.addView(label(labelRes), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        MaterialButton button = new MaterialButton(getContext(), null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        button.setTextSize(12f);
+        button.setInsetTop(0);
+        button.setInsetBottom(0);
+        button.setOnClickListener(v -> {
+            PopupMenu menu = new PopupMenu(getContext(), button);
+            for (int i = 0; i < names.length; i++) menu.getMenu().add(0, i, i, names[i]);
+            menu.setOnMenuItemClickListener(item -> {
+                if (listener != null) onPick.onPicked(item.getItemId());
+                return true;
+            });
+            menu.show();
+        });
+        r.addView(button, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)));
+        flowOnBlock.addView(r);
+        return button;
+    }
+
+    private static void showChoice(MaterialButton button, boolean isShown, int name) {
+        ((View) button.getParent()).setVisibility(isShown ? VISIBLE : GONE);
+        button.setText(name);
+    }
 
     /** A bold title with its switch at the right, added to the content. */
     private SwitchMaterial header(int titleRes, OnSwitch onSwitch) {

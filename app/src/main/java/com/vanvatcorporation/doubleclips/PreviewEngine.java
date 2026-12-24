@@ -829,7 +829,7 @@ public final class PreviewEngine {
             alpha = b > a ? Math.max(0.0, Math.min(1.0, (sourceTimeUs - a) / (double) (b - a))) : 1.0;
         }
         OpticalFlowGl.Blur blur = motion.smears() ? new OpticalFlowGl.Blur(motion.blurLength, motion.blend, motion.direction, motion.passes) : null;
-        return flow.render(state, d.pairSerial(), d.previousFrameTexture(), d.currentFrameTexture(), alpha, motion.flow, motion.blendOnly, blur);
+        return flow.render(state, d.pairSerial(), d.previousFrameTexture(), d.currentFrameTexture(), alpha, motion.flow, motion.blendOnly, motion.glitch, blur);
     }
 
     // ======================================================================

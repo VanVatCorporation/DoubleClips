@@ -820,8 +820,8 @@
     <string name="speed_reset">Reset</string>
     <string name="speed_duration">Duration %1$.1fs → %2$.1fs</string>
     <string name="speed_smooth">Smooth slow-mo</string>
-    <string name="speed_frame_blending">Frame blending (faster)</string>
-    <string name="speed_optical_flow">Optical flow (better quality)</string>
+    <string name="speed_frame_blending">Frame blending</string>
+    <string name="speed_optical_flow">Optical flow</string>
     <string name="speed_pick_clip">Pick a video or audio clip first.</string>
     <string name="velocity_effects">Velocity effects</string>
     <string name="velocity_flash">Flash</string>

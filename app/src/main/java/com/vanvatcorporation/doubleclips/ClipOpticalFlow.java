@@ -21,8 +21,20 @@ public class ClipOpticalFlow implements Serializable {
 
     @Expose public boolean enabled = true;
     @Expose public float fps = DEFAULT_FPS;
-    /** "blend" = the two frames are only mixed (CapCut's "Frame blending": fast, soft); null = optical flow. */
+    /**
+     * "blend" = the two frames are only mixed (CapCut's "Frame blending": fast, soft); "glitch" = a glitch morph, blocks dragged
+     * to whatever looks alike, also over a cut (GlitchMorphGl); null = optical flow.
+     */
     @Expose public String mode;
+    /** The glitch morph's {@link Search}, by id; null = the usual one. */
+    @Expose public String search;
+    /**
+     * "bilat" = the glitch morph's blocks stay in place and fill with what looks alike on opposite sides of them in the two frames
+     * (ffmpeg's {@code me_mode}); null = they are dragged from where they are in one frame to their match in the other.
+     */
+    @Expose public String matching;
+    /** "aobmc" = blocks that stay in place fade less into neighbours that move differently (ffmpeg's {@code mc_mode}); null = evenly. */
+    @Expose public String compensation;
 
     public ClipOpticalFlow() {}
 
@@ -30,17 +42,82 @@ public class ClipOpticalFlow implements Serializable {
         this.enabled = other.enabled;
         this.fps = other.fps;
         this.mode = other.mode;
+        this.search = other.search;
+        this.matching = other.matching;
+        this.compensation = other.compensation;
     }
 
     public static boolean same(ClipOpticalFlow a, ClipOpticalFlow b) {
         if (a == null || b == null) return a == b;
-        return a.enabled == b.enabled && a.fps == b.fps && a.blends() == b.blends();
+        return a.enabled == b.enabled && a.fps == b.fps && a.method() == b.method() && a.searchMethod() == b.searchMethod()
+                && a.staysInPlace() == b.staysInPlace() && a.adaptsEdges() == b.adaptsEdges();
     }
 
     /** Frame blending instead of following how things move? */
     public boolean blends() { return "blend".equals(mode); }
 
-    public void setBlends(boolean on) { mode = on ? "blend" : null; }
+    /** The ways to make the in-between frames, in the order the panels list them. */
+    public enum Method { BLEND, FLOW, GLITCH }
+
+    public Method method() {
+        return "blend".equals(mode) ? Method.BLEND : "glitch".equals(mode) ? Method.GLITCH : Method.FLOW;
+    }
+
+    public void setMethod(Method method) {
+        mode = method == Method.BLEND ? "blend" : method == Method.GLITCH ? "glitch" : null;
+    }
+
+    /**
+     * How a glitch morph looks for each block of one frame in the other: ffmpeg's {@code me} option. A search that skips more
+     * places makes more, and other, mistakes. The order is the one the shaders know them by.
+     */
+    public enum Search {
+        ESA("esa", "Full search (slowest)"), TSS("tss", "Three step"), TDLS("tdls", "Logarithmic"), NTSS("ntss", "New three step"),
+        FSS("fss", "Four step"), DS("ds", "Diamond"), HEXBS("hexbs", "Hexagon"), EPZS("epzs", "Neighbours"),
+        UMH("umh", "Wide rings (slow)");
+
+        public final String id, title;
+
+        Search(String id, String title) {
+            this.id = id;
+            this.title = title;
+        }
+    }
+
+    /** {@link #search}; three step when it is missing or from a newer version. */
+    public Search searchMethod() {
+        for (Search s : Search.values()) if (s.id.equals(search)) return s;
+        return Search.TSS;
+    }
+
+    /** Do the glitch morph's blocks stay in place? */
+    public boolean staysInPlace() { return "bilat".equals(matching); }
+
+    public void setStaysInPlace(boolean stays) { matching = stays ? "bilat" : null; }
+
+    /** Harder block edges where neighbours move differently? ffmpeg only does it for blocks that stay in place. */
+    public boolean adaptsEdges() { return staysInPlace() && "aobmc".equals(compensation); }
+
+    public void setAdaptsEdges(boolean adapts) { compensation = adapts ? "aobmc" : null; }
+
+    /** All of the glitch morph's choices in one number, as GlitchMorphGl takes them. */
+    public int glitchLook() {
+        return searchMethod().ordinal() + (staysInPlace() ? 16 : 0) + (adaptsEdges() ? 32 : 0);
+    }
+
+    /** What minterpolate needs besides the frame rate, starting with a colon; "" = its defaults (optical flow). */
+    public String ffmpegOptions() {
+        switch (method()) {
+            case BLEND: return ":mi_mode=blend";
+            case GLITCH:
+                // The full search looks at every place: with the long reach a few seconds of video take hours.
+                int reach = searchMethod() == Search.ESA ? 32 : OpticalFlowMath.GLITCH_REACH;
+                return ":mb_size=" + OpticalFlowMath.GLITCH_BLOCK + ":search_param=" + reach
+                        + ":vsbmc=0:scd=none:mc_mode=" + (adaptsEdges() ? "aobmc" : "obmc")
+                        + ":me_mode=" + (staysInPlace() ? "bilat" : "bidir") + ":me=" + searchMethod().id;
+            default: return "";
+        }
+    }
 
     /** {@code value} when it is a usable frame rate (finite and above 0), else {@link #DEFAULT_FPS}. */
     public static float sanitize(float value) {
