@@ -44,6 +44,7 @@ public class BundledStylesTest {
         StringBuilder bad = new StringBuilder();
         for (ClipAnimation.Direction d : new ClipAnimation.Direction[]{ClipAnimation.Direction.IN, ClipAnimation.Direction.OUT}) {
             for (ClipAnimation a : ClipAnimationLoader.list(d)) {
+                if (a.spansClip()) continue; // a combo ends with the clip, with an exit of its own: nothing at rest follows it
                 ClipAnimationFrame f = a.evaluate(d == ClipAnimation.Direction.IN ? 1f : 0f);
                 if (Math.abs(f.opacity() - 1f) > 0.01f || Math.abs(f.scale() - 1f) > 0.01f || Math.abs(f.offsetX()) > 0.01f
                         || Math.abs(f.offsetY()) > 0.01f || Math.abs(f.brightness()) > 0.05f || f.blurWidthFraction() > 0.001f
@@ -51,6 +52,35 @@ public class BundledStylesTest {
             }
         }
         assertEquals("", bad.toString());
+    }
+
+    /** A combo plays over the whole clip, entrance and exit included: in between, the picture has to be there. */
+    @Test
+    public void combosShowThePicture() throws Exception {
+        loadAnimations();
+        StringBuilder bad = new StringBuilder();
+        int combos = 0;
+        for (ClipAnimation a : ClipAnimationLoader.list(ClipAnimation.Direction.IN)) {
+            if (!a.spansClip()) continue;
+            combos++;
+            if (a.evaluate(0.5f).opacity() < 0.99f) bad.append(a.getId()).append("; ");
+        }
+        assertTrue("no combos", combos > 0);
+        assertEquals("", bad.toString());
+    }
+
+    /** The strip of colour is past the edge of the picture, also of a square one (a short word): where it is doesn't show. Same maths as ShapeFx. */
+    private static boolean stripIsOutside(ClipAnimationFrame f) {
+        if (f.get(ClipAnimation.Channel.FOCUS_SHAPE) < 1.5f) return false;
+        double angle = Math.toRadians(f.get(ClipAnimation.Channel.REVEAL_ANGLE));
+        double nearest = (2 * Math.abs(f.get(ClipAnimation.Channel.FOCUS_X)) - 1) * Math.abs(Math.cos(angle)) - Math.abs(Math.sin(angle));
+        return nearest >= f.get(ClipAnimation.Channel.FOCUS_SIZE) + f.get(ClipAnimation.Channel.FOCUS_SOFT);
+    }
+
+    /** Only the swarm runs on fx.time: it is the same again after every whole turn (flames, smoke and confetti are not). */
+    private static boolean onlySwarmMoves(ClipAnimationFrame f) {
+        return f.get(ClipAnimation.Channel.SWARM) > 0 && f.get(ClipAnimation.Channel.FLAME) == 0 && f.get(ClipAnimation.Channel.SMOKE) == 0
+                && f.get(ClipAnimation.Channel.CONFETTI) == 0;
     }
 
     /** A loop's last picture is its first one (a whole turn counts as none), or it would jump at every round. */
@@ -63,9 +93,12 @@ public class BundledStylesTest {
             for (ClipAnimation.Channel c : ClipAnimation.Channel.values()) {
                 float by = Math.abs(last.get(c) - first.get(c));
                 boolean turns = c == ClipAnimation.Channel.HUE || c == ClipAnimation.Channel.ROTATION || c == ClipAnimation.Channel.TURN_X
-                        || c == ClipAnimation.Channel.TURN_Y;
+                        || c == ClipAnimation.Channel.TURN_Y || c == ClipAnimation.Channel.BOX_TURN_X || c == ClipAnimation.Channel.BOX_TURN_Y
+                        || c == ClipAnimation.Channel.BOX_TURN_Z;
                 if (turns) by = Math.min(by % 360f, 360f - by % 360f);
-                if (c == ClipAnimation.Channel.WAVE_PHASE) by = Math.abs(by - Math.round(by));
+                if (c == ClipAnimation.Channel.WAVE_PHASE || c == ClipAnimation.Channel.FX_TIME && onlySwarmMoves(first) && onlySwarmMoves(last))
+                    by = Math.abs(by - Math.round(by));
+                if (c == ClipAnimation.Channel.FOCUS_X && stripIsOutside(first) && stripIsOutside(last)) continue;
                 if (by > 0.002f) bad.append(a.getId()).append(' ').append(c.json).append("; ");
             }
         }
