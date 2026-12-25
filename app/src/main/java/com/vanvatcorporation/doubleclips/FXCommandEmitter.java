@@ -14,6 +14,7 @@ public class FXCommandEmitter {
      */
     public static TransitionTiming.Window windowBetween(EditingActivity.Clip a, EditingActivity.Clip b) {
         if(a == null || b == null || !a.isClipTransitionAvailable()) return null;
+        if(!a.canTransition() || !b.canTransition()) return null; // sound and effect clips have no picture to blend
         if(a.endTransition.effect == null || a.endTransition.effect.style == null || a.endTransition.effect.style.equals("none")) return null;
         if(Math.abs(b.startTime - (a.startTime + a.duration)) > TransitionTiming.ADJACENT_TOLERANCE_SECONDS) return null;
         return a.endTransition.window(a.startTime, a.duration, b.duration);

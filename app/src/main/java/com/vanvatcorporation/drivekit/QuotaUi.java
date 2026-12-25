@@ -1,11 +1,8 @@
 package com.vanvatcorporation.drivekit;
 
 import android.app.AlertDialog;
-import android.content.ActivityNotFoundException;
 import android.content.Context;
-import android.content.Intent;
 import android.content.res.ColorStateList;
-import android.net.Uri;
 import android.transition.AutoTransition;
 import android.transition.TransitionManager;
 import android.view.View;
@@ -17,7 +14,7 @@ import com.google.android.material.progressindicator.BaseProgressIndicator;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
 import android.widget.TextView;
 
-/** Android bits of the quota UI: the "Continue anyway" warning, tone-coloured bars and the upgrade link. */
+/** Android bits of the quota UI: the "Continue anyway" warning and tone-coloured bars. */
 public final class QuotaUi {
     private QuotaUi() {}
 
@@ -32,21 +29,18 @@ public final class QuotaUi {
                 .show();
     }
 
-    /** A blocking notice with a "Get more resources" button (used when something definitely cannot fit). */
+    /**
+     * A blocking notice (used when something definitely cannot fit), with a way to the plans screen in builds that sell plans. Never to the
+     * web plans page: Google Play doesn't allow a link to a page that sells by other means than its own billing.
+     */
     public static void blocked(Context c, String title, String message) {
-        new AlertDialog.Builder(c)
+        AlertDialog.Builder b = new AlertDialog.Builder(c)
                 .setTitle(title)
                 .setMessage(message)
-                .setNegativeButton(android.R.string.ok, null)
-                .setPositiveButton("Get more resources", (d, w) -> openPlans(c))
-                .show();
-    }
-
-    /** Opens the account tier upgrade in the browser. */
-    public static void openPlans(Context c) {
-        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(Quota.PLANS_URL));
-        if (!(c instanceof android.app.Activity)) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        try { c.startActivity(i); } catch (ActivityNotFoundException ignored) { /* no browser */ }
+                .setPositiveButton(android.R.string.ok, null);
+        if (com.vanvatcorporation.doubleclips.billing.PlanStore.ENABLED)
+            b.setNeutralButton(com.vanvatcorporation.doubleclips.R.string.plans_see, (d, w) -> com.vanvatcorporation.doubleclips.activities.PlansActivity.open(c));
+        b.show();
     }
 
     /** Sets a max=1000 bar to used/total and colours it by how much is left (works for Material indicators and plain bars). */

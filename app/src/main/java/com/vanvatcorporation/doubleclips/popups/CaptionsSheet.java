@@ -39,11 +39,14 @@ public final class CaptionsSheet extends TextAiSheet {
     private static final float CAPTION_OFFSET_Y = 0.30f;
     private static final float MIN_CLIP_DURATION = 0.1f;
     private static final String PREF_LANGUAGE = "captions_language";
+    private static final String PREF_WORDS = "captions_words_per_clip";
     private static final String AUTO = "auto";
+    /** The choices of "Words per caption"; 0 = as the speech service hears it, usually a sentence. */
+    private static final int[] WORDS = {0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 15};
 
     private final SttClient stt;
 
-    private Spinner language, translateTo;
+    private Spinner language, translateTo, words;
     private CheckBox keepOriginal, deleteOld;
     private LinearLayout audioPicks, lookPicks;
     private TextView transcript;
@@ -78,6 +81,23 @@ public final class CaptionsSheet extends TextAiSheet {
         translateTo.setOnItemSelectedListener(refresher());
         keepOriginal = check(R.string.ai_keep_original_two_lines, false);
         keepOriginal.setVisibility(View.GONE);
+
+        label(R.string.ai_words_per_caption);
+        List<SttClient.Language> counts = new ArrayList<>();
+        int chosen = 0;
+        for (int i = 0; i < WORDS.length; i++) {
+            counts.add(new SttClient.Language("", WORDS[i] == 0 ? s(R.string.ai_words_auto) : WORDS[i] == 1 ? s(R.string.ai_words_one) : s(R.string.ai_words_up_to, WORDS[i])));
+            if (WORDS[i] == prefs.getInt(PREF_WORDS, 0)) chosen = i;
+        }
+        words = spinner(counts);
+        words.setSelection(chosen);
+        words.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
+                prefs.edit().putInt(PREF_WORDS, WORDS[pos]).apply();
+                refreshState();
+            }
+            @Override public void onNothingSelected(AdapterView<?> p) { }
+        });
 
         label(R.string.ai_pick_look);
         lookPicks = pickBox();
@@ -222,6 +242,9 @@ public final class CaptionsSheet extends TextAiSheet {
         return AUTO.equals(code) ? null : code;
     }
 
+    /** 0 = automatic. */
+    private int wordsPerClip() { return WORDS[Math.max(0, words.getSelectedItemPosition())]; }
+
     private String translateCode() {
         Object o = translateTo.getSelectedItem();
         String code = o instanceof SttClient.Language ? ((SttClient.Language) o).code : "";
@@ -249,7 +272,7 @@ public final class CaptionsSheet extends TextAiSheet {
 
         if (m != null && r[1] >= 0) {
             double cost = SttPricing.estimate(seconds, m.creditsPerAudioMinute, m.minBilledSeconds, m.autoDetectSurchargeCredits,
-                    m.wordTimestampsMultiplier, languageCode() == null, false, m.translateCreditsPerAudioMinute, translating);
+                    m.wordTimestampsMultiplier, languageCode() == null, wordsPerClip() > 0 && !translating, m.translateCreditsPerAudioMinute, translating);
             costText.setText(s(R.string.ai_estimated_cost, credits(Math.ceil(cost * 10) / 10.0)));
             costText.setTextColor(cost > m.remaining() ? 0xFFE53935 : quotaText.getTextColors().getDefaultColor());
         } else {
@@ -347,6 +370,7 @@ public final class CaptionsSheet extends TextAiSheet {
         final double rangeStart = r[0], rangeEnd = r[1];
         final String code = languageCode();
         final String target = translateCode();                    // null = no translation
+        final int perClip = wordsPerClip();
         final boolean bothLines = target != null && keepOriginal.isChecked();
         final boolean replaceOld = deleteOld.isChecked();
         final EditingActivity.Timeline source = host.timeline();
@@ -376,7 +400,7 @@ public final class CaptionsSheet extends TextAiSheet {
                 if (cancelRequested) throw new CancellationFlow();
 
                 onUi(() -> setStatus(s(R.string.ai_sending_audio), false));
-                SttClient.Job job = stt.submit(audio, code, false, target);
+                SttClient.Job job = stt.submit(audio, code, perClip > 0 && target == null, target);
                 jobId = job.id;
                 last = job;
                 if (cancelRequested) { try { stt.cancel(job.id); } catch (IOException ignored) { /* the final read tells */ } }
@@ -430,7 +454,7 @@ public final class CaptionsSheet extends TextAiSheet {
             } finally {
                 if (audio != null) audio.delete();
             }
-            finish(last, heard, translated, target, bothLines, failure, rangeStart, rangeEnd, pattern, replaceOld);
+            finish(last, heard, translated, target, bothLines, perClip, failure, rangeStart, rangeEnd, pattern, replaceOld);
         }, "captions-job").start();
     }
 
@@ -461,7 +485,7 @@ public final class CaptionsSheet extends TextAiSheet {
     }
 
     private void finish(SttClient.Job last, List<SttClient.Segment> heard, Map<Integer, String> translated, String target,
-                        boolean bothLines, String failure, double rangeStart, double rangeEnd, EditingActivity.Clip pattern, boolean replaceOld) {
+                        boolean bothLines, int perClip, String failure, double rangeStart, double rangeEnd, EditingActivity.Clip pattern, boolean replaceOld) {
         final boolean canceled = cancelRequested;
         final boolean jobFailed = last != null && last.isFailed();
         final String jobError = last != null && last.errorMessage != null ? last.errorMessage : null;
@@ -481,30 +505,23 @@ public final class CaptionsSheet extends TextAiSheet {
             } else {
                 // done, or failed half way: whatever was heard is kept.
                 // What each caption says: the original, or (when translating) the translation of the same segment, falling back to the
-                // original wherever a segment has none. Both lists have the same times, so they plan into the same clips.
+                // original wherever a segment has none; with both lines, the original above it. Then cut to the words per caption: at the
+                // times the words were said when they are known (they are only for the original).
                 boolean useTranslation = target != null && !translations.isEmpty();
-                List<CaptionPlanner.Seg> originalSegs = new ArrayList<>();
                 List<CaptionPlanner.Seg> segs = new ArrayList<>();
                 for (SttClient.Segment sg : segments) {
-                    originalSegs.add(new CaptionPlanner.Seg(sg.start, sg.end, sg.text));
                     String t = useTranslation ? translations.get(sg.id) : null;
-                    segs.add(new CaptionPlanner.Seg(sg.start, sg.end, t == null || t.trim().isEmpty() ? sg.text : t));
+                    boolean translatedHere = t != null && !t.trim().isEmpty();
+                    List<CaptionPlanner.Seg> said = null;
+                    if (!translatedHere && sg.words != null) {
+                        said = new ArrayList<>();
+                        for (SttClient.Word w : sg.words) said.add(new CaptionPlanner.Seg(w.start, w.end, w.text));
+                    }
+                    segs.addAll(CaptionPlanner.split(new CaptionPlanner.Seg(sg.start, sg.end, translatedHere ? t : sg.text,
+                            translatedHere && bothLines ? sg.text : null), said, perClip));
                 }
                 int fps = host.frameRate() > 0 ? host.frameRate() : 30;
                 List<CaptionPlanner.Spec> specs = CaptionPlanner.plan(segs, rangeStart, rangeEnd, fps, MIN_CLIP_DURATION);
-                List<String> texts = null;                       // two-line captions: the original, then the translation
-                if (useTranslation && bothLines) {
-                    List<CaptionPlanner.Spec> originals = CaptionPlanner.plan(originalSegs, rangeStart, rangeEnd, fps, MIN_CLIP_DURATION);
-                    boolean same = originals.size() == specs.size();
-                    for (int i = 0; same && i < specs.size(); i++) same = originals.get(i).start == specs.get(i).start;
-                    if (same) {
-                        texts = new ArrayList<>();
-                        for (int i = 0; i < specs.size(); i++) {
-                            String a = originals.get(i).text, b = specs.get(i).text;
-                            texts.add(a.equals(b) ? b : a + "\n" + b);
-                        }
-                    }
-                }
                 if (specs.isEmpty()) {
                     message = jobFailed && jobError != null ? jobError : s(R.string.ai_no_speech);
                     error = jobFailed;
@@ -513,7 +530,7 @@ public final class CaptionsSheet extends TextAiSheet {
                     List<EditingActivity.Clip> clips = new ArrayList<>();
                     for (int i = 0; i < specs.size(); i++) {
                         CaptionPlanner.Spec spec = specs.get(i);
-                        clips.add(makeClip(spec, texts == null ? spec.text : texts.get(i), group, pattern));
+                        clips.add(makeClip(spec, spec.text, group, pattern));
                     }
                     host.placeCaptions(clips, replaceOld);
                     message = s(R.string.ai_captions_added, clips.size())

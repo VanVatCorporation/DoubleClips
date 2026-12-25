@@ -262,7 +262,12 @@ public final class PreviewEngine {
 
             @Override
             public void onSurfaceTextureSizeChanged(@NonNull SurfaceTexture st, int width, int height) {
-                // The buffer size is fixed; the TextureView scales it.
+                // The buffer size is fixed and the TextureView scales it, but it has just set it to its own size (a panel opened):
+                // without this the next frame lands in the wrong place.
+                st.setDefaultBufferSize(previewW, previewH);
+                post(() -> {                                 // the picture is gone with the old size: show it again
+                    if (windowSurface != EGL14.EGL_NO_SURFACE && lastRequest != null) renderRequest(lastRequest);
+                });
             }
 
             @Override

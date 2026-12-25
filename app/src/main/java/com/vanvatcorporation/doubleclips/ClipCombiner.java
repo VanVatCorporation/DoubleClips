@@ -127,9 +127,10 @@ public final class ClipCombiner {
 
     /** A transition that does something sits at the end of the left clip (a placeholder with style "none" does not count). */
     private static boolean transitionOnSeam(Clip left) {
-        if (!left.isClipTransitionAvailable()) return false;
+        // Touching clips always have a placeholder with a duration: only its style says whether anything is drawn.
+        if (!left.canTransition() || !left.isClipTransitionAvailable()) return false;
         EffectTemplate e = left.endTransition.effect;
-        return e == null || e.style == null || !"none".equalsIgnoreCase(e.style) || left.endTransition.duration > 0;
+        return e != null && e.style != null && !e.style.trim().isEmpty() && !"none".equalsIgnoreCase(e.style.trim());
     }
 
     /** The rules, plus what differs at the seam. */

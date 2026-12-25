@@ -87,7 +87,22 @@ public final class SttClient {
         public final int id;
         public final double start, end;
         public final String text;
-        Segment(int id, double start, double end, String text) { this.id = id; this.start = start; this.end = end; this.text = text; }
+        /** When each word is said, or null when word timestamps weren't asked for. */
+        public final java.util.List<Word> words;
+        Segment(int id, double start, double end, String text, java.util.List<Word> words) {
+            this.id = id;
+            this.start = start;
+            this.end = end;
+            this.text = text;
+            this.words = words;
+        }
+    }
+
+    /** One spoken word, in seconds of the audio that was sent. */
+    public static final class Word {
+        public final double start, end;
+        public final String text;
+        Word(double start, double end, String text) { this.start = start; this.end = end; this.text = text; }
     }
 
     /** One translated segment: {@code id} is the id of the {@link Segment} it translates. */
@@ -355,8 +370,18 @@ public final class SttClient {
                 for (JsonElement e : segs.getAsJsonArray()) {
                     if (!e.isJsonObject()) continue;
                     JsonObject s = e.getAsJsonObject();
+                    java.util.List<Word> words = null;
+                    JsonElement said = s.get("words");
+                    if (said != null && said.isJsonArray()) {
+                        words = new java.util.ArrayList<>();
+                        for (JsonElement w : said.getAsJsonArray()) {
+                            if (!w.isJsonObject()) continue;
+                            JsonObject o = w.getAsJsonObject();
+                            words.add(new Word(DriveJson.dbl(o, "start", 0), DriveJson.dbl(o, "end", 0), orEmpty(DriveJson.str(o, "text"))));
+                        }
+                    }
                     job.segments.add(new Segment((int) DriveJson.lng(s, "id", job.segments.size()),
-                            DriveJson.dbl(s, "start", 0), DriveJson.dbl(s, "end", 0), orEmpty(DriveJson.str(s, "text"))));
+                            DriveJson.dbl(s, "start", 0), DriveJson.dbl(s, "end", 0), orEmpty(DriveJson.str(s, "text")), words));
                 }
             }
         }

@@ -110,14 +110,15 @@ public final class MotionTrackApply {
      */
     public static double[] pictureToCanvas(Clip target, float t, Stage s) {
         double[] q = quad(target, t, s, null);
-        float[] w = FrameFill.window(s.stretch ? new float[]{1f, 1f} : FrameFill.of(target), (float) value(target, t, ValueType.CropZoom),
-                (float) value(target, t, ValueType.CropPanX), (float) value(target, t, ValueType.CropPanY));
-        // picture -> the clip's frame: magnified about the visible window, then mirrored
-        double ax = w[0], bx = 0.5 - (0.5 + w[2]) * w[0], ay = w[1], by = 0.5 - (0.5 + w[3]) * w[1];
-        if (target.videoProperties.flipH) { ax = -ax; bx = 1 - bx; }
-        if (target.videoProperties.flipV) { ay = -ay; by = 1 - by; }
+        float[] w = CropBox.of(FrameFill.pictureAspect(target), 1, s.stretch ? new float[]{1f, 1f} : FrameFill.of(target), value(target, t, ValueType.CropZoom),
+                value(target, t, ValueType.CropRatio), value(target, t, ValueType.CropRot), value(target, t, ValueType.CropPanX), value(target, t, ValueType.CropPanY)).window();
+        // picture -> the clip's frame: the way back of what the window shows, then mirrored. frame = (a u + b v + e, c u + d v + g)
+        double det = (double) w[0] * w[3] - (double) w[1] * w[2], a = w[3] / det, b = -w[1] / det, c = -w[2] / det, d = w[0] / det;
+        double e = 0.5 - a * (0.5 + w[4]) - b * (0.5 + w[5]), g = 0.5 - c * (0.5 + w[4]) - d * (0.5 + w[5]);
+        if (target.videoProperties.flipH) { a = -a; b = -b; e = 1 - e; }
+        if (target.videoProperties.flipV) { c = -c; d = -d; g = 1 - g; }
         double rx = q[2] - q[0], ry = q[3] - q[1], dx = q[6] - q[0], dy = q[7] - q[1];   // along the top, down the left side
-        return new double[]{rx * ax, dx * ay, q[0] + rx * bx + dx * by, ry * ax, dy * ay, q[1] + ry * bx + dy * by};
+        return new double[]{rx * a + dx * c, rx * b + dx * d, q[0] + rx * e + dx * g, ry * a + dy * c, ry * b + dy * d, q[1] + ry * e + dy * g};
     }
 
     /** The boxes to draw over the preview at a time: corners on the canvas of every followed object whose clip asks for it. */

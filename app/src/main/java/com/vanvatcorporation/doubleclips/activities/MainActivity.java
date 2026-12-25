@@ -78,6 +78,10 @@ public class MainActivity extends AppCompatActivityImpl {
 
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
 
+        // Purchases Google knows but the server doesn't yet (bought while offline, the app was closed...) are reported once an account is signed in.
+        if (com.vanvatcorporation.doubleclips.billing.PlanStore.ENABLED)
+            AuthRepository.getInstance(this).getUserLiveData().observe(this, user -> com.vanvatcorporation.doubleclips.billing.PlanStore.get(this).accountChanged());
+
         // Check if already logged in
         AuthRepository.getInstance(this).checkSession(new AuthRepository.AuthCallback<User>() {
             @Override
@@ -358,14 +362,11 @@ public class MainActivity extends AppCompatActivityImpl {
             } catch (Exception e) {
                 runOnUiThread(() -> {
                     popup.dismissSafely();
-                    android.app.AlertDialog.Builder failed = new android.app.AlertDialog.Builder(this)
+                    new android.app.AlertDialog.Builder(this)
                             .setTitle(title.replace("…", ""))
                             .setMessage("It didn't finish: " + ProgressCompressionHelper.describe(e))
-                            .setPositiveButton(R.string.ok, null);
-                    // A storage/daily limit: the useful next step is the account tier upgrade.
-                    if (com.vanvatcorporation.drivekit.Quota.isQuotaLimit(e))
-                        failed.setNeutralButton(R.string.get_more_resources, (d, w) -> com.vanvatcorporation.drivekit.QuotaUi.openPlans(this));
-                    failed.show();
+                            .setPositiveButton(R.string.ok, null)
+                            .show();
                     LoggingManager.LogExceptionToNoteOverlay(this, e);
                 });
             } finally {

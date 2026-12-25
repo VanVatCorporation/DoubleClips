@@ -35,6 +35,8 @@ import java.util.Date;
 import java.util.List;
 
 public class ProfileAreaScreen extends BaseAreaScreen {
+    private static final String DELETE_ACCOUNT_URL = "https://account.vanvatcorp.com/request-deletion/";
+
     SwipeRefreshLayout profileSwipeRefreshLayout;
 
     TextView profileNameText;
@@ -43,6 +45,7 @@ public class ProfileAreaScreen extends BaseAreaScreen {
     View profileHeader;
     View signInScreen;
     Button logOutButton;
+    View deleteAccountButton, deleteAccountDivider;
 
 
 
@@ -100,6 +103,7 @@ public class ProfileAreaScreen extends BaseAreaScreen {
             Intent intent = new Intent(getContext(), LoginActivity.class);
             getContext().startActivity(intent);
         });
+        findViewById(R.id.plansButton).setOnClickListener(v -> com.vanvatcorporation.doubleclips.activities.PlansActivity.open(getContext()));
         // The account's lists of templates. They need an account, so ask to sign in first.
         findViewById(R.id.myTemplatesButton).setOnClickListener(v -> openTemplateCollection(TemplateFeedSource.mine()));
         findViewById(R.id.likedTemplateButton).setOnClickListener(v -> openTemplateCollection(TemplateFeedSource.liked()));
@@ -123,6 +127,17 @@ public class ProfileAreaScreen extends BaseAreaScreen {
                         }
                     });
             }).setNegativeButton(R.string.no, null).show();
+        });
+
+        // Deleting happens on the website, signed in: this opens that page itself (iOS: AccountLinks.delete).
+        deleteAccountDivider = findViewById(R.id.deleteAccountDivider);
+        deleteAccountButton = findViewById(R.id.deleteAccountButton);
+        deleteAccountButton.setOnClickListener(v -> {
+            try {
+                getContext().startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(DELETE_ACCOUNT_URL)));
+            } catch (android.content.ActivityNotFoundException noBrowser) {
+                android.widget.Toast.makeText(getContext(), DELETE_ACCOUNT_URL, android.widget.Toast.LENGTH_LONG).show();
+            }
         });
 
         profileSwipeRefreshLayout.setOnRefreshListener(this::reloadingPage);
@@ -163,6 +178,8 @@ public class ProfileAreaScreen extends BaseAreaScreen {
             profileHeader.setVisibility(View.VISIBLE);
             signInScreen.setVisibility(View.GONE);
             logOutButton.setVisibility(View.VISIBLE);
+            deleteAccountButton.setVisibility(View.VISIBLE);
+            deleteAccountDivider.setVisibility(View.VISIBLE);
         }
         else
         {
@@ -172,7 +189,12 @@ public class ProfileAreaScreen extends BaseAreaScreen {
             profileHeader.setVisibility(View.GONE);
             signInScreen.setVisibility(View.VISIBLE);
             logOutButton.setVisibility(View.GONE); // Hide logout if not signed in
+            deleteAccountButton.setVisibility(View.GONE);
+            deleteAccountDivider.setVisibility(View.GONE);
         }
+
+        findViewById(R.id.plansButton).setVisibility(com.vanvatcorporation.doubleclips.billing.PlanStore.ENABLED
+                && AuthRepository.getInstance(getContext()).getCurrentUser() != null ? View.VISIBLE : View.GONE);
 
         profileSwipeRefreshLayout.setRefreshing(false);
     }

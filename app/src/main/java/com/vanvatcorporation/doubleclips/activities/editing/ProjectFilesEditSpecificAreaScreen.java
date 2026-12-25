@@ -130,6 +130,9 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
         findViewById(R.id.importFilesButton).setOnClickListener(v -> {
             if (activityInstance != null) activityInstance.importFilesToProject();
         });
+        findViewById(R.id.importFolderButton).setOnClickListener(v -> {
+            if (activityInstance != null) activityInstance.importFolderToProject();
+        });
         findViewById(R.id.browseAssetsButton).setOnClickListener(v -> {
             if (activityInstance != null) activityInstance.openAssetsSheet();
         });

@@ -44,6 +44,7 @@ public final class PropertyModeController {
     private static final String KEY_ADVANCED = "advanced", KEY_UNIFORM = "uniform_scale";
 
     private final Context context;
+    private final ClipEditSpecificAreaScreen sheet;
     private final SharedPreferences prefs;
     private final List<Item> items = new ArrayList<>();
     private boolean advanced;
@@ -94,6 +95,7 @@ public final class PropertyModeController {
 
     public PropertyModeController(ClipEditSpecificAreaScreen sheet) {
         this.context = sheet.getContext();
+        this.sheet = sheet;
         this.prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         this.advanced = prefs.getBoolean(KEY_ADVANCED, false);
 
@@ -158,6 +160,8 @@ public final class PropertyModeController {
         box.addView(name);
         box.addView(seek, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         box.addView(value);
+        box.addView(ClipEditSpecificAreaScreen.resetIcon(context, () -> reset(java.util.Collections.singletonList(type))), new LinearLayout.LayoutParams(dp(28), dp(28)));
+        addBoxReset(type, field);
         int at = column.indexOfChild(row) + 1;
         // keep several companions of one row (X then Y) in order
         while (at < column.getChildCount() && column.getChildAt(at).getTag() == row) at++;
@@ -185,6 +189,39 @@ public final class PropertyModeController {
         field.setOnEditorActionListener((v, actionId, event) -> { typed(item); return false; });
         items.add(item);
         return item;
+    }
+
+    /** What the reset at the end of a row of text boxes puts back: both boxes of an X / Y row. */
+    private final java.util.Map<View, List<ValueType>> rowResets = new java.util.HashMap<>();
+
+    /** Advanced: one reset per row, after its last box. */
+    private void addBoxReset(ValueType type, EditText field) {
+        ViewGroup parent = (ViewGroup) field.getParent();
+        List<ValueType> types = rowResets.get(parent);
+        if (types != null) { types.add(type); return; }
+        final List<ValueType> own = new ArrayList<>();
+        own.add(type);
+        rowResets.put(parent, own);
+        View icon = ClipEditSpecificAreaScreen.resetIcon(context, () -> reset(own));
+        if (parent instanceof RelativeLayout) {
+            RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams(dp(28), dp(28));
+            lp.addRule(RelativeLayout.ALIGN_PARENT_END);
+            lp.addRule(RelativeLayout.CENTER_VERTICAL);
+            lp.setMarginEnd(dp(28));   // the diamond's place
+            parent.addView(icon, lp);
+            RelativeLayout.LayoutParams box = (RelativeLayout.LayoutParams) field.getLayoutParams();
+            box.addRule(RelativeLayout.START_OF, icon.getId());
+            field.setLayoutParams(box);
+        } else {
+            parent.addView(icon, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        }
+    }
+
+    /** With Uniform scale on, both axes go back together. */
+    private void reset(List<ValueType> types) {
+        boolean scale = types.contains(ValueType.ScaleX) || types.contains(ValueType.ScaleY);
+        sheet.reset(scale && types.size() == 1 && uniformSwitch != null && uniformSwitch.isChecked()
+                ? java.util.Arrays.asList(ValueType.ScaleX, ValueType.ScaleY) : types);
     }
 
     private void add(IndicatorSeekBar sb, String label) {
@@ -288,7 +325,14 @@ public final class PropertyModeController {
         ViewGroup to = (ViewGroup) (advanced ? item.field.getParent() : item.companion);
         if (item.diamond.getParent() == to) return;
         ((ViewGroup) item.diamond.getParent()).removeView(item.diamond);
-        to.addView(item.diamond, advanced ? to.indexOfChild(item.field) + 1 : to.getChildCount());
+        if (to instanceof RelativeLayout) {
+            RelativeLayout.LayoutParams end = new RelativeLayout.LayoutParams(dp(28), dp(28));
+            end.addRule(RelativeLayout.ALIGN_PARENT_END);
+            end.addRule(RelativeLayout.CENTER_VERTICAL);
+            to.addView(item.diamond, end);
+        } else {
+            to.addView(item.diamond, advanced ? to.indexOfChild(item.field) + 1 : to.getChildCount());
+        }
     }
 
     /** A perspective corner stops where the picture couldn't be drawn any more; any other value stays as it is. */

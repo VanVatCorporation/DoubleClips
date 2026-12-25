@@ -157,6 +157,7 @@ public class FFmpegEdit {
 
 
         int keyframeClipIndex = 0;
+        final java.util.Map<EditingActivity.Clip, String> cleanedVideoSound = new java.util.IdentityHashMap<>();   // voice clean-up of a video: its sound comes from here
         // --- Inserting file path into -i ---
 
         for (int i = 0; i < templateSettings.clips.length; i++) {
@@ -171,7 +172,8 @@ public class FFmpegEdit {
                 inputPath = clip.getCutoutPath(templateSettings.data.getProjectPath());
             } else {
                 // A voice clean-up exports its cleaned copy (made now when it is missing); same length as the original.
-                String cleaned = VoiceCleanup.exportPath(templateSettings.data.getProjectPath(), clip);
+                // A video keeps its file for the picture and gets the cleaned sound as an input of its own, below.
+                String cleaned = clip.type == EditingActivity.ClipType.VIDEO ? null : VoiceCleanup.exportPath(templateSettings.data.getProjectPath(), clip);
                 inputPath = cleaned != null ? cleaned : clip.getAbsolutePath(templateSettings.data);
             }
 
@@ -201,6 +203,13 @@ public class FFmpegEdit {
                         if (IOHelper.isFileExist(maskPath)) {
                             cmd.append(templateSettings.settings.isUseHardwareAccel() ? "-hwaccel " + hardwareAcceleratedName + " " : "")
                                     .append("-i \"").append(maskPath).append("\" ");
+                        }
+                    }
+                    if (clip.type == EditingActivity.ClipType.VIDEO && !templateSettings.isTemplateCommand && clip.isClipHasAudio() && !clip.isMute() && !isTrackMuted(templateSettings, clip)) {
+                        String cleanedSound = VoiceCleanup.exportPath(templateSettings.data.getProjectPath(), clip);
+                        if (cleanedSound != null) {
+                            cleanedVideoSound.put(clip, cleanedSound);
+                            cmd.append("-i \"").append(cleanedSound).append("\" ");
                         }
                     }
                     break;
@@ -627,7 +636,7 @@ public class FFmpegEdit {
                 // Wait, I need to check if sourceInputIndex is available here.
                 // It was defined inside the switch block. I should move it out or use the logic.
 
-                int effectiveSourceInputIndex = (clip.type == EditingActivity.ClipType.VIDEO && clip.removeBackground) ?
+                int effectiveSourceInputIndex = cleanedVideoSound.containsKey(clip) ? inputLayerIndex++ : (clip.type == EditingActivity.ClipType.VIDEO && clip.removeBackground) ?
                     (inputLayerIndex - (IOHelper.isFileExist(clip.getCutoutPath(templateSettings.data.getProjectPath()) + ".mp4") ? 2 : 1)) :
                     (inputLayerIndex - 1);
 
@@ -976,20 +985,31 @@ public class FFmpegEdit {
         return stage.isEmpty() ? "" : "fps=" + settings.getFrameRate() + "," + stage;
     }
 
-    /** Cuts the picture to the clip's frame when a template gave it one of another shape ({@link FrameFill}); "" when there is nothing to cut. */
+    /**
+     * The clip's crop, and the cut to its frame when a template gave it one of another shape ({@link CropBox}, {@link FrameFill}); "" when
+     * there is nothing to cut. Keyframes of the crop are not followed here: the clip's own numbers are used for its whole length.
+     */
     private static String frameCut(EditingActivity.Clip clip, boolean stretchToFull) {
-        float[] fill = FrameFill.of(clip);
-        if (stretchToFull || clip.mediaWidth <= 0 || clip.mediaHeight <= 0) return "";
         EditingActivity.VideoProperties p = clip.videoProperties;
-        float[] w = FrameFill.window(fill, 1f, p.valueCropPanX, p.valueCropPanY);
-        return String.format(java.util.Locale.ROOT, "crop=w=iw/%.5f:h=ih/%.5f:x=(iw-ow)*%.5f:y=(ih-oh)*%.5f,scale=%d:%d,setsar=1,",
-                w[0], w[1], 0.5 + pan(w[2], w[0]), 0.5 + pan(w[3], w[1]), clip.width, clip.height);
-    }
-
-    /** A window's shift as a share (-0.5 ... 0.5) of the way it can go. */
-    private static double pan(float shift, float magnified) {
-        float room = FrameFill.room(magnified);
-        return room <= 0 ? 0 : 0.5 * shift / room;
+        boolean cut = clip.mediaWidth > 0 && clip.mediaHeight > 0;
+        if (stretchToFull || clip.width <= 0 || clip.height <= 0 || (!cut && !p.hasCrop())) return "";
+        CropBox b = CropBox.of(FrameFill.pictureAspect(clip), 1, FrameFill.of(clip), p.valueCropZoom, p.valueCropRatio, p.valueCropRot, p.valueCropPanX, p.valueCropPanY);
+        float[] w = b.window();
+        int boxW = w[6] >= 1f ? clip.width : Math.max(2, Math.round(clip.width * w[6] / 2f) * 2), boxH = w[7] >= 1f ? clip.height : Math.max(2, Math.round(clip.height * w[7] / 2f) * 2);
+        StringBuilder out = new StringBuilder();
+        if (b.rot == 0) {
+            out.append(String.format(java.util.Locale.ROOT, "crop=w=iw*%.5f:h=ih*%.5f:x=iw*%.5f:y=ih*%.5f,",
+                    b.w / b.pw, b.h / b.ph, (b.cx - b.w / 2) / b.pw, (b.cy - b.h / 2) / b.ph));
+        } else {
+            double[] tl = b.point(-1, -1), tr = b.point(1, -1), bl = b.point(-1, 1), br = b.point(1, 1);
+            out.append(String.format(java.util.Locale.ROOT, "perspective=x0=W*%.5f:y0=H*%.5f:x1=W*%.5f:y1=H*%.5f:x2=W*%.5f:y2=H*%.5f:x3=W*%.5f:y3=H*%.5f:sense=source,",
+                    tl[0] / b.pw, tl[1] / b.ph, tr[0] / b.pw, tr[1] / b.ph, bl[0] / b.pw, bl[1] / b.ph, br[0] / b.pw, br[1] / b.ph));
+        }
+        out.append("scale=").append(boxW).append(":").append(boxH).append(",");
+        if (boxW < clip.width || boxH < clip.height) {   // a box of another shape: nothing beside it
+            out.append("format=yuva420p,pad=").append(Math.max(boxW, clip.width)).append(":").append(Math.max(boxH, clip.height)).append(":(ow-iw)/2:(oh-ih)/2:color=black@0,");
+        }
+        return out.append("setsar=1,").toString();
     }
 
     /**

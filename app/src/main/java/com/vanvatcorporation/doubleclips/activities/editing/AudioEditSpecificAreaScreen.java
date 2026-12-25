@@ -65,7 +65,7 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     private LinearLayout content;
     private final Row[] rows = new Row[10];
     private com.google.android.material.switchmaterial.SwitchMaterial normalizeSwitch, duckSwitch, denoiseSwitch;
-    /** Voice clean-up (audio clips): Off / Echo reduction / Enhance voice (VoiceCleanup). */
+    /** Voice clean-up (clips with sound): Off / Echo reduction / Enhance voice (VoiceCleanup). */
     private TextView cleanupTitle, cleanupNote;
     private android.widget.RadioGroup cleanupGroup;
     private final int[] cleanupIds = {View.generateViewId(), View.generateViewId(), View.generateViewId()};
@@ -149,14 +149,14 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             duckSwitch.setChecked(clip.audioDuck && !host.clips().mixed(c -> c.audioDuck));
             rows[DUCK].view.setVisibility(clip.audioDuck ? View.VISIBLE : View.GONE);
             denoiseSwitch.setChecked(clip.audioDenoise && !host.clips().mixed(c -> c.audioDenoise));
-            Clip audio = null;   // the clean-up is for audio clips; of several, the first one is shown
-            for (Clip c : host.clips().all()) if (audio == null && c.type == com.vanvatcorporation.doubleclips.activities.EditingActivity.ClipType.AUDIO) audio = c;
+            Clip audio = null;   // the clean-up is for clips with sound; of several, the first one is shown
+            for (Clip c : host.clips().all()) if (audio == null && com.vanvatcorporation.doubleclips.VoiceCleanup.supports(c)) audio = c;
             boolean audioClip = audio != null;
             cleanupTitle.setVisibility(audioClip ? View.VISIBLE : View.GONE);
             cleanupGroup.setVisibility(audioClip ? View.VISIBLE : View.GONE);
             cleanupNote.setVisibility(audioClip ? View.VISIBLE : View.GONE);
             String mode = audio == null ? null : com.vanvatcorporation.doubleclips.VoiceCleanup.mode(audio);
-            boolean modes = host.clips().mixed(c -> c.type != com.vanvatcorporation.doubleclips.activities.EditingActivity.ClipType.AUDIO ? null : String.valueOf(com.vanvatcorporation.doubleclips.VoiceCleanup.mode(c)));
+            boolean modes = host.clips().mixed(c -> !com.vanvatcorporation.doubleclips.VoiceCleanup.supports(c) ? null : String.valueOf(com.vanvatcorporation.doubleclips.VoiceCleanup.mode(c)));
             if (modes) cleanupGroup.clearCheck();
             else cleanupGroup.check(mode == null ? cleanupIds[0] : com.vanvatcorporation.doubleclips.VoiceCleanup.ENHANCE.equals(mode) ? cleanupIds[2] : cleanupIds[1]);
             cleanupNote.setText(mode == null ? R.string.voice_cleanup_hint
@@ -631,20 +631,21 @@ public class AudioEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         content.addView(cleanupTitle);
         cleanupGroup = new android.widget.RadioGroup(getContext());
         cleanupGroup.setOrientation(android.widget.RadioGroup.HORIZONTAL);
+        cleanupGroup.setBaselineAligned(false);      // a name on two lines was pushed down and cut off
         int[] labels = {R.string.voice_cleanup_off, R.string.voiceover_echo_reduction, R.string.voiceover_enhance};
         for (int i = 0; i < 3; i++) {
             android.widget.RadioButton b = new android.widget.RadioButton(getContext());
             b.setId(cleanupIds[i]);
             b.setText(labels[i]);
             b.setTextColor(primaryColor());
-            cleanupGroup.addView(b, new android.widget.RadioGroup.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            cleanupGroup.addView(b, new android.widget.RadioGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
         cleanupGroup.setOnCheckedChangeListener((g, id) -> {
             if (suppress || host == null) return;
             if (id == View.NO_ID) return;
             final String mode = id == cleanupIds[2] ? com.vanvatcorporation.doubleclips.VoiceCleanup.ENHANCE
                     : id == cleanupIds[1] ? com.vanvatcorporation.doubleclips.VoiceCleanup.ECHO : null;
-            all(() -> { if (host.selectedClip().type == com.vanvatcorporation.doubleclips.activities.EditingActivity.ClipType.AUDIO) setVoiceCleanup(mode); });
+            all(() -> { if (com.vanvatcorporation.doubleclips.VoiceCleanup.supports(host.selectedClip())) setVoiceCleanup(mode); });
         });
         content.addView(cleanupGroup);
         cleanupNote = new TextView(getContext());

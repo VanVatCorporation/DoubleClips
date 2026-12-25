@@ -80,7 +80,7 @@ public class FreezeFrameCommand implements CommandUtils.Command {
         EditingActivity.Clip f = new EditingActivity.Clip(source);
         // The look at that moment, now plain values (keyframes are gone from the hold).
         EditingActivity.VideoProperties look = source.keyframes.resolved(source, time);
-        for (ValueType t : new ValueType[]{ValueType.CropZoom, ValueType.CropPanX, ValueType.CropPanY}) {
+        for (ValueType t : new ValueType[]{ValueType.CropZoom, ValueType.CropRatio, ValueType.CropRot, ValueType.CropPanX, ValueType.CropPanY}) {
             look.setValue(source.keyframes.getValueAtTime(source, time, t), t);
         }
         for (ValueType t : ValueType.PERSPECTIVE) look.setValue(source.keyframes.getValueAtTime(source, time, t), t);

@@ -149,6 +149,9 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize">
         </activity>
+        <activity android:name=".activities.PlansActivity"
+            android:exported="false">
+        </activity>
         <activity android:name=".activities.StatisticsActivity"
             android:exported="false">
         </activity>

@@ -126,6 +126,7 @@ import com.vanvatcorporation.doubleclips.activities.editing.MotionTrackWindow;
 import com.vanvatcorporation.doubleclips.ClipOpticalFlow;
 import com.vanvatcorporation.doubleclips.ProjectGson;
 import com.vanvatcorporation.doubleclips.AssetLibrary;
+import com.vanvatcorporation.doubleclips.FolderImport;
 import com.vanvatcorporation.doubleclips.TextFonts;
 import com.vanvatcorporation.doubleclips.assets.AssetTarget;
 import com.vanvatcorporation.doubleclips.assets.AssetsSheet;
@@ -1360,6 +1361,29 @@ public class EditingActivity extends AppCompatActivityImpl {
                     uris.add(data.getData());
                 }
                 copyIntoProjectClips(uris);
+            });
+
+    /** "Import folder to project": every video, image and audio file of a folder and its subfolders, in folders of the same names. */
+    public void importFolderToProject()
+    {
+        projectFolderImportLauncher.launch(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE));
+    }
+
+    private final ActivityResultLauncher<Intent> projectFolderImportLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(),
+            result -> {
+                if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) return;
+                final Uri tree = result.getData().getData();
+                final String into = projectFilesEditSpecificAreaScreen != null ? projectFilesEditSpecificAreaScreen.currentFolder : "";
+                LoggingManager.LogToToast(this, getString(R.string.importing_folder));
+                Executors.newSingleThreadExecutor().execute(() -> {
+                    final int[] done = FolderImport.run(this, tree, new File(IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_CLIP_DIRECTORY)), into);
+                    runOnUiThread(() -> {
+                        LoggingManager.LogToToast(this, done[0] == 0 && done[1] == 0 ? getString(R.string.import_folder_empty)
+                                : done[1] > 0 ? getString(R.string.import_folder_some, done[0], done[1]) : getString(R.string.import_folder_done, done[0]));
+                        if (projectFilesEditSpecificAreaScreen != null) projectFilesEditSpecificAreaScreen.reloadingProject();
+                    });
+                });
             });
 
     private void copyIntoProjectClips(List<Uri> uris)
@@ -3154,6 +3178,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             populateMultiCutout();
         });
         clipsEditSpecificAreaScreen.onDiamond = this::onMultiKeyDiamond;
+        clipsEditSpecificAreaScreen.onReset = this::onMultiReset;
 
 
         // ===========================       MULTIPLE CLIPS ZONE       ====================================
@@ -3224,10 +3249,12 @@ public class EditingActivity extends AppCompatActivityImpl {
             sheetBefore = KeyframeSnapshot.of(selectedClip);
             clipEditSpecificAreaScreen.setKeyDiamondListener(this::onSheetKeyDiamond);
             clipEditSpecificAreaScreen.setSectionKeyListener(this::onSheetSectionDiamond);
+            clipEditSpecificAreaScreen.showPictureSettings(selectedClip.type != ClipType.AUDIO);
             clipEditSpecificAreaScreen.showGizmoMode(com.vanvatcorporation.doubleclips.impl.GizmoMode.of(selectedClip), selectedClip.type != ClipType.AUDIO, mode -> {
                 com.vanvatcorporation.doubleclips.impl.GizmoMode.set(selectedClip, mode);
                 if (timelineRenderer != null) timelineRenderer.refreshGizmo();
-            }, this::onResetPerspective);
+            });
+            clipEditSpecificAreaScreen.setResetListener(this::onResetProperties);
             clipEditSpecificAreaScreen.modeController.onPlacementEdited = this::onSheetPlacementEdited;
             populateSheetProperties();
 
@@ -5040,7 +5067,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             for (VideoProperties.ValueType type : VideoProperties.ValueType.CHANNELS) {
                 if (a.getValue(type) != b.getValue(type)) return false;
             }
-            if (a.valueCropZoom != b.valueCropZoom || a.valueCropPanX != b.valueCropPanX || a.valueCropPanY != b.valueCropPanY) return false;
+            if (a.valueCropZoom != b.valueCropZoom || a.valueCropRatio != b.valueCropRatio || a.valueCropRot != b.valueCropRot || a.valueCropPanX != b.valueCropPanX || a.valueCropPanY != b.valueCropPanY) return false;
             if (!java.util.Arrays.equals(a.perspective(), b.perspective())) return false;
             return a.flipH == b.flipH && a.flipV == b.flipV;
         }
@@ -5445,6 +5472,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             VideoProperties.ValueType type = e.getKey();
             List<Clip> targets = multiTargets(type);
             sheet.multiRows.get(type).setVisibility(targets.isEmpty() ? View.GONE : View.VISIBLE);
+            if (sheet.multiTitles.get(type) != null) sheet.multiTitles.get(type).setVisibility(targets.isEmpty() ? View.GONE : View.VISIBLE);
             String shown = "";
             if (!targets.isEmpty()) {
                 float first = clampSheetValue(type, targets.get(0).keyframes.getValueAtTime(targets.get(0), currentTime, type));
@@ -5765,6 +5793,7 @@ public class EditingActivity extends AppCompatActivityImpl {
                     keyframesRestored(clip);
                 }
             }
+            @Override public boolean snaps() { return settings.isSnapGuides(); }
             @Override public int frameRate() { return settings.frameRate; }
             @Override public EasingType easing() { return KEYFRAME_DEFAULT_EASING; }
         }).show();
@@ -5914,20 +5943,46 @@ public class EditingActivity extends AppCompatActivityImpl {
         populateSheetProperties();
     }
 
-    /** The perspective off again: at the playhead when it is animated, else for the whole clip. */
-    private void onResetPerspective() {
+    /** Properties back to their defaults, as one undo step: at the playhead the ones that are animated, else for the whole clip. */
+    private void onResetProperties(List<VideoProperties.ValueType> types) {
         Clip clip = selectedClip;
         if (clip == null) return;
-        sheetBeforeGesture(clip);
+        sheetBeforeGesture(clip);   // what was typed comes first
         KeyframeSnapshot before = KeyframeSnapshot.of(clip);
-        for (VideoProperties.ValueType type : VideoProperties.ValueType.PERSPECTIVE) {
-            if (clip.keyframes.isAnimated(type) && sheetPlayheadInsideClip()) clip.keyframes.setKey(type, sheetLocalTime(), 0f, clip, settings.frameRate, KEYFRAME_DEFAULT_EASING);
-            else clip.videoProperties.setValue(0f, type);
-        }
-        commitKeyframeEdit("Reset perspective", clip, before);
+        resetProperties(clip, types);
+        commitKeyframeEdit("Reset: " + clip.getClipName(), clip, before);
         sheetBefore = KeyframeSnapshot.of(clip);
+        rebuildSheetKeyframeList();
         populateSheetProperties();
+        syncKeyframeKnots(clip);
+        refreshClipWaveform(clip);
         if (timelineRenderer != null) { timelineRenderer.renderNow(currentTime); timelineRenderer.refreshGizmo(); }
+    }
+
+    /** An animated property gets a key with its default at the playhead (nothing outside the clip: there is no place for a key). */
+    private void resetProperties(Clip clip, List<VideoProperties.ValueType> types) {
+        for (VideoProperties.ValueType type : types) {
+            float value = VideoProperties.defaultOf(type);
+            if (!clip.keyframes.isAnimated(type)) clip.videoProperties.setValue(value, type);
+            else if (playheadInside(clip)) clip.keyframes.setKey(type, Math.min(Math.max(currentTime - clip.startTime, 0f), clip.duration), value, clip, settings.frameRate, KEYFRAME_DEFAULT_EASING);
+        }
+    }
+
+    /** The same for several clips: each clip only gets what it has (sound has no picture properties). */
+    private void onMultiReset(List<VideoProperties.ValueType> types) {
+        applyMultiProperties();
+        final Map<Clip, List<VideoProperties.ValueType>> work = new java.util.LinkedHashMap<>();
+        for (VideoProperties.ValueType type : types) for (Clip c : multiTargets(type)) work.computeIfAbsent(c, k -> new ArrayList<>()).add(type);
+        asOneStep(() -> {
+            for (Map.Entry<Clip, List<VideoProperties.ValueType>> e : work.entrySet()) {
+                KeyframeSnapshot before = KeyframeSnapshot.of(e.getKey());
+                resetProperties(e.getKey(), e.getValue());
+                commitKeyframeEdit("Reset: " + e.getKey().getClipName(), e.getKey(), before);
+            }
+        });
+        populateMultiProperties();
+        for (Clip c : work.keySet()) refreshClipWaveform(c);
+        if (timelineRenderer != null) timelineRenderer.renderNow(currentTime);
     }
 
     /** A slider or box of the sheet moved, scaled, turned or bent the clip: the preview follows (still one undo step when the sheet closes). */
@@ -7657,6 +7712,11 @@ public class EditingActivity extends AppCompatActivityImpl {
         for (int i = 1; i < track.clips.size(); i++) {
             Clip at = track.clips.get(i - 1);
             Clip other = track.clips.get(i);
+            if (!at.canTransition() || !other.canTransition()) {   // nothing to blend: no knot, and clips next to each other can be joined
+                at.setEndTransitionEnabled(false);
+                other.setEndTransitionEnabled(false);              // the next round turns it on again if the clip after it can
+                continue;
+            }
             // Snap ghost start to other end
             if (Math.abs(at.startTime - (other.startTime + other.duration)) <= Constants.TRACK_CLIPS_SNAP_THRESHOLD_SECONDS) {
                 addTransitionBridge(other, at, Constants.TRANSITION_DEFAULT_SECONDS);
@@ -8895,7 +8955,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         /** Noise reduction by {@code audioDenoiseDb} dB (AudioDenoise); 0 = the default. Same keys as Desktop / iOS. */
         @Expose public boolean audioDenoise;
         @Expose public float audioDenoiseDb;
-        /** Voice clean-up of an audio clip: "echo", "enhance" or null = off (VoiceCleanup). Same key on Desktop / iOS. */
+        /** Voice clean-up of a clip's sound (audio or video): "echo", "enhance" or null = off (VoiceCleanup). Same key on Desktop / iOS. */
         @Expose public String voiceCleanup;
         /** Voice filter (VoiceFilter): its id, null = none, and how strong it is (0 ... 1; null = 1). Same keys as Desktop / iOS. */
         @Expose public String voiceFilter;
@@ -9806,6 +9866,12 @@ public class EditingActivity extends AppCompatActivityImpl {
         public void applyPropertiesToClip(VideoProperties properties) {
             this.videoProperties = new VideoProperties(properties);
         }
+        /** Can a transition join this clip to its neighbour? Sound has no picture to blend, and an effect clip only filters what is under it. */
+        public boolean canTransition()
+        {
+            return type != ClipType.AUDIO && type != ClipType.EFFECT;
+        }
+
         public boolean isClipTransitionAvailable()
         {
             return isEndTransitionEnabled() && endTransition != null;
@@ -10645,6 +10711,12 @@ frameRate = 60;
          *  clip's own frame; valueCropPanX/Y (-1..1) slide the visible window (0 = centred). Not keyframed. */
         @Expose
         public float valueCropZoom = 1f;
+        /** The crop box's shape and turn: its height is valueCropZoom x valueCropRatio times smaller than the picture (1 = the frame's own
+         *  shape, else it is shown undistorted inside the frame), valueCropRot degrees clockwise. See CropBox. */
+        @Expose
+        public float valueCropRatio = 1f;
+        @Expose
+        public float valueCropRot = 0f;
         @Expose
         public float valueCropPanX = 0f;
         /** Perspective: how far the corners 0 TL, 1 TR, 2 BR, 3 BL are pulled, as fractions of the clip's box (see Perspective). Keyframed like the crop. */
@@ -10679,7 +10751,7 @@ frameRate = 60;
             valuePerspY3 = c == null ? 0f : c[7];
         }
 
-        public boolean hasCrop() { return valueCropZoom > 1.0001f; }
+        public boolean hasCrop() { return valueCropZoom > 1.0001f || valueCropRatio != 1f || valueCropRot != 0f; }
         @Expose
         public float valuePivotY;
         /**
@@ -10766,6 +10838,8 @@ frameRate = 60;
             copyUnknownKeysFrom(properties);
             this.valuePosX = properties.valuePosX;
             this.valueCropZoom = properties.valueCropZoom;
+            this.valueCropRatio = properties.valueCropRatio;
+            this.valueCropRot = properties.valueCropRot;
             this.valueCropPanX = properties.valueCropPanX;
             this.valueCropPanY = properties.valueCropPanY;
             setPerspective(properties.perspective());
@@ -10853,6 +10927,10 @@ frameRate = 60;
                     return valueAnimOutStrength;
                 case CropZoom:
                     return valueCropZoom;
+                case CropRatio:
+                    return valueCropRatio;
+                case CropRot:
+                    return valueCropRot;
                 case CropPanX:
                     return valueCropPanX;
                 case CropPanY:
@@ -10869,6 +10947,16 @@ frameRate = 60;
                     if (valueType.isChroma()) return valueChroma == null ? 0f : valueChroma[valueType.chromaIndex()];
                     return 1;
 
+            }
+        }
+
+        /** What the reset buttons go back to. */
+        public static float defaultOf(ValueType type) {
+            switch (type) {
+                case ScaleX: case ScaleY: case Opacity: case Speed: case Volume: case Saturation: return 1f;
+                case PivotX: case PivotY: return 0.5f;
+                case Temperature: return 6500f;
+                default: return 0f;
             }
         }
 
@@ -10951,6 +11039,12 @@ frameRate = 60;
                 case CropZoom:
                     valueCropZoom = v;
                     break;
+                case CropRatio:
+                    valueCropRatio = v;
+                    break;
+                case CropRot:
+                    valueCropRot = v;
+                    break;
                 case CropPanX:
                     valueCropPanX = v;
                     break;
@@ -11006,7 +11100,7 @@ frameRate = 60;
             /** The strength of the In / Out animation: like Strength, not in CHANNELS; only a keyframe that names one holds it. */
             AnimInStrength, AnimOutStrength,
             /** The internal crop (zoom, pan X, pan Y): like the strengths, not in CHANNELS; only a keyframe that names one holds it. */
-            CropZoom, CropPanX, CropPanY,
+            CropZoom, CropRatio, CropRot, CropPanX, CropPanY,
             /** The perspective corners (x, y of TL, TR, BR, BL): like the crop, only a keyframe that names one holds it. */
             PerspX0, PerspY0, PerspX1, PerspY1, PerspX2, PerspY2, PerspX3, PerspY3,
             // The chroma-key sliders (see ChromaKey), one per key per slider: the LAST constants, in this order, which isChroma() and
@@ -11078,6 +11172,8 @@ frameRate = 60;
                 if (AnimInStrength.channelName().equals(channelName)) return AnimInStrength;
                 if (AnimOutStrength.channelName().equals(channelName)) return AnimOutStrength;
                 if (CropZoom.channelName().equals(channelName)) return CropZoom;
+                if (CropRatio.channelName().equals(channelName)) return CropRatio;
+                if (CropRot.channelName().equals(channelName)) return CropRot;
                 if (CropPanX.channelName().equals(channelName)) return CropPanX;
                 if (CropPanY.channelName().equals(channelName)) return CropPanY;
                 for (ValueType type : PERSPECTIVE) if (type.channelName().equals(channelName)) return type;
@@ -11107,6 +11203,8 @@ frameRate = 60;
                     case AnimInStrength: return "In animation strength";
                     case AnimOutStrength: return "Out animation strength";
                     case CropZoom: return "Crop zoom";
+                    case CropRatio: return "Crop shape";
+                    case CropRot: return "Crop rotation";
                     case CropPanX: return "Crop pan X";
                     case CropPanY: return "Crop pan Y";
                     case PerspX0: return "Perspective top left X";

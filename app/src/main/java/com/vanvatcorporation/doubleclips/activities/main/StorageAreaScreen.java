@@ -105,9 +105,9 @@ public class StorageAreaScreen extends BaseAreaScreen {
         quotaBar = findViewById(R.id.storageQuotaBar);
         usageBars = findViewById(R.id.storageUsageBars);
         planText = findViewById(R.id.storagePlanText);
-        findViewById(R.id.storageMoreResources).setOnClickListener(v -> QuotaUi.openPlans(getContext()));
         QuotaUi.bindCollapse(findViewById(R.id.storageQuotaCard), findViewById(R.id.storageQuotaHeader),
                 findViewById(R.id.storageQuotaDetails), findViewById(R.id.storageQuotaArrow));
+        findViewById(R.id.storagePlansButton).setOnClickListener(v -> com.vanvatcorporation.doubleclips.activities.PlansActivity.open(getContext()));
         pathText = findViewById(R.id.storagePathText);
         emptyText = findViewById(R.id.storageEmptyText);
 
@@ -249,6 +249,7 @@ public class StorageAreaScreen extends BaseAreaScreen {
         pathText.setText(trail.isEmpty() ? path : "‹  " + path + "   (tap to go back)");
 
         usageBars.removeAllViews();
+        findViewById(R.id.storagePlansButton).setVisibility(com.vanvatcorporation.doubleclips.billing.PlanStore.ENABLED && me != null ? VISIBLE : GONE);
         if (me == null) {
             quotaText.setText("");
             quotaBar.setProgress(0);
@@ -370,7 +371,7 @@ public class StorageAreaScreen extends BaseAreaScreen {
 
         long total = 0;
         for (Uri u : uris) total += sizeOf(u);
-        // Not enough storage cannot work: stop and offer an upgrade. The daily cap only warns, like the web Drive.
+        // Not enough storage cannot work: stop. The daily cap only warns, like the web Drive.
         if (me != null && total > Quota.storageFree(me)) {
             QuotaUi.blocked(getContext(), "Not enough space", Quota.notEnoughSpace(Quota.storageFree(me), me.quotaBytes));
             return;

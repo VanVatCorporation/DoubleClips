@@ -96,6 +96,45 @@ public class ClipEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             EditingActivity.VideoProperties.ValueType.Opacity, EditingActivity.VideoProperties.ValueType.Speed, EditingActivity.VideoProperties.ValueType.Hue, EditingActivity.VideoProperties.ValueType.Saturation, EditingActivity.VideoProperties.ValueType.Brightness, EditingActivity.VideoProperties.ValueType.Temperature);
     private final ImageView[] sectionDiamonds = new ImageView[3];
     private SectionKeyListener sectionKeyListener;
+    /** Asked to put properties back to their defaults: one, an X / Y pair, or everything in a section. */
+    private java.util.function.Consumer<java.util.List<EditingActivity.VideoProperties.ValueType>> resetListener;
+
+    public void setResetListener(java.util.function.Consumer<java.util.List<EditingActivity.VideoProperties.ValueType>> listener) { resetListener = listener; }
+
+    void reset(java.util.List<EditingActivity.VideoProperties.ValueType> types) { if (resetListener != null) resetListener.accept(types); }
+
+    private static java.util.List<EditingActivity.VideoProperties.ValueType> typesOf(int section) {
+        return section == SECTION_TRANSFORM ? TRANSFORM_TYPES : section == SECTION_COLOR ? COLOR_TYPES
+                : java.util.Arrays.asList(EditingActivity.VideoProperties.ValueType.PERSPECTIVE);
+    }
+
+    /** The "Reset" beside a section's title. */
+    static TextView resetLabel(Context context, Runnable onClick) {
+        TextView reset = new TextView(context);
+        int pad = Math.round(8 * context.getResources().getDisplayMetrics().density);
+        reset.setText(R.string.reset);
+        reset.setTextSize(13);
+        reset.setTextColor(context.getColor(R.color.ios_blue));
+        reset.setPadding(pad, pad, pad, pad);
+        reset.setContentDescription(context.getString(R.string.reset_section));
+        reset.setOnClickListener(v -> onClick.run());
+        return reset;
+    }
+
+    /** The round arrow that puts one property back to its default. */
+    static ImageView resetIcon(Context context, Runnable onClick) {
+        ImageView icon = new ImageView(context);
+        int pad = Math.round(4 * context.getResources().getDisplayMetrics().density);
+        icon.setId(View.generateViewId());
+        icon.setImageResource(R.drawable.baseline_restore_24);
+        icon.setPadding(pad, pad, pad, pad);
+        TypedArray a = context.obtainStyledAttributes(new int[]{android.R.attr.textColorSecondary});
+        icon.setImageTintList(a.getColorStateList(0));
+        a.recycle();
+        icon.setContentDescription(context.getString(R.string.reset_to_default));
+        icon.setOnClickListener(v -> onClick.run());
+        return icon;
+    }
 
     public void setSectionKeyListener(SectionKeyListener listener) {
         sectionKeyListener = listener;
@@ -121,6 +160,8 @@ public class ClipEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         a.recycle();
         header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
+        header.addView(resetLabel(getContext(), () -> reset(typesOf(section))));
+
         ImageView diamond = new ImageView(getContext());
         diamond.setScaleType(ImageView.ScaleType.FIT_CENTER);
         diamond.setPadding(dp(5), dp(5), dp(5), dp(5));
@@ -137,9 +178,8 @@ public class ClipEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     private static final int[] CORNERS = {R.string.corner_top_left, R.string.corner_top_right, R.string.corner_bottom_right, R.string.corner_bottom_left};
     /** How far the corners TL, TR, BR, BL are pulled: X and Y of each, in the order of ValueType.PERSPECTIVE. */
     public final EditText[] perspectiveFields = new EditText[8];
-    private TextView perspectiveReset;
 
-    /** The Perspective section: its title with diamond and reset, then a row "corner   X __ Y __" for each corner. */
+    /** The Perspective section: a row "corner   X __ Y __" for each corner. */
     private void buildPerspectiveRows() {
         LinearLayout column = findViewById(R.id.perspectiveRows);
         TypedArray a = getContext().obtainStyledAttributes(new int[]{android.R.attr.textColorPrimary, android.R.attr.textColorSecondary});
@@ -187,9 +227,49 @@ public class ClipEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         return getContext().getString(CORNERS[index / 2]) + (index % 2 == 0 ? " X" : " Y");
     }
 
-    /** What the handles on the preview do (box or perspective), and the perspective's reset. A clip without a picture has neither. */
+    /** Everything on the sheet that only a picture has: hidden for sound, which keeps its trims, speed, volume, mute and reverse. */
+    private final java.util.List<View> pictureSettings = new java.util.ArrayList<>();
+
+    private void collectPictureSettings() {
+        View position = (View) findViewById(R.id.positionText).getParent(), volume = (View) findViewById(R.id.volumeText).getParent();
+        View opacity = (View) findViewById(R.id.opacityText).getParent(), speed = (View) findViewById(R.id.speedText).getParent();
+        View hue = (View) findViewById(R.id.hueText).getParent();
+        pictureSettings.add((View) sectionDiamonds[SECTION_TRANSFORM].getParent());
+        pictureSettings.add((View) sectionDiamonds[SECTION_COLOR].getParent());
+        pictureSettings.add(group(position, volume));
+        pictureSettings.add(group(opacity, speed));
+        pictureSettings.add(group(hue, null));
+        for (int id : new int[]{R.id.animationPacksButton, R.id.removeBackgroundCheckbox, R.id.tblendMotionBlurCheckbox}) {
+            View section = findViewById(id);
+            while (section != null && !(section instanceof com.vanvatcorporation.doubleclips.impl.SectionView))
+                section = section.getParent() instanceof View ? (View) section.getParent() : null;
+            if (section != null) pictureSettings.add(section);
+        }
+    }
+
+    /** Puts the rows from {@code first} up to (not with) {@code end} into one box, so they can be hidden whatever each of them shows. */
+    private View group(View first, @androidx.annotation.Nullable View end) {
+        LinearLayout column = (LinearLayout) first.getParent();
+        int at = column.indexOfChild(first), stop = end == null ? column.getChildCount() : column.indexOfChild(end);
+        LinearLayout box = new LinearLayout(getContext());
+        box.setOrientation(LinearLayout.VERTICAL);
+        for (int i = at; i < stop; i++) {
+            View row = column.getChildAt(at);
+            ViewGroup.LayoutParams size = row.getLayoutParams();
+            column.removeViewAt(at);
+            box.addView(row, size);
+        }
+        column.addView(box, at, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return box;
+    }
+
+    public void showPictureSettings(boolean show) {
+        for (View v : pictureSettings) v.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
+    /** What the handles on the preview do (box or perspective). A clip without a picture has neither. */
     public void showGizmoMode(com.vanvatcorporation.doubleclips.impl.GizmoMode mode, boolean hasPicture,
-                              java.util.function.Consumer<com.vanvatcorporation.doubleclips.impl.GizmoMode> onMode, Runnable onReset) {
+                              java.util.function.Consumer<com.vanvatcorporation.doubleclips.impl.GizmoMode> onMode) {
         android.widget.RadioGroup group = findViewById(R.id.gizmoModeGroup);
         View row = (View) group.getParent();
         row.setVisibility(hasPicture ? View.VISIBLE : View.GONE);
@@ -201,7 +281,6 @@ public class ClipEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         group.setOnCheckedChangeListener((g, checked) -> {
             for (int i = 0; i < ids.length; i++) if (ids[i] == checked) onMode.accept(com.vanvatcorporation.doubleclips.impl.GizmoMode.values()[i]);
         });
-        perspectiveReset.setOnClickListener(v -> onReset.run());
     }
 
     /** Shows the diamond of a section: filled = every property has a key at the playhead, half = some are animated. */
@@ -313,11 +392,11 @@ public class ClipEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         temperatureSeekbar.setDecimalScale(2);
 
 
-        findViewById(R.id.opacityResetButton).setOnClickListener(v -> opacitySeekbar.setProgress(1));
-        findViewById(R.id.speedResetButton).setOnClickListener(v -> speedSeekbar.setProgress(1));
-        findViewById(R.id.saturationResetButton).setOnClickListener(v -> saturationSeekbar.setProgress(1));
-        findViewById(R.id.brightnessResetButton).setOnClickListener(v -> brightnessSeekbar.setProgress(0));
-        findViewById(R.id.temperatureResetButton).setOnClickListener(v -> temperatureSeekbar.setProgress(6500));
+        findViewById(R.id.opacityResetButton).setOnClickListener(v -> reset(java.util.Collections.singletonList(EditingActivity.VideoProperties.ValueType.Opacity)));
+        findViewById(R.id.speedResetButton).setOnClickListener(v -> reset(java.util.Collections.singletonList(EditingActivity.VideoProperties.ValueType.Speed)));
+        findViewById(R.id.saturationResetButton).setOnClickListener(v -> reset(java.util.Collections.singletonList(EditingActivity.VideoProperties.ValueType.Saturation)));
+        findViewById(R.id.brightnessResetButton).setOnClickListener(v -> reset(java.util.Collections.singletonList(EditingActivity.VideoProperties.ValueType.Brightness)));
+        findViewById(R.id.temperatureResetButton).setOnClickListener(v -> reset(java.util.Collections.singletonList(EditingActivity.VideoProperties.ValueType.Temperature)));
 
 
 
@@ -335,13 +414,8 @@ public class ClipEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         insertSectionHeader(SECTION_TRANSFORM, R.string.section_transform, findViewById(R.id.positionText));
         insertSectionHeader(SECTION_COLOR, R.string.section_color_effects, findViewById(R.id.opacityText));
         insertSectionHeader(SECTION_PERSPECTIVE, R.string.perspective, ((ViewGroup) ((ViewGroup) findViewById(R.id.perspectiveRows)).getChildAt(0)).getChildAt(0));
-        perspectiveReset = new TextView(getContext());
-        perspectiveReset.setText(R.string.reset);
-        perspectiveReset.setTextSize(13);
-        perspectiveReset.setTextColor(getContext().getColor(R.color.ios_blue));
-        perspectiveReset.setPadding(dp(8), dp(8), dp(8), dp(8));
-        ((LinearLayout) sectionDiamonds[SECTION_PERSPECTIVE].getParent()).addView(perspectiveReset, 1);
         modeController = new PropertyModeController(this);
+        collectPictureSettings();
 
         // Clear focus after edit
         onClose.add(() -> {

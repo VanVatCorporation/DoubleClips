@@ -44,6 +44,10 @@ public class ClipsEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     /** A keyframe diamond per property; the editor answers a tap and draws their states. */
     public final Map<ValueType, android.widget.ImageView> multiDiamonds = new LinkedHashMap<>();
     public java.util.function.Consumer<ValueType> onDiamond;
+    /** Asked to put properties of every clip back to their defaults: one, or everything under a title. */
+    public java.util.function.Consumer<java.util.List<ValueType>> onReset;
+    /** The titles over the picture's properties, by the first property under them: hidden with it. */
+    public final Map<ValueType, View> multiTitles = new LinkedHashMap<>();
     /** Auto Remove Background (three-way, like mute) and its edge: feather, shift, sharpness ("-" while the clips differ). */
     public Spinner cutoutSpinner;
     public View cutoutRow;
@@ -121,6 +125,8 @@ public class ClipsEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         list.addView(hint);
         for (Object[] row : rows) {
             ValueType type = (ValueType) row[0];
+            if (type == ValueType.PosX) list.addView(title(type, R.string.section_transform, ClipEditSpecificAreaScreen.TRANSFORM_TYPES));
+            if (type == ValueType.Opacity) list.addView(title(type, R.string.section_color_effects, ClipEditSpecificAreaScreen.COLOR_TYPES));
             RelativeLayout line = new RelativeLayout(getContext());
             line.setPadding(0, dp(8), dp(16), dp(8));
             TextView label = new TextView(getContext());
@@ -141,11 +147,20 @@ public class ClipsEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             dl.addRule(RelativeLayout.CENTER_VERTICAL);
             line.addView(diamond, dl);
             multiDiamonds.put(type, diamond);
+            View reset = ClipEditSpecificAreaScreen.resetIcon(getContext(), () -> {
+                boolean scale = type == ValueType.ScaleX || type == ValueType.ScaleY;
+                if (onReset != null) onReset.accept(scale && isUniformScale() ? java.util.Arrays.asList(ValueType.ScaleX, ValueType.ScaleY)
+                        : java.util.Collections.singletonList(type));
+            });
+            RelativeLayout.LayoutParams rl = new RelativeLayout.LayoutParams(dp(28), dp(28));
+            rl.addRule(RelativeLayout.START_OF, diamond.getId());
+            rl.addRule(RelativeLayout.CENTER_VERTICAL);
+            line.addView(reset, rl);
             RelativeLayout.LayoutParams fp = new RelativeLayout.LayoutParams(dp(100), RelativeLayout.LayoutParams.WRAP_CONTENT);
-            fp.addRule(RelativeLayout.START_OF, diamond.getId());
+            fp.addRule(RelativeLayout.START_OF, reset.getId());
             fp.addRule(RelativeLayout.CENTER_VERTICAL);
             line.addView(field, fp);
-            addSlider(line, type, field, diamond.getId());
+            addSlider(line, type, field, reset.getId());
             list.addView(line);
             multiFields.put(type, field);
             multiRows.put(type, line);
@@ -180,6 +195,22 @@ public class ClipsEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             cutoutEdge[i] = field;
             cutoutEdgeRows[i] = line;
         }
+    }
+
+    /** A title over a group of properties, with the reset for all of them. */
+    private View title(ValueType first, int name, java.util.List<ValueType> types) {
+        LinearLayout header = new LinearLayout(getContext());
+        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(34), dp(8), dp(16), 0);
+        TextView text = new TextView(getContext());
+        text.setText(name);
+        text.setTextSize(13);
+        text.setAllCaps(true);
+        text.setAlpha(0.7f);
+        header.addView(text, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        header.addView(ClipEditSpecificAreaScreen.resetLabel(getContext(), () -> { if (onReset != null) onReset.accept(types); }));
+        multiTitles.put(first, header);
+        return header;
     }
 
     private EditText numberBox() {
@@ -227,13 +258,13 @@ public class ClipsEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     }
 
     /** The slider of Simple mode: it writes into the property's text box, which the sheet reads when it closes (so the apply logic is one). */
-    private void addSlider(RelativeLayout line, ValueType type, EditText field, int diamond) {
+    private void addSlider(RelativeLayout line, ValueType type, EditText field, int before) {
         final float[] range = rangeOf(type);
         final android.widget.SeekBar seek = new android.widget.SeekBar(getContext());
         seek.setMax(1000);
         seek.setId(View.generateViewId());
-        RelativeLayout.LayoutParams sp = new RelativeLayout.LayoutParams(dp(150), RelativeLayout.LayoutParams.WRAP_CONTENT);
-        sp.addRule(RelativeLayout.START_OF, diamond);
+        RelativeLayout.LayoutParams sp = new RelativeLayout.LayoutParams(dp(124), RelativeLayout.LayoutParams.WRAP_CONTENT);
+        sp.addRule(RelativeLayout.START_OF, before);
         sp.addRule(RelativeLayout.CENTER_VERTICAL);
         line.addView(seek, sp);
         final TextView value = new TextView(getContext());

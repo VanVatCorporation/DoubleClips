@@ -260,6 +260,19 @@
                     android:textColor="@color/ios_blue"
                     app:cornerRadius="12dp" />
 
+                <!-- A folder with everything in it, subfolders too -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/importFolderButton"
+                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="52dp"
+                    android:layout_marginHorizontal="16dp"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/import_folder_to_project"
+                    android:textAllCaps="false"
+                    android:textColor="@color/ios_blue"
+                    app:cornerRadius="12dp" />
+
                 <!-- Frees the space of files no clip uses -->
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/deleteUnusedButton"

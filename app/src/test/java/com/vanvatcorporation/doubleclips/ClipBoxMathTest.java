@@ -25,17 +25,17 @@ public class ClipBoxMathTest {
         assertEquals(2333, c.height);
         assertEquals(40, c.videoProperties.valuePosX, 1e-6);
         assertEquals(200, c.keyframes.keyframes.get(0).value.valuePosX, 1e-6);
-        float[] w = FrameFill.window(FrameFill.of(c), 1f, 0f, 0f);
+        float[] w = CropBox.of(FrameFill.pictureAspect(c), 1, FrameFill.of(c), 1, 1, 0, 0, 0).window();
         assertEquals(1f, w[0], 1e-6);
-        assertEquals((2336 / 1080.0) * (3500 / 2333.0), w[1], 1e-4);   // a tall picture is cut above and below
+        assertEquals((2336 / 1080.0) * (3500 / 2333.0), 1 / w[3], 1e-4);   // a tall picture is cut above and below
     }
 
     @Test public void theCropWorksOnTopAndStopsAtTheEdges() {
         EditingActivity.Clip c = clip(1080, 1920);
         ClipBoxMath.retarget(c, 1920, 1080, false);
-        float[] w = FrameFill.window(FrameFill.of(c), 2f, 1f, -1f);
-        assertEquals(1, 0.5 + w[2] + 0.5 / w[0], 1e-5);
-        assertEquals(0, 0.5 + w[3] - 0.5 / w[1], 1e-5);
+        float[] w = CropBox.of(FrameFill.pictureAspect(c), 1, FrameFill.of(c), 2, 1, 0, 1, -1).window();
+        assertEquals(1, 0.5 + w[4] + 0.5 * w[0], 1e-5);
+        assertEquals(0, 0.5 + w[5] - 0.5 * w[3], 1e-5);
     }
 
     @Test public void aCopyKeepsTheCut() {

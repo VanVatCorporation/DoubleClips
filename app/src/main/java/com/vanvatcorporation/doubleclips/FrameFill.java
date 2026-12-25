@@ -26,18 +26,13 @@ public final class FrameFill {
         return wider > 1 ? new float[]{(float) wider, 1f} : new float[]{1f, (float) (1 / wider)};
     }
 
-    /**
-     * What of the picture shows: {magnified x, magnified y, shift x, shift y}. A point p of the frame (0 ... 1) shows the
-     * picture's (p - 0.5) / magnified + 0.5 + shift.
-     */
-    public static float[] window(float[] fill, float zoom, float panX, float panY) {
-        float z = zoom > 1.0001f ? Math.min(zoom, 20f) : 1f;
-        float x = z * fill[0], y = z * fill[1];
-        return new float[]{x, y, clamp(panX) * room(x), clamp(panY) * room(y)};
+    /** Width / height of the clip's own picture, whatever the shape of its frame. */
+    public static double pictureAspect(Clip clip) {
+        if (clip == null) return 1;
+        if (clip.mediaWidth > 0 && clip.mediaHeight > 0) return (double) clip.mediaWidth / clip.mediaHeight;
+        return clip.width > 0 && clip.height > 0 ? (double) clip.width / clip.height : 16 / 9.0;
     }
 
     /** How far the middle of the window can move to either side (a share of the picture). */
     public static float room(float magnified) { return magnified > 1.0001f ? 0.5f * (1f - 1f / magnified) : 0f; }
-
-    private static float clamp(float v) { return Math.max(-1f, Math.min(1f, v)); }
 }

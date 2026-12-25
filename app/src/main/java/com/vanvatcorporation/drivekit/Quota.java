@@ -10,9 +10,6 @@ import java.util.Locale;
 public final class Quota {
     private Quota() {}
 
-    /** Tiers live on the account (one pack for every Van Vat service), so "more resources" opens the Account Center. */
-    public static final String PLANS_URL = "https://account.vanvatcorp.com/account-center/#plans";
-
     public static final int NORMAL = 0, WARN = 1, DANGER = 2;
     public static final double WARN_REMAINING_RATIO = 0.50, DANGER_REMAINING_RATIO = 0.25;
 
@@ -43,7 +40,7 @@ public final class Quota {
         return me == null || me.usage == null ? Long.MAX_VALUE : Math.max(0, me.usage.downloadLimit - me.usage.downloadedBytes);
     }
 
-    /** The server refused because of a quota or plan limit: the useful next step is "Get more resources". */
+    /** The server refused because of a quota or plan limit. */
     public static boolean isQuotaLimit(Throwable e) {
         if (!(e instanceof DriveException)) return false;
         return isQuotaCode(((DriveException) e).code);

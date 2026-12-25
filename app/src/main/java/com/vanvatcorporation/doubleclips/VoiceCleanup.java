@@ -17,7 +17,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Voice clean-up of an AUDIO clip (the Audio tab's "Voice clean-up": Off / Echo reduction / Enhance voice), same as Desktop's
+ * Voice clean-up of an audio clip, or of the sound of a video clip (the Audio tab's "Voice clean-up": Off / Echo reduction / Enhance voice), same as Desktop's
  * data/editing/VoiceCleanup.java and iOS's VoiceCleanup.swift. JSON key {@code voiceCleanup}: "echo", "enhance", or absent.
  * <p>
  * Non-destructive: the clip's file is never touched; a cleaned copy {@code PreviewClips/<base>.vc-<mode>.wav} is made once in
@@ -33,9 +33,14 @@ public final class VoiceCleanup {
 
     private VoiceCleanup() {}
 
-    /** "echo", "enhance", or null (off, or not an audio clip). */
+    /** An audio clip, or a video that has sound. */
+    public static boolean supports(Clip clip) {
+        return clip != null && (clip.type == ClipType.AUDIO || (clip.type == ClipType.VIDEO && clip.isClipHasAudio()));
+    }
+
+    /** "echo", "enhance", or null (off, or a clip without sound). */
     public static String mode(Clip clip) {
-        if (clip == null || clip.type != ClipType.AUDIO || clip.voiceCleanup == null) return null;
+        if (!supports(clip) || clip.voiceCleanup == null) return null;
         return ECHO.equals(clip.voiceCleanup) || ENHANCE.equals(clip.voiceCleanup) ? clip.voiceCleanup : null;
     }
 

@@ -189,13 +189,6 @@ abstract class TextAiSheet {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(4);
         root.addView(line, lp);
-        View help = new TextView(act);
-        ((TextView) help).setText(com.vanvatcorporation.doubleclips.R.string.ai_get_more_resources);
-        ((TextView) help).setTextSize(12);
-        ((TextView) help).setPadding(0, dp(6), 0, dp(6));
-        ((TextView) help).setTextColor(0xFF1E88E5);
-        help.setOnClickListener(v -> com.vanvatcorporation.drivekit.QuotaUi.openPlans(act));
-        root.addView(help);
 
         LinearLayout buttons = new LinearLayout(act);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
