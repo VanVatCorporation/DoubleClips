@@ -124,7 +124,6 @@
     <string name="apply">Apply</string>
     <string name="back">Back</string>
     <string name="clear">Clear</string>
-    <string name="export_template">export Template</string>
     <string name="export_2">export</string>
     <string name="ffmpeg_cpu">FFmpeg (CPU)</string>
     <string name="opengl_gpu_recommended">OpenGL (GPU) — Recommended</string>

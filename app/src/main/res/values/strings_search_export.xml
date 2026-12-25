@@ -23,4 +23,17 @@
     <string name="export_summary_format">Format</string>
     <string name="export_summary_estimated_size">Estimated size</string>
     <string name="export_summary_rough_note">The encoder chooses the bitrate, so this depends on the content.</string>
+    <string name="export_gif_size">Size</string>
+    <string name="export_gif_small">Small</string>
+    <string name="export_gif_medium">Medium</string>
+    <string name="export_gif_large">Large</string>
+    <string name="export_gif_full">Full size</string>
+    <string name="export_gif_note">A GIF has no sound and 256 colors, and gets big quickly: its size depends on the content.</string>
+    <string name="export_sound_only_note">Only the sound is exported, no picture is rendered.</string>
+    <string name="export_no_sound">This project has no sound to export.</string>
+    <string name="edge_scroll_speed">Edge scroll speed (%)</string>
+    <string name="edge_scroll_speed_hint">How fast the timeline scrolls while a clip, a trim handle or a selection is held at its edge. 100 = normal</string>
+    <string name="export_as_template">Export as template</string>
+    <string name="export_as_template_hint">Renders an .mp4 preview, then opens the screen to post it. Needs an account.</string>
+    <string name="export_template_login">You need an account to post a template. Sign in, then export again.</string>
 </resources>

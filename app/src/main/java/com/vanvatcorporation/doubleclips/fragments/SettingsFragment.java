@@ -15,6 +15,7 @@ import com.vanvatcorporation.doubleclips.AppLanguage;
 import com.vanvatcorporation.doubleclips.R;
 import com.vanvatcorporation.doubleclips.assets.HiddenContentSheet;
 import com.vanvatcorporation.doubleclips.dynamiclibs.auth.RetrofitClient;
+import com.vanvatcorporation.doubleclips.helper.EdgeScrollSpeed;
 import com.vanvatcorporation.doubleclips.helper.FastSpeedup;
 import com.vanvatcorporation.doubleclips.manager.LoggingManager;
 import com.vanvatcorporation.drivekit.DriveClient;
@@ -59,6 +60,16 @@ public class SettingsFragment extends PreferenceFragmentCompat {
         });
     }
 
+    /** "Edge scroll speed" (EdgeScrollSpeed): the slider stops at every 25%. */
+    private void setUpEdgeScrollSpeed() {
+        androidx.preference.SeekBarPreference pref = findPreference(EdgeScrollSpeed.KEY);
+        if (pref == null) return;
+        pref.setOnPreferenceChangeListener((p, value) -> {
+            pref.setValue(EdgeScrollSpeed.round((Integer) value));
+            return false;                               // saved by setValue
+        });
+    }
+
     /** OpenEditz's Terms of Service and Privacy Policy: the pages on the web, in the language the app shows. */
     private void setUpTerms() {
         bindPage("openeditz_terms", "terms");
@@ -84,6 +95,7 @@ public class SettingsFragment extends PreferenceFragmentCompat {
         setUpLicenses();
         setUpTerms();
         setUpFastSpeedup();
+        setUpEdgeScrollSpeed();
 
         ListPreference themePref = findPreference("theme_mode");
         if (themePref != null) {

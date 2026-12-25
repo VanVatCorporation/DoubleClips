@@ -73,6 +73,18 @@
             android:key="fast_speedup"
             android:title="@string/fast_speedup" />
 
+        <!-- How fast the timeline scrolls while a clip or a trim handle is held at its edge (EdgeScrollSpeed), in percent -->
+        <SeekBarPreference
+            android:defaultValue="100"
+            android:key="edge_scroll_speed"
+            android:max="300"
+            android:summary="@string/edge_scroll_speed_hint"
+            android:title="@string/edge_scroll_speed"
+            app:min="25"
+            app:seekBarIncrement="25"
+            app:showSeekBarValue="true"
+            app:updatesContinuously="true" />
+
         <!-- What was hidden in the Assets tab and in the template preview, with a way back; the summary is filled in by SettingsFragment -->
         <Preference
             android:key="hidden_content"

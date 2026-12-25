@@ -28,15 +28,6 @@
                 android:layout_toEndOf="@id/backButton"
                 android:src="@drawable/baseline_display_settings_24" />
 
-
-
-            <Button
-                android:id="@+id/exportAsTemplateButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_toStartOf="@id/exportButton"
-                android:text="@string/export_template" />
-
             <Button
                 android:id="@+id/exportButton"
                 android:layout_width="wrap_content"
@@ -89,6 +80,53 @@
                 android:paddingEnd="12dp"
                 android:stretchColumns="1">
 
+            <TableRow
+                android:id="@+id/outputFormatRow"
+                android:background="?attr/selectableItemBackground"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:minHeight="48dp">
+
+                <TextView
+                    android:text="@string/export_summary_format"
+                    android:textColor="?android:attr/textColorSecondary"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/outputFormat"
+                    android:drawablePadding="4dp"
+                    android:gravity="end|center_vertical"
+                    android:textColor="?attr/colorPrimary"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    app:drawableEndCompat="@drawable/baseline_arrow_drop_down_24"
+                    app:drawableTint="?attr/colorPrimary" />
+            </TableRow>
+            <TableRow
+                android:id="@+id/outputGifSizeRow"
+                android:background="?attr/selectableItemBackground"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:minHeight="48dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:text="@string/export_gif_size"
+                    android:textColor="?android:attr/textColorSecondary"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/outputGifSize"
+                    android:drawablePadding="4dp"
+                    android:gravity="end|center_vertical"
+                    android:textColor="?attr/colorPrimary"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    app:drawableEndCompat="@drawable/baseline_arrow_drop_down_24"
+                    app:drawableTint="?attr/colorPrimary" />
+            </TableRow>
             <TableRow android:paddingTop="4dp" android:paddingBottom="4dp">
 
                 <TextView
@@ -144,19 +182,6 @@
             <TableRow android:paddingTop="4dp" android:paddingBottom="4dp">
 
                 <TextView
-                    android:text="@string/export_summary_format"
-                    android:textColor="?android:attr/textColorSecondary"
-                    android:textSize="14sp" />
-
-                <TextView
-                    android:id="@+id/outputFormat"
-                    android:gravity="end"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="14sp" />
-            </TableRow>
-            <TableRow android:paddingTop="4dp" android:paddingBottom="4dp">
-
-                <TextView
                     android:text="@string/export_summary_estimated_size"
                     android:textColor="?android:attr/textColorSecondary"
                     android:textSize="14sp" />
@@ -169,6 +194,16 @@
                     android:textStyle="bold" />
             </TableRow>
             </TableLayout>
+
+            <CheckBox
+                android:id="@+id/exportAsTemplateCheckbox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_marginEnd="12dp"
+                android:minHeight="48dp"
+                android:text="@string/export_as_template"
+                android:textSize="14sp" />
 
             <TextView
                 android:id="@+id/outputEstimateNote"

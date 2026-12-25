@@ -172,10 +172,10 @@ import com.vanvatcorporation.doubleclips.commands.GroupClipsCommand;
 import com.vanvatcorporation.doubleclips.commands.PasteTrackCommand;
 import com.vanvatcorporation.doubleclips.ReverseWav;
 import com.vanvatcorporation.doubleclips.commands.ClipPropertyCommand;
+import com.vanvatcorporation.doubleclips.helper.EdgeScrollSpeed;
 import com.vanvatcorporation.doubleclips.helper.ClipGroupMath;
 import com.vanvatcorporation.doubleclips.helper.ClipSplitMath;
 import com.vanvatcorporation.doubleclips.helper.DateHelper;
-import com.vanvatcorporation.doubleclips.helper.EdgeScrollHelper;
 import com.vanvatcorporation.doubleclips.helper.FrameHelper;
 import com.vanvatcorporation.doubleclips.helper.GsonHelper;
 import com.vanvatcorporation.doubleclips.helper.IOHelper;
@@ -2052,6 +2052,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             intent.putExtra("ProjectProperties", properties);
             intent.putExtra("ProjectSettings", settings);
             intent.putExtra("ProjectTimeline", timeline);
+            exportScreenOpened = true;
             startActivity(intent);
         });
         backButton = findViewById(R.id.backButton);
@@ -2071,8 +2072,6 @@ public class EditingActivity extends AppCompatActivityImpl {
 
         timelineScroll = findViewById(R.id.trackHorizontalScrollView);
         rulerScroll = findViewById(R.id.ruler_scroll);
-        EdgeScrollHelper edgeScrollHelper = new EdgeScrollHelper(timelineScroll, 40, 20, 16);
-        edgeScrollHelper.attach();
         timelineScroll.post(() -> {
 
             centerOffset = timelineScroll.getWidth() / 2;
@@ -3826,6 +3825,28 @@ public class EditingActivity extends AppCompatActivityImpl {
     public void onResume() {
         super.onResume();
         if (live != null) live.wake();
+        if (exportScreenOpened) {
+            exportScreenOpened = false;
+            takeSettingsFromExportScreen();
+        }
+    }
+
+    private boolean exportScreenOpened;
+
+    /**
+     * The export screen works on a copy of the settings and saves it (format, engine, size, frame rate ...). Without taking them over the
+     * editor's next save would write its own old ones back.
+     */
+    private void takeSettingsFromExportScreen() {
+        final int oldWidth = settings.videoWidth, oldHeight = settings.videoHeight, oldFrameRate = settings.frameRate;
+        settings.loadSettingsFromProject(this, properties);
+        // That screen takes any number: the same rules as the editor's own video settings.
+        settings.videoWidth = evenCanvasSide(settings.videoWidth, oldWidth);
+        settings.videoHeight = evenCanvasSide(settings.videoHeight, oldHeight);
+        settings.frameRate = Math.max(1, settings.frameRate);
+        final boolean canvasSizeChanged = settings.videoWidth != oldWidth || settings.videoHeight != oldHeight;
+        final boolean frameRateChanged = settings.frameRate != oldFrameRate;
+        if (canvasSizeChanged || frameRateChanged) onVideoSettingsChanged(canvasSizeChanged, frameRateChanged, oldFrameRate);
     }
 
     private void loadExistingTrack(Track track) {
@@ -6537,13 +6558,13 @@ public class EditingActivity extends AppCompatActivityImpl {
                 int dx = 0, dy = 0;
                 int[] loc = new int[2];
                 timelineScroll.getLocationOnScreen(loc);
-                if (marqueeRawX < loc[0] + zone) dx = -(int) (28 * Math.min(1f, (loc[0] + zone - marqueeRawX) / zone));
+                if (marqueeRawX < loc[0] + zone) dx = EdgeScrollSpeed.scale(EditingActivity.this, -28 * Math.min(1f, (loc[0] + zone - marqueeRawX) / zone));
                 else if (marqueeRawX > loc[0] + timelineScroll.getWidth() - zone)
-                    dx = (int) (28 * Math.min(1f, (marqueeRawX - (loc[0] + timelineScroll.getWidth() - zone)) / zone));
+                    dx = EdgeScrollSpeed.scale(EditingActivity.this, 28 * Math.min(1f, (marqueeRawX - (loc[0] + timelineScroll.getWidth() - zone)) / zone));
                 timelineVerticalScroll.getLocationOnScreen(loc);
-                if (marqueeRawY < loc[1] + zone) dy = -(int) (24 * Math.min(1f, (loc[1] + zone - marqueeRawY) / zone));
+                if (marqueeRawY < loc[1] + zone) dy = EdgeScrollSpeed.scale(EditingActivity.this, -24 * Math.min(1f, (loc[1] + zone - marqueeRawY) / zone));
                 else if (marqueeRawY > loc[1] + timelineVerticalScroll.getHeight() - zone)
-                    dy = (int) (24 * Math.min(1f, (marqueeRawY - (loc[1] + timelineVerticalScroll.getHeight() - zone)) / zone));
+                    dy = EdgeScrollSpeed.scale(EditingActivity.this, 24 * Math.min(1f, (marqueeRawY - (loc[1] + timelineVerticalScroll.getHeight() - zone)) / zone));
                 if (dx != 0) timelineScroll.scrollBy(dx, 0);
                 if (dy != 0) timelineVerticalScroll.scrollBy(0, dy);
                 if (dx != 0 || dy != 0) updateMarquee(marqueeRawX, marqueeRawY); // the content moved under the finger
@@ -7435,15 +7456,105 @@ public class EditingActivity extends AppCompatActivityImpl {
                 c.resetTransitionKnotPosition();
             }
         }
+        giveRoomBack();
         refreshPrimaryHandles();
     }
 
-    /** While dragging near the top or bottom of the tracks area, scroll it so the blank rows can be reached. */
+    /** Pixels per tick a finger at {@code rawX} scrolls the timeline sideways: 0 away from its left and right edges, more the closer it gets. */
+    private int sidewaysEdgeSpeed(float rawX) {
+        int[] loc = new int[2];
+        timelineScroll.getLocationOnScreen(loc);
+        float density = getResources().getDisplayMetrics().density;
+        float zone = 44 * density, left = loc[0] + zone, right = loc[0] + timelineScroll.getWidth() - zone;
+        float push = rawX < left ? -Math.min(1f, (left - rawX) / zone) : rawX > right ? Math.min(1f, (rawX - right) / zone) : 0;
+        return EdgeScrollSpeed.scale(this, push * 6 * density);
+    }
+
+    /**
+     * The tracks end half a screen after the last clip. While something is dragged past that, they are made longer, so there is
+     * somewhere to scroll to; {@link #updateCurrentClipEnd()} gives them their real length back.
+     *
+     * @param rightPx where the dragged clip ends, in the tracks
+     */
+    private void makeRoomRight(int rightPx) {
+        int wanted = rightPx + timelineScroll.getWidth();
+        View content = timelineScroll.getChildAt(0);
+        if (content == null || wanted <= content.getWidth()) return;
+        for (Track track : timeline.tracks) {
+            ViewGroup.LayoutParams lp = track.viewRef.getLayoutParams();
+            if (lp == null) continue;
+            lp.width = wanted + timelineScroll.getWidth();
+            track.viewRef.setLayoutParams(lp);
+        }
+        updateRuler((wanted + timelineScroll.getWidth()) / (float) pixelsPerSecond, currentRulerInterval);
+        madeRoomRight = true;
+    }
+    private boolean madeRoomRight;
+
+    /** The end of a drag: the tracks get their own length back, also when nothing changed. */
+    private void giveRoomBack() {
+        if (!madeRoomRight) return;
+        madeRoomRight = false;
+        updateCurrentClipEnd();
+        updateRuler(timeline.duration, currentRulerInterval);
+    }
+
+    /** One place a trim handle is dragged to; returns where the edge ended up, in the tracks (pixels). */
+    interface TrimStep { float trimTo(float rawX); }
+
+    private Runnable trimScrollTick;
+    private float trimRawX;
+
+    /** A trim handle moved: trims, and while the finger is at the left or right edge the timeline scrolls and the trim goes on. */
+    void trimHandleMoved(float rawX, TrimStep step) {
+        trimRawX = rawX;
+        step.trimTo(rawX);
+        if (sidewaysEdgeSpeed(rawX) == 0) {
+            stopTrimScroll();
+            return;
+        }
+        if (trimScrollTick != null) return;
+        trimScrollTick = new Runnable() {
+            @Override
+            public void run() {
+                int dx = sidewaysEdgeSpeed(trimRawX);
+                if (dx == 0) { trimScrollTick = null; return; }
+                float edge = step.trimTo(trimRawX);
+                int[] loc = new int[2];
+                timelineScroll.getLocationOnScreen(loc);
+                float finger = timelineScroll.getScrollX() + trimRawX - loc[0];
+                // Where the clip can't be trimmed further the edge stays behind the finger: no use scrolling on.
+                float behind = dx > 0 ? finger - edge : edge - finger;
+                if (behind < 40 * getResources().getDisplayMetrics().density) {
+                    if (dx > 0) makeRoomRight((int) edge);
+                    timelineScroll.scrollBy(dx, 0);
+                    step.trimTo(trimRawX);
+                }
+                edgeScrollHandler.postDelayed(this, 16);
+            }
+        };
+        edgeScrollHandler.post(trimScrollTick);
+    }
+
+    void stopTrimScroll() {
+        if (trimScrollTick != null) edgeScrollHandler.removeCallbacks(trimScrollTick);
+        trimScrollTick = null;
+    }
+
+    /** While dragging near an edge of the tracks area, scroll it: up and down to reach the other rows, sideways to reach other times. */
     private void startVerticalEdgeScroll(GroupDrag d) {
         stopVerticalEdgeScroll();
         edgeScrollTick = new Runnable() {
             @Override
             public void run() {
+                // Sideways once the clip really moves: a long press on a clip that lies at the edge shouldn't scroll by itself.
+                int dx = d.slopPassed ? sidewaysEdgeSpeed(d.lastRawX) : 0;
+                if (dx != 0) {
+                    int before = timelineScroll.getScrollX();
+                    if (dx > 0) makeRoomRight((int) (d.groupRightPx + d.dxPx));
+                    timelineScroll.scrollBy(dx, 0);
+                    if (timelineScroll.getScrollX() != before) updateGroupDrag(d, d.lastRawX, d.lastRawY);
+                }
                 int[] loc = new int[2];
                 timelineVerticalScroll.getLocationOnScreen(loc);
                 float top = loc[1];
@@ -7451,9 +7562,9 @@ public class EditingActivity extends AppCompatActivityImpl {
                 float zone = TRACK_HEIGHT * 0.6f;
                 int speed = 0;
                 if (d.lastRawY < top + zone) {
-                    speed = -(int) (24 * Math.min(1f, (top + zone - d.lastRawY) / zone));
+                    speed = EdgeScrollSpeed.scale(EditingActivity.this, -24 * Math.min(1f, (top + zone - d.lastRawY) / zone));
                 } else if (d.lastRawY > bottom - zone) {
-                    speed = (int) (24 * Math.min(1f, (d.lastRawY - (bottom - zone)) / zone));
+                    speed = EdgeScrollSpeed.scale(EditingActivity.this, 24 * Math.min(1f, (d.lastRawY - (bottom - zone)) / zone));
                 }
                 if (speed != 0) {
                     timelineVerticalScroll.scrollBy(0, speed);
@@ -9070,7 +9181,9 @@ public class EditingActivity extends AppCompatActivityImpl {
         public void resetHandlesPosition()
         {
             leftHandle.setX(viewRef.getX() - 35);
-            rightHandle.setX(viewRef.getX() + viewRef.getWidth());
+            // The width it is about to get: during a trim getWidth() is still the one from before the last movement.
+            ViewGroup.LayoutParams size = viewRef.getLayoutParams();
+            rightHandle.setX(viewRef.getX() + (size != null && size.width > 0 ? size.width : viewRef.getWidth()));
         }
         public void addHandlesToTrack(TrackFrameLayout trackViewRef)
         {
@@ -9206,15 +9319,101 @@ public class EditingActivity extends AppCompatActivityImpl {
                         // Where the drag started: a speed curve is integrated from the START of the drag (one number per press, not a sum of
                         // small steps), with the map frozen then. Same as Desktop's trim handles.
                         float downX, startTime0, duration0, startTrim0, endTrim0;
+                        int downScroll;
                         ClipTimeMap map0;
-                        @Override
-                        public boolean onTouch(View v, MotionEvent event) {
+                        private float edge() {
+                            Clip clip = (Clip) clipView.getTag();
+                            return activity.getTimeInX(clip.startTime);
+                        }
+
+                        /** Trims to a finger at {@code rawX}. The way it went counts the scrolling under it. Returns where the edge is now. */
+                        private float trimTo(float rawX) {
                             Clip clip = (Clip) clipView.getTag();
                             int minWidth = (int) (MIN_CLIP_DURATION * pixelsPerSecond);
                             int maxWidth = (int) (clip.fullSpeedDuration() * pixelsPerSecond);
+                            // Where the edge goes: the finger's way from where it landed, caught by the playhead or a clip.
+                            float edge = activity.snapTrimEdge(clip, startTime0 + (rawX - downX + timelineScroll.getScrollX() - downScroll) / pixelsPerSecond);
+                            float deltaX = (edge - clip.startTime) * pixelsPerSecond;
+
+                            if ((type == ClipType.VIDEO || type == ClipType.AUDIO) && map0 != null) {
+                                // The handle moves in TIMELINE seconds; the trim is in SOURCE seconds (they differ when the speed
+                                // is not 1, and a curve needs the integral). Measured from where the drag began.
+                                float delta = edge - startTime0;
+                                delta = Math.min(duration0 - MIN_CLIP_DURATION, delta);
+                                delta = Math.max(-startTime0, delta); // the clip never starts before 0 on the timeline (Desktop)
+                                double source = map0.sourceOffset(delta);
+                                // A reversed video shows the source's END at its left edge: the left handle eats endClipTrim.
+                                final float lead0 = clip.playsBackwards() ? endTrim0 : startTrim0;
+                                if (source < -lead0) { // cannot go before the first frame of the file (past the last one, reversed)
+                                    source = -lead0;
+                                    delta = (float) (source / map0.speedAt(0));
+                                }
+                                float newDuration = duration0 - delta;
+                                if (newDuration * pixelsPerSecond < Constants.TRACK_CLIPS_SHRINK_LIMIT_PIXEL) return edge();
+                                clip.startTime = startTime0 + delta;
+                                clip.assignLeadTrim(lead0 + (float) source);
+                                clip.setDuration(newDuration);
+
+                                clipView.getLayoutParams().width = (int) (clip.duration * pixelsPerSecond);
+                                clipView.setX(activity.getTimeInX(clip.startTime));
+                                clipView.requestLayout();
+                                resetHandlesPosition();
+                                return edge();
+                            }
+
+                            float currentWidthExact = clip.duration * pixelsPerSecond;
+
+                            // Clamping only for video and audio as these type has limited duration
+                            if (type == ClipType.VIDEO || type == ClipType.AUDIO) {
+                                deltaX = (Math.min(-deltaX, clip.startRoomOnTimeline() * pixelsPerSecond));
+                                deltaX = -deltaX;
+                            }
+                            // Growing to the left stops at time 0 for every clip type (a negative deltaX grows the clip).
+                            deltaX = Math.max(deltaX, -clip.startTime * pixelsPerSecond);
+
+                            float proposedNewWidthExact = currentWidthExact - deltaX;
+
+                            if (type == ClipType.VIDEO || type == ClipType.AUDIO) {
+                                if (proposedNewWidthExact < minWidth) return edge();
+                                proposedNewWidthExact = Math.max(minWidth, Math.min(proposedNewWidthExact, maxWidth));
+                            }
+
+                            if(proposedNewWidthExact < Constants.TRACK_CLIPS_SHRINK_LIMIT_PIXEL) return edge();
+
+                            // Recalculate true deltaX after clamped width
+                            deltaX = currentWidthExact - proposedNewWidthExact;
+                            float deltaTime = deltaX / pixelsPerSecond;
+
+                            if (type == ClipType.VIDEO || type == ClipType.AUDIO) {
+                                // deltaTime is timeline time, the trim is in source seconds: a speed != 1 stretches it
+                                // (read the map before the start moves). At speed 1 this is exactly the old line.
+                                clip.assignLeadTrim(clip.leadTrim() + (float) clip.timeMap().sourceOffset(deltaTime));
+                                clip.startTime += deltaTime;
+                                clip.setDuration(clip.fittedDuration());
+                            } else {
+                                clip.startTime += deltaTime;
+                                clip.startClipTrim += deltaTime;
+                                clip.setDuration(clip.originalDuration - clip.endClipTrim - clip.startClipTrim);
+                            }
+
+                            // In sync with clip metadata perfectly
+                            clipView.getLayoutParams().width = (int) (clip.duration * pixelsPerSecond);
+                            clipView.setX(activity.getTimeInX(clip.startTime));
+                            clipView.requestLayout();
+
+                            resetHandlesPosition();
+                            return edge();
+                        }
+
+                        @Override
+                        public boolean onTouch(View v, MotionEvent event) {
+                            Clip clip = (Clip) clipView.getTag();
                             switch (event.getAction()) {
                                 case MotionEvent.ACTION_DOWN:
                                     downX = event.getRawX();
+                                    downScroll = timelineScroll.getScrollX();
+                                    // At once: with a fast first movement the scroll view would take the touch before the handle sees it.
+                                    timelineScroll.requestDisallowInterceptTouchEvent(true);
                                     startTime0 = clip.startTime;
                                     duration0 = clip.duration;
                                     startTrim0 = clip.startClipTrim;
@@ -9223,83 +9422,14 @@ public class EditingActivity extends AppCompatActivityImpl {
                                     break;
                                 case MotionEvent.ACTION_MOVE:
                                     timelineScroll.requestDisallowInterceptTouchEvent(true);
-
-                                    // Where the edge goes: the finger's way from where it landed, caught by the playhead or a clip.
-                                    float edge = activity.snapTrimEdge(clip, startTime0 + (event.getRawX() - downX) / pixelsPerSecond);
-                                    float deltaX = (edge - clip.startTime) * pixelsPerSecond;
-
-                                    if ((type == ClipType.VIDEO || type == ClipType.AUDIO) && map0 != null) {
-                                        // The handle moves in TIMELINE seconds; the trim is in SOURCE seconds (they differ when the speed
-                                        // is not 1, and a curve needs the integral). Measured from where the drag began.
-                                        float delta = edge - startTime0;
-                                        delta = Math.min(duration0 - MIN_CLIP_DURATION, delta);
-                                        delta = Math.max(-startTime0, delta); // the clip never starts before 0 on the timeline (Desktop)
-                                        double source = map0.sourceOffset(delta);
-                                        // A reversed video shows the source's END at its left edge: the left handle eats endClipTrim.
-                                        final float lead0 = clip.playsBackwards() ? endTrim0 : startTrim0;
-                                        if (source < -lead0) { // cannot go before the first frame of the file (past the last one, reversed)
-                                            source = -lead0;
-                                            delta = (float) (source / map0.speedAt(0));
-                                        }
-                                        float newDuration = duration0 - delta;
-                                        if (newDuration * pixelsPerSecond < Constants.TRACK_CLIPS_SHRINK_LIMIT_PIXEL) return true;
-                                        clip.startTime = startTime0 + delta;
-                                        clip.assignLeadTrim(lead0 + (float) source);
-                                        clip.setDuration(newDuration);
-
-                                        clipView.getLayoutParams().width = (int) (clip.duration * pixelsPerSecond);
-                                        clipView.setX(activity.getTimeInX(clip.startTime));
-                                        clipView.requestLayout();
-                                        resetHandlesPosition();
-                                        break;
-                                    }
-
-                                    float currentWidthExact = clip.duration * pixelsPerSecond;
-                                    
-                                    // Clamping only for video and audio as these type has limited duration
-                                    if (type == ClipType.VIDEO || type == ClipType.AUDIO) {
-                                        deltaX = (Math.min(-deltaX, clip.startRoomOnTimeline() * pixelsPerSecond));
-                                        deltaX = -deltaX;
-                                    }
-                                    // Growing to the left stops at time 0 for every clip type (a negative deltaX grows the clip).
-                                    deltaX = Math.max(deltaX, -clip.startTime * pixelsPerSecond);
-                                    
-                                    float proposedNewWidthExact = currentWidthExact - deltaX;
-
-                                    if (type == ClipType.VIDEO || type == ClipType.AUDIO) {
-                                        if (proposedNewWidthExact < minWidth) return true;
-                                        proposedNewWidthExact = Math.max(minWidth, Math.min(proposedNewWidthExact, maxWidth));
-                                    }
-                                    
-                                    if(proposedNewWidthExact < Constants.TRACK_CLIPS_SHRINK_LIMIT_PIXEL) return true;
-
-                                    // Recalculate true deltaX after clamped width
-                                    deltaX = currentWidthExact - proposedNewWidthExact;
-                                    float deltaTime = deltaX / pixelsPerSecond;
-
-                                    if (type == ClipType.VIDEO || type == ClipType.AUDIO) {
-                                        // deltaTime is timeline time, the trim is in source seconds: a speed != 1 stretches it
-                                        // (read the map before the start moves). At speed 1 this is exactly the old line.
-                                        clip.assignLeadTrim(clip.leadTrim() + (float) clip.timeMap().sourceOffset(deltaTime));
-                                        clip.startTime += deltaTime;
-                                        clip.setDuration(clip.fittedDuration());
-                                    } else {
-                                        clip.startTime += deltaTime;
-                                        clip.startClipTrim += deltaTime;
-                                        clip.setDuration(clip.originalDuration - clip.endClipTrim - clip.startClipTrim);
-                                    }
-
-                                    // In sync with clip metadata perfectly
-                                    clipView.getLayoutParams().width = (int) (clip.duration * pixelsPerSecond);
-                                    clipView.setX(activity.getTimeInX(clip.startTime));
-                                    clipView.requestLayout();
-
-                                    resetHandlesPosition();
+                                    activity.trimHandleMoved(event.getRawX(), this::trimTo);
                                     break;
 
                                 case MotionEvent.ACTION_UP:
                                 case MotionEvent.ACTION_CANCEL:
                                     timelineScroll.requestDisallowInterceptTouchEvent(false);
+                                    activity.stopTrimScroll();
+                                    v.post(activity::giveRoomBack);     // after the trim itself is settled below
 
                                     if(clip.startTime < 0)
                                     {
@@ -9326,16 +9456,92 @@ public class EditingActivity extends AppCompatActivityImpl {
                         // Where the drag started: a speed curve is integrated from the START of the drag (one number per press, not a sum of
                         // small steps), with the map frozen then. Same as Desktop's trim handles.
                         float downX, startTime0, duration0, startTrim0, endTrim0;
+                        int downScroll;
                         ClipTimeMap map0;
-                        @Override
-                        public boolean onTouch(View v, MotionEvent event) {
+                        private float edge() {
+                            Clip clip = (Clip) clipView.getTag();
+                            return activity.getTimeInX(clip.startTime + clip.duration);
+                        }
+
+                        /** Trims to a finger at {@code rawX}. The way it went counts the scrolling under it. Returns where the edge is now. */
+                        private float trimTo(float rawX) {
                             Clip clip = (Clip) clipView.getTag();
                             int minWidth = (int) (MIN_CLIP_DURATION * pixelsPerSecond);
                             int maxWidth = (int) (clip.fullSpeedDuration() * pixelsPerSecond);
+                            // Where the edge goes: the finger's way from where it landed, caught by the playhead or a clip.
+                            float edge = activity.snapTrimEdge(clip, startTime0 + duration0 + (rawX - downX + timelineScroll.getScrollX() - downScroll) / pixelsPerSecond);
+                            float deltaX = (edge - (clip.startTime + clip.duration)) * pixelsPerSecond;
+
+                            if ((type == ClipType.VIDEO || type == ClipType.AUDIO) && map0 != null) {
+                                float delta = edge - (startTime0 + duration0);
+                                delta = Math.max(-(duration0 - MIN_CLIP_DURATION), delta);
+                                double base = map0.sourceOffset(duration0);
+                                double source = map0.sourceOffset(duration0 + delta) - base; // source the drag adds (+) or gives back (-)
+                                // Forward: the right edge is the source's END (endClipTrim). Reversed: the source's START (startClipTrim).
+                                final float tail0 = clip.playsBackwards() ? startTrim0 : endTrim0;
+                                if (source > tail0) { // cannot go past the last frame of the file (before the first one, reversed)
+                                    source = tail0;
+                                    delta = (float) (map0.localTime(base + source) - duration0);
+                                }
+                                float newDuration = duration0 + delta;
+                                if (newDuration * pixelsPerSecond < Constants.TRACK_CLIPS_SHRINK_LIMIT_PIXEL) return edge();
+                                clip.setDuration(newDuration);
+                                clip.assignTailTrim(tail0 - (float) source);
+
+                                clipView.getLayoutParams().width = (int) (clip.duration * pixelsPerSecond);
+                                clipView.requestLayout();
+                                resetHandlesPosition();
+                                return edge();
+                            }
+
+                            float currentWidthExact = clip.duration * pixelsPerSecond;
+
+                            // Clamping only for video and audio as these type has limited duration
+                            if(type == ClipType.VIDEO || type == ClipType.AUDIO) {
+                                deltaX = Math.min(deltaX, clip.endRoomOnTimeline() * pixelsPerSecond);
+                            }
+
+                            float proposedNewWidthExact = currentWidthExact + deltaX;
+
+                            if(type == ClipType.VIDEO || type == ClipType.AUDIO) {
+                                if (proposedNewWidthExact < minWidth) return edge();
+                                proposedNewWidthExact = Math.max(minWidth, Math.min(proposedNewWidthExact, maxWidth));
+                            }
+
+                            if(proposedNewWidthExact < Constants.TRACK_CLIPS_SHRINK_LIMIT_PIXEL) return edge();
+
+                            deltaX = proposedNewWidthExact - currentWidthExact;
+                            float deltaTime = deltaX / pixelsPerSecond;
+
+                            if (type == ClipType.VIDEO || type == ClipType.AUDIO) {
+                                // the new timeline length consumes this much source (a speed != 1 stretches it); at speed 1
+                                // endClipTrim ends up exactly where the old "-= deltaTime" put it.
+                                double newDuration = clip.duration + deltaTime;
+                                clip.assignTailTrim((float) (clip.originalDuration - clip.leadTrim() - clip.timeMap().sourceOffset(newDuration)));
+                                clip.setDuration((float) newDuration);
+                            } else {
+                                clip.endClipTrim -= deltaTime;
+                                clip.setDuration(clip.originalDuration - clip.endClipTrim - clip.startClipTrim);
+                            }
+
+                            // In sync with clip metadata perfectly
+                            clipView.getLayoutParams().width = (int) (clip.duration * pixelsPerSecond);
+                            clipView.requestLayout();
+
+                            resetHandlesPosition();
+                            return edge();
+                        }
+
+                        @Override
+                        public boolean onTouch(View v, MotionEvent event) {
+                            Clip clip = (Clip) clipView.getTag();
                             switch (event.getAction())
                             {
                                 case MotionEvent.ACTION_DOWN:
                                     downX = event.getRawX();
+                                    downScroll = timelineScroll.getScrollX();
+                                    // At once: with a fast first movement the scroll view would take the touch before the handle sees it.
+                                    timelineScroll.requestDisallowInterceptTouchEvent(true);
                                     startTime0 = clip.startTime;
                                     duration0 = clip.duration;
                                     startTrim0 = clip.startClipTrim;
@@ -9344,73 +9550,14 @@ public class EditingActivity extends AppCompatActivityImpl {
                                     break;
                                 case MotionEvent.ACTION_MOVE:
                                     timelineScroll.requestDisallowInterceptTouchEvent(true);
-
-                                    // Where the edge goes: the finger's way from where it landed, caught by the playhead or a clip.
-                                    float edge = activity.snapTrimEdge(clip, startTime0 + duration0 + (event.getRawX() - downX) / pixelsPerSecond);
-                                    float deltaX = (edge - (clip.startTime + clip.duration)) * pixelsPerSecond;
-
-                                    if ((type == ClipType.VIDEO || type == ClipType.AUDIO) && map0 != null) {
-                                        float delta = edge - (startTime0 + duration0);
-                                        delta = Math.max(-(duration0 - MIN_CLIP_DURATION), delta);
-                                        double base = map0.sourceOffset(duration0);
-                                        double source = map0.sourceOffset(duration0 + delta) - base; // source the drag adds (+) or gives back (-)
-                                        // Forward: the right edge is the source's END (endClipTrim). Reversed: the source's START (startClipTrim).
-                                        final float tail0 = clip.playsBackwards() ? startTrim0 : endTrim0;
-                                        if (source > tail0) { // cannot go past the last frame of the file (before the first one, reversed)
-                                            source = tail0;
-                                            delta = (float) (map0.localTime(base + source) - duration0);
-                                        }
-                                        float newDuration = duration0 + delta;
-                                        if (newDuration * pixelsPerSecond < Constants.TRACK_CLIPS_SHRINK_LIMIT_PIXEL) return true;
-                                        clip.setDuration(newDuration);
-                                        clip.assignTailTrim(tail0 - (float) source);
-
-                                        clipView.getLayoutParams().width = (int) (clip.duration * pixelsPerSecond);
-                                        clipView.requestLayout();
-                                        resetHandlesPosition();
-                                        break;
-                                    }
-
-                                    float currentWidthExact = clip.duration * pixelsPerSecond;
-
-                                    // Clamping only for video and audio as these type has limited duration
-                                    if(type == ClipType.VIDEO || type == ClipType.AUDIO) {
-                                        deltaX = Math.min(deltaX, clip.endRoomOnTimeline() * pixelsPerSecond);
-                                    }
-                                    
-                                    float proposedNewWidthExact = currentWidthExact + deltaX;
-
-                                    if(type == ClipType.VIDEO || type == ClipType.AUDIO) {
-                                        if (proposedNewWidthExact < minWidth) return true;
-                                        proposedNewWidthExact = Math.max(minWidth, Math.min(proposedNewWidthExact, maxWidth));
-                                    }
-
-                                    if(proposedNewWidthExact < Constants.TRACK_CLIPS_SHRINK_LIMIT_PIXEL) return true;
-
-                                    deltaX = proposedNewWidthExact - currentWidthExact;
-                                    float deltaTime = deltaX / pixelsPerSecond;
-
-                                    if (type == ClipType.VIDEO || type == ClipType.AUDIO) {
-                                        // the new timeline length consumes this much source (a speed != 1 stretches it); at speed 1
-                                        // endClipTrim ends up exactly where the old "-= deltaTime" put it.
-                                        double newDuration = clip.duration + deltaTime;
-                                        clip.assignTailTrim((float) (clip.originalDuration - clip.leadTrim() - clip.timeMap().sourceOffset(newDuration)));
-                                        clip.setDuration((float) newDuration);
-                                    } else {
-                                        clip.endClipTrim -= deltaTime;
-                                        clip.setDuration(clip.originalDuration - clip.endClipTrim - clip.startClipTrim);
-                                    }
-
-                                    // In sync with clip metadata perfectly
-                                    clipView.getLayoutParams().width = (int) (clip.duration * pixelsPerSecond);
-                                    clipView.requestLayout();
-
-                                    resetHandlesPosition();
+                                    activity.trimHandleMoved(event.getRawX(), this::trimTo);
                                     break;
 
                                 case MotionEvent.ACTION_UP:
                                 case MotionEvent.ACTION_CANCEL:
                                     timelineScroll.requestDisallowInterceptTouchEvent(false);
+                                    activity.stopTrimScroll();
+                                    v.post(activity::giveRoomBack);     // after the trim itself is settled below
                                     // The handle moves freely while dragging; on release both edges settle on whole frames.
                                     clip.snapToFrames(activity.settings.frameRate);
                                     activity.updateClipLayouts();
@@ -10260,6 +10407,14 @@ public class EditingActivity extends AppCompatActivityImpl {
         String tune;
         boolean isStretchToFull;
         boolean useHardwareAccel;
+        /** The file an export ends in ({@link com.vanvatcorporation.doubleclips.ExportFormat}); null in older projects = MP4. Same key on Desktop and iOS. */
+        String exportFormat;
+        /** How big an exported GIF gets ({@link com.vanvatcorporation.doubleclips.ExportFormat.GifSize}). */
+        String exportGifSize;
+        public String getExportFormat() { return exportFormat; }
+        public void setExportFormat(String ext) { exportFormat = ext; }
+        public String getExportGifSize() { return exportGifSize; }
+        public void setExportGifSize(String id) { exportGifSize = id; }
         // "ffmpeg" or "opengl". Default ffmpeg: OpenGL export doesn't have feature
         // parity yet (single-clip only, no compositing/transitions/effects — see
         // OpenGLEditNative). Old saved project JSON won't have this field; Gson
@@ -10385,6 +10540,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         public void loadSettingsFromProject(Context context, MainAreaScreen.ProjectData data)
         {
             VideoSettings loadSettings = loadSettings(context, data);
+            if (loadSettings == null) return;       // no readable file: keep what we have
             this.videoWidth = loadSettings.videoWidth;
             this.videoHeight = loadSettings.videoHeight;
             this.frameRate = loadSettings.frameRate;
@@ -10397,6 +10553,8 @@ public class EditingActivity extends AppCompatActivityImpl {
             this.useHardwareAccel = loadSettings.useHardwareAccel;
             this.renderEngine = loadSettings.renderEngine != null ? loadSettings.renderEngine : "opengl";
             this.renderEngineChosen = loadSettings.renderEngineChosen;
+            this.exportFormat = loadSettings.exportFormat;
+            this.exportGifSize = loadSettings.exportGifSize;
         }
         public static VideoSettings loadSettings(Context context, MainAreaScreen.ProjectData data) {
             return ProjectGson.forLoad().fromJson(IOHelper.readFromFile(context, IOHelper.CombinePath(data.getProjectPath(), Constants.DEFAULT_VIDEO_SETTINGS_FILENAME)), VideoSettings.class);

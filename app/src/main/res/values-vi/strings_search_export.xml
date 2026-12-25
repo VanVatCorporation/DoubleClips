@@ -23,4 +23,17 @@
     <string name="export_summary_format">Định dạng</string>
     <string name="export_summary_estimated_size">Dung lượng ước tính</string>
     <string name="export_summary_rough_note">Bộ mã hóa tự chọn bitrate nên con số này phụ thuộc vào nội dung.</string>
+    <string name="export_gif_size">Kích thước</string>
+    <string name="export_gif_small">Nhỏ</string>
+    <string name="export_gif_medium">Vừa</string>
+    <string name="export_gif_large">Lớn</string>
+    <string name="export_gif_full">Kích thước đầy đủ</string>
+    <string name="export_gif_note">GIF không có âm thanh, chỉ có 256 màu và dung lượng tăng rất nhanh: kích thước phụ thuộc vào nội dung.</string>
+    <string name="export_sound_only_note">Chỉ xuất âm thanh, không kết xuất hình ảnh.</string>
+    <string name="export_no_sound">Dự án này không có âm thanh để xuất.</string>
+    <string name="edge_scroll_speed">Tốc độ cuộn ở mép (%)</string>
+    <string name="edge_scroll_speed_hint">Dòng thời gian cuộn nhanh đến mức nào khi giữ clip, tay cầm cắt hoặc vùng chọn ở mép. 100 = bình thường</string>
+    <string name="export_as_template">Xuất thành mẫu</string>
+    <string name="export_as_template_hint">Kết xuất bản xem trước .mp4 rồi mở màn hình đăng mẫu. Cần có tài khoản.</string>
+    <string name="export_template_login">Bạn cần có tài khoản để đăng mẫu. Hãy đăng nhập rồi xuất lại.</string>
 </resources>

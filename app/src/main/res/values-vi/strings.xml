@@ -100,7 +100,6 @@
     <string name="apply">Áp dụng</string>
     <string name="back">Quay lại</string>
     <string name="clear">Xóa hết</string>
-    <string name="export_template">Xuất mẫu</string>
     <string name="export_2">Xuất</string>
     <string name="ffmpeg_cpu">FFmpeg (CPU)</string>
     <string name="opengl_gpu_recommended">OpenGL (GPU) — Đề xuất</string>

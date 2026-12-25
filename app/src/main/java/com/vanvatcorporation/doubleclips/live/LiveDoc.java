@@ -28,7 +28,7 @@ public final class LiveDoc {
 
     /** What belongs to this phone or computer, not to the project: never sent, never taken over. */
     static final Set<String> LOCAL_SETTINGS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
-            "useHardwareAccel", "clipCap", "renderEngine", "renderEngineChosen", "legacyPreview", "proxyPreview", "noProxyPreview", "noSnapGuides")));
+            "useHardwareAccel", "clipCap", "renderEngine", "renderEngineChosen", "exportFormat", "exportGifSize", "legacyPreview", "proxyPreview", "noProxyPreview", "noSnapGuides")));
     /** trackIndex is where a clip sits (@track says that); reversedCopy names a file that every device makes for itself. */
     private static final Set<String> LOCAL_CLIP = new HashSet<>(Arrays.asList("uid", "trackIndex", "reversedCopy"));
 

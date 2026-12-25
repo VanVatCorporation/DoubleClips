@@ -33,6 +33,7 @@ import com.vanvatcorporation.doubleclips.OpenGLEdit;
 import com.vanvatcorporation.doubleclips.OpenGLEditNative;
 import com.vanvatcorporation.doubleclips.FFmpegEditNative;
 import com.vanvatcorporation.doubleclips.ExportEstimate;
+import com.vanvatcorporation.doubleclips.ExportFormat;
 import com.vanvatcorporation.doubleclips.R;
 import com.vanvatcorporation.doubleclips.activities.export.VideoPropertiesExportSpecificAreaScreen;
 import com.vanvatcorporation.doubleclips.activities.main.MainAreaScreen;
@@ -40,6 +41,7 @@ import com.vanvatcorporation.doubleclips.constants.Constants;
 import com.vanvatcorporation.doubleclips.ReverseMap;
 import com.vanvatcorporation.doubleclips.ReverseProcessor;
 import com.vanvatcorporation.doubleclips.dynamiclibs.auth.AuthRepository;
+import com.vanvatcorporation.doubleclips.dynamiclibs.auth.LoginActivity;
 import com.vanvatcorporation.doubleclips.TemplatePackager;
 import com.vanvatcorporation.doubleclips.helper.AppNotifications;
 import com.vanvatcorporation.doubleclips.helper.IOHelper;
@@ -88,7 +90,9 @@ public class ExportActivity extends AppCompatActivityImpl {
     EditText commandText;
     ScrollView logScroll;
     CheckBox logCheckbox, truncateCheckbox, scrollLockCheckbox;
-    Button exportButton, exportAsTemplateButton;
+    Button exportButton;
+    /** Ticked: the export becomes a template instead of a file (its preview is always an .mp4). Not remembered. */
+    CheckBox exportAsTemplateCheckbox;
 
     android.widget.RadioGroup renderEngineRadioGroup;
 
@@ -106,17 +110,19 @@ public class ExportActivity extends AppCompatActivityImpl {
             result -> {
                 if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
                     Uri uri = result.getData().getData();
-                    String inputPath = IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_EXPORT_CLIP_FILENAME); // Use your helper
+                    ExportFormat format = ExportFormat.waitingIn(properties.getProjectPath());
+                    if (format == null) return;
+                    File exported = format.fileIn(properties.getProjectPath());
 
-                    IOHelper.writeToFileAsRaw(this, getContentResolver(), uri, IOHelper.readFromFileAsRaw(this, inputPath));
+                    if (!saveTo(exported, uri)) return;     // the file stays in the project: offered again the next time this screen opens
 
-                    IOHelper.deleteFile(inputPath);
+                    IOHelper.deleteFile(exported.getPath());
                     reviewWhenBack = true;
 
 
                     // Create an intent to view the media
                     Intent intent = new Intent(Intent.ACTION_VIEW);
-                    intent.setDataAndType(uri, "video/*"); // Replace "audio/*" with the appropriate MIME type
+                    intent.setDataAndType(uri, format.isAudioOnly() ? "audio/*" : format.isGif() ? "image/gif" : "video/*");
                     intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); // Grant permission if needed
 
                     // Start the activity
@@ -130,6 +136,159 @@ public class ExportActivity extends AppCompatActivityImpl {
             }
     );
 
+
+    /** Copies the finished file to the place the user picked, piece by piece (a video can be bigger than the memory an app gets). */
+    private boolean saveTo(File exported, Uri uri) {
+        try (java.io.InputStream in = new java.io.FileInputStream(exported);
+             java.io.OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+            if (out == null) throw new java.io.IOException("Can't write to " + uri);
+            byte[] buffer = new byte[256 * 1024];
+            for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
+            return true;
+        } catch (java.io.IOException | SecurityException e) {
+            LoggingManager.LogExceptionToNoteOverlay(this, e);
+            return false;
+        }
+    }
+
+    /**
+     * An export that was never saved is replaced by the one that starts now, whatever format it had. Only once it really starts: the
+     * user can still cancel at a warning, or have no sound to export.
+     */
+    private void deleteUnsavedExports() {
+        for (ExportFormat old : ExportFormat.values()) {
+            File left = old.fileIn(properties.getProjectPath());
+            if (left.isFile()) IOHelper.deleteFile(left.getPath());
+        }
+    }
+
+    // ---- File format ----------------------------------------------------------------------------------------------
+
+    private ExportFormat chosenFormat() { return ExportFormat.of(settings.getExportFormat()); }
+    private ExportFormat.GifSize gifSize() { return ExportFormat.GifSize.of(settings.getExportGifSize()); }
+
+    private String gifSizeName(ExportFormat.GifSize size) {
+        int name = size == ExportFormat.GifSize.SMALL ? R.string.export_gif_small : size == ExportFormat.GifSize.MEDIUM ? R.string.export_gif_medium
+                : size == ExportFormat.GifSize.LARGE ? R.string.export_gif_large : R.string.export_gif_full;
+        return getString(name) + " \u00B7 " + size.describe(settings.getVideoWidth(), settings.getVideoHeight(), settings.getFrameRate());
+    }
+
+    private void pickFormat() {
+        ExportFormat[] all = ExportFormat.values();
+        String[] names = new String[all.length];
+        for (int i = 0; i < all.length; i++) names[i] = all[i].label;
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.export_summary_format)
+                .setSingleChoiceItems(names, chosenFormat().ordinal(), (dialog, which) -> {
+                    settings.setExportFormat(all[which].ext);
+                    settings.saveSettings(this, properties);
+                    refreshOutputSummary();
+                    dialog.dismiss();
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    private void pickGifSize() {
+        ExportFormat.GifSize[] all = ExportFormat.GifSize.values();
+        String[] names = new String[all.length];
+        for (int i = 0; i < all.length; i++) names[i] = gifSizeName(all[i]);
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.export_gif_size)
+                .setSingleChoiceItems(names, gifSize().ordinal(), (dialog, which) -> {
+                    settings.setExportGifSize(all[which].id);
+                    settings.saveSettings(this, properties);
+                    refreshOutputSummary();
+                    dialog.dismiss();
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    /** A rendered video into a GIF, as two tasks of the queue: its 256 colors, then the pictures. */
+    private void queueGif(String video, String gif, Runnable onDone) {
+        final String palette = IOHelper.CombinePath(properties.getProjectPath(), "export_gif_palette_tmp.png");
+        final int width = settings.getVideoWidth(), height = settings.getVideoHeight(), fps = settings.getFrameRate();
+        final Runnable failed = () -> {
+            FFmpegEdit.queue.cancelAllTask();
+            for (String path : new String[]{palette, gif, video}) IOHelper.deleteFile(path);
+            finishExportRendering();
+        };
+        FFmpegEdit.runAnyCommand(this, ExportFormat.gifPaletteCommand(video, palette, gifSize(), width, height, fps), "GIF colors",
+                () -> { }, failed, ffmpegLogCallback(), ffmpegStatsCallback());
+        FFmpegEdit.runAnyCommand(this, ExportFormat.gifCommand(video, palette, gif, gifSize(), width, height, fps), "GIF",
+                () -> {
+                    IOHelper.deleteFile(palette);
+                    onDone.run();
+                }, failed, ffmpegLogCallback(), ffmpegStatsCallback());
+    }
+
+    /** MP3 / M4A / WAV: the project's sound, mixed as in the preview. No picture is rendered, so the engine doesn't matter. */
+    private void exportSoundOnly(ExportFormat format) {
+        if (!timelineHasAudio()) {
+            new AlertDialog.Builder(this).setTitle(R.string.export).setMessage(R.string.export_no_sound)
+                    .setPositiveButton(R.string.ok, null).show();
+            return;
+        }
+        deleteUnsavedExports();
+        startExportRendering();
+        AdsHandler.loadBothAds(this, this);
+        final String projectPath = properties.getProjectPath();
+        final File out = format.fileIn(projectPath);
+        final File mix = format == ExportFormat.WAV ? out : new File(projectPath, "export_sound_only_tmp.wav");
+        final Runnable done = () -> runOnUiThread(() -> {
+            exportRendered(false);
+            exportClipTo(false, "", 0, new ArrayList<>(), new ArrayList<>());
+        });
+        final java.util.concurrent.CountDownLatch queued = new java.util.concurrent.CountDownLatch(1);
+
+        queueAudioMix(mix, queued, format == ExportFormat.WAV ? done : null);      // a .wav is the mix itself
+        if (format != ExportFormat.WAV) {
+            FFmpegEdit.runAnyCommand(this, format.audioCommand(mix.getPath(), out.getPath()), "Finalizing Export (" + format.ext.toUpperCase(java.util.Locale.ROOT) + ")",
+                    () -> {
+                        IOHelper.deleteFile(mix.getPath());
+                        done.run();
+                    },
+                    () -> {
+                        IOHelper.deleteFile(mix.getPath());
+                        IOHelper.deleteFile(out.getPath());
+                        finishExportRendering();
+                    },
+                    ffmpegLogCallback(), ffmpegStatsCallback());
+        }
+        queued.countDown();
+        if (!isLogUpdateRunning) runLogUpdate();
+    }
+
+    /** The queue's task that mixes the project's sound into a .wav (the same maths as the preview). {@code onDone} only when it is the last one. */
+    private void queueAudioMix(File wav, java.util.concurrent.CountDownLatch queued, @Nullable Runnable onDone) {
+        FFmpegEdit.queue.enqueue(new FFmpegEdit.FfmpegRenderQueue.FfmpegRenderQueueInfo("Mixing Audio", () ->
+                new Thread(() -> {
+                    boolean ok = false;
+                    AudioMixdown.Prepared prepared = null;
+                    try {
+                        queued.await();
+                        appendToLogWindow("Mixing audio (native)...");
+                        prepared = AudioMixdown.prepare(timeline, properties.getProjectPath(), () -> reverseCancelled, this::appendToLogWindow);
+                        ok = AudioMixdown.render(timeline, prepared.paths, timeline.duration, wav,
+                                fraction -> setTaskProgress((int) (fraction * 100)), () -> reverseCancelled);
+                    } catch (Exception | OutOfMemoryError e) {
+                        LoggingManager.LogToPersistentDataPath(this, "Native audio mix failed: " + LoggingManager.getStackTraceFromException(e instanceof Exception ? (Exception) e : new RuntimeException(e)));
+                        appendToLogWindow("Audio mix failed: " + e.getMessage());
+                    } finally {
+                        if (prepared != null) prepared.cleanup();
+                    }
+                    if (!ok) {
+                        // Stop the chain: without the audio file the next step can't work.
+                        IOHelper.deleteFile(wav.getPath());
+                        FFmpegEdit.queue.cancelAllTask();
+                        finishExportRendering();
+                    } else {
+                        FFmpegEdit.queue.taskCompleted();
+                        if (onDone != null) onDone.run();
+                    }
+                }).start()));
+    }
 
     boolean isLogUpdateRunning = false;
     Handler logUpdateHandler = new Handler(Looper.getMainLooper());
@@ -179,19 +338,22 @@ public class ExportActivity extends AppCompatActivityImpl {
         });
         exportButton = findViewById(R.id.exportButton);
         exportButton.setOnClickListener(v -> {
-            exportClipViaChosenEngine(false);
-        });
-
-        exportAsTemplateButton = findViewById(R.id.exportAsTemplateButton);
-        exportAsTemplateButton.setOnClickListener(v -> {
-
-            if(AuthRepository.getInstance(this).getCurrentUser() == null) {
-                new AlertDialog.Builder(this).setTitle(R.string.login_required).setMessage(R.string.please_login_to_post_template).create().show();
+            boolean asTemplate = exportAsTemplateCheckbox.isChecked();
+            // Before the long render, not after it.
+            if (asTemplate && AuthRepository.getInstance(this).getCurrentUser() == null) {
+                new AlertDialog.Builder(this)
+                        .setTitle(R.string.login_required)
+                        .setMessage(R.string.export_template_login)
+                        .setPositiveButton(R.string.sign_in, (dialog, which) -> startActivity(new Intent(this, LoginActivity.class)))
+                        .setNegativeButton(R.string.cancel, null)
+                        .show();
                 return;
             }
-
-            exportClipViaChosenEngine(true);
+            exportClipViaChosenEngine(asTemplate);
         });
+
+        exportAsTemplateCheckbox = findViewById(R.id.exportAsTemplateCheckbox);
+        exportAsTemplateCheckbox.setOnCheckedChangeListener((box, checked) -> refreshOutputSummary());
 
         renderEngineRadioGroup = findViewById(R.id.renderEngineRadioGroup);
         if (settings.isOpenGlRenderEngine()) {
@@ -213,6 +375,8 @@ public class ExportActivity extends AppCompatActivityImpl {
         outputFormat = findViewById(R.id.outputFormat);
         outputEstimate = findViewById(R.id.outputEstimate);
         outputEstimateNote = findViewById(R.id.outputEstimateNote);
+        findViewById(R.id.outputFormatRow).setOnClickListener(v -> pickFormat());
+        findViewById(R.id.outputGifSizeRow).setOnClickListener(v -> pickGifSize());
         refreshOutputSummary();
 
         logText = findViewById(R.id.logText);
@@ -232,8 +396,7 @@ public class ExportActivity extends AppCompatActivityImpl {
 
 
         // Detect the last export session, if exist, try to export again.
-        String inputPath = IOHelper.CombinePath(properties.getProjectPath(), Constants.DEFAULT_EXPORT_CLIP_FILENAME);
-        if (IOHelper.isFileExist(inputPath)) {
+        if (ExportFormat.waitingIn(properties.getProjectPath()) != null) {
             new AlertDialog.Builder(this)
                     .setTitle(R.string.you_have_an_unexported_video)
                     .setMessage(R.string.would_you_like_to_export_it_now)
@@ -345,7 +508,10 @@ public class ExportActivity extends AppCompatActivityImpl {
     
     private void exportClipImpl(boolean exportAsTemplate) {
 
+        deleteUnsavedExports();
         startExportRendering();
+        // This engine always renders export.mp4; another format is made from it as the remaining tasks.
+        final ExportFormat format = exportAsTemplate ? ExportFormat.MP4 : chosenFormat();
 
         logText.post(() -> logText.setTextIsSelectable(false));
         FFmpegKit.cancel();
@@ -383,8 +549,34 @@ public class ExportActivity extends AppCompatActivityImpl {
         for (int i = 0; i < cmdAfterSplit.length; i++) {
             String cmdEach = cmdAfterSplit[i];
             FFmpegEdit.runAnyCommand(this, cmdEach, "Exporting Video (FFmpeg)", (i == cmdAfterSplit.length - 1 ? () -> {
-                exportRendered(exportAsTemplate);
-                exportClipTo(exportAsTemplate, cmd, timeline.getAllReplacementClipCount(), videoFiles, previewFiles);
+                final Runnable done = () -> {
+                    exportRendered(exportAsTemplate);
+                    exportClipTo(exportAsTemplate, cmd, timeline.getAllReplacementClipCount(), videoFiles, previewFiles);
+                };
+                if (format == ExportFormat.MP4) {
+                    done.run();
+                    return;
+                }
+                final String mp4 = ExportFormat.MP4.fileIn(properties.getProjectPath()).getPath();
+                final String out = format.fileIn(properties.getProjectPath()).getPath();
+                if (format.isGif()) {
+                    queueGif(mp4, out, () -> {
+                        IOHelper.deleteFile(mp4);
+                        done.run();
+                    });
+                    return;
+                }
+                FFmpegEdit.runAnyCommand(this, format.remuxCommand(mp4, out, settings.getFrameRate()), "Finalizing Export (" + format.ext.toUpperCase(java.util.Locale.ROOT) + ")",
+                        () -> {
+                            IOHelper.deleteFile(mp4);
+                            done.run();
+                        },
+                        () -> {
+                            IOHelper.deleteFile(mp4);
+                            IOHelper.deleteFile(out);
+                            finishExportRendering();
+                        },
+                        ffmpegLogCallback(), ffmpegStatsCallback());
             } : () -> {
                     }), this::finishExportRendering
                     , new RunnableImpl() {
@@ -465,6 +657,11 @@ public class ExportActivity extends AppCompatActivityImpl {
      * works), OpenGL anyway (unsupported parts are skipped), or cancel.
      */
     private void exportClipViaChosenEngine(boolean exportAsTemplate) {
+        // A template's preview is always an .mp4, whatever the project exports to.
+        if (!exportAsTemplate && chosenFormat().isAudioOnly()) {
+            exportSoundOnly(chosenFormat());
+            return;
+        }
         if (!settings.isOpenGlRenderEngine()) {
             // FFmpeg plays every feature except a few animation channels (scale / rotation / temperature
             // animations, or animations that aren't installed) - tell the user before they wait for an export.
@@ -543,9 +740,25 @@ public class ExportActivity extends AppCompatActivityImpl {
             outputQuality.setText(ExportEstimate.formatMbps(estimate.videoBitsPerSecond));
         }
         outputDuration.setText(ExportEstimate.formatDuration(seconds));
-        outputFormat.setText("MP4 \u00B7 H.264 + AAC");
-        outputEstimate.setText("\u2248 " + ExportEstimate.formatBytes(estimate.bytes));
-        outputEstimateNote.setVisibility(estimate.isRough() ? View.VISIBLE : View.GONE);
+        final boolean asTemplate = exportAsTemplateCheckbox.isChecked();
+        final ExportFormat format = asTemplate ? ExportFormat.MP4 : chosenFormat();
+        outputFormat.setText(format.label);
+        findViewById(R.id.outputFormatRow).setEnabled(!asTemplate && !rendering);
+        findViewById(R.id.outputGifSizeRow).setEnabled(!rendering);
+        outputFormat.setAlpha(asTemplate ? 0.5f : 1f);
+        ((TextView) findViewById(R.id.outputGifSize)).setText(gifSizeName(gifSize()));
+        outputEstimate.setText("\u2248 " + ExportEstimate.formatBytes(format.estimateBytes(estimate.bytes, seconds, gifSize(),
+                settings.getVideoWidth(), settings.getVideoHeight(), settings.getFrameRate())));
+        int note = asTemplate ? R.string.export_as_template_hint : format.isGif() ? R.string.export_gif_note : format.isAudioOnly() ? R.string.export_sound_only_note
+                : estimate.isRough() ? R.string.export_summary_rough_note : 0;
+        if (note != 0) outputEstimateNote.setText(note);
+        outputEstimateNote.setVisibility(note != 0 ? View.VISIBLE : View.GONE);
+
+        // Only the rows that mean something for the chosen format.
+        for (TextView value : new TextView[]{outputResolution, outputFrameRate, outputQuality})
+            ((View) value.getParent()).setVisibility(format.isVideo() ? View.VISIBLE : View.GONE);
+        findViewById(R.id.outputGifSizeRow).setVisibility(format.isGif() ? View.VISIBLE : View.GONE);
+        for (int i = 0; i < renderEngineRadioGroup.getChildCount(); i++) renderEngineRadioGroup.getChildAt(i).setEnabled(!format.isAudioOnly());
     }
 
     /** Mirrors FFmpegEdit's own rule for which clips contribute audio. */
@@ -614,6 +827,7 @@ public class ExportActivity extends AppCompatActivityImpl {
      * Audio stays on FFmpeg on purpose (see PLAN.md).
      */
     private void exportClipOpenGLImpl(boolean exportAsTemplate) {
+        deleteUnsavedExports();
         startExportRendering();
 
         logText.post(() -> logText.setTextIsSelectable(false));
@@ -630,7 +844,8 @@ public class ExportActivity extends AppCompatActivityImpl {
         String projectPath = properties.getProjectPath();
         String videoOnlyPath = IOHelper.CombinePath(projectPath, "opengl_video_only_tmp.mp4");
         String audioOnlyPath = IOHelper.CombinePath(projectPath, "opengl_audio_only_tmp.wav");
-        String finalOutputPath = IOHelper.CombinePath(projectPath, Constants.DEFAULT_EXPORT_CLIP_FILENAME);
+        final ExportFormat format = exportAsTemplate ? ExportFormat.MP4 : chosenFormat();
+        String finalOutputPath = format.fileIn(projectPath).getPath();
 
         int width = settings.getVideoWidth();
         int height = settings.getVideoHeight();
@@ -650,7 +865,9 @@ public class ExportActivity extends AppCompatActivityImpl {
             exportClipTo(exportAsTemplate, "", timeline.getAllReplacementClipCount(), videoFiles, previewFiles);
         });
 
-        boolean hasAudio = timelineHasAudio();
+        boolean hasAudio = format.hasSound() && timelineHasAudio();
+        // The rendered picture is the finished file only for a silent .mp4; everything else has at least one more task.
+        final boolean lastTask = !hasAudio && format == ExportFormat.MP4;
 
         // Reversed clips: MediaCodec can't decode backward, so a reversed clip plays a reversed COPY of its whole source file
         // (ReverseMap / ReverseProcessor, the same copy the editor's preview plays: <clipName>.reversed.mp4 in Clips). It is
@@ -793,11 +1010,7 @@ public class ExportActivity extends AppCompatActivityImpl {
         // and the window can show "(1/3)" from the start.
         // The sound is mixed natively (AudioMixdown, the same maths as the preview); FFmpeg only decodes each source once and
         // encodes the finished mix to AAC while muxing.
-        String muxCmd = null;
-        if (hasAudio) {
-            muxCmd = "-y -i \"" + videoOnlyPath + "\" -i \"" + audioOnlyPath + "\" " +
-                    "-map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 192k -shortest -movflags +faststart \"" + finalOutputPath + "\"";
-        }
+        String muxCmd = format.isGif() ? null : format.muxCommand(videoOnlyPath, hasAudio ? audioOnlyPath : null, finalOutputPath, frameRate);
 
         FFmpegEdit.queue.enqueue(new FFmpegEdit.FfmpegRenderQueue.FfmpegRenderQueueInfo("Compositing Video (OpenGL)", () ->
                 new Thread(() -> {
@@ -870,49 +1083,40 @@ public class ExportActivity extends AppCompatActivityImpl {
                     if (!ok) {
                         FFmpegEdit.queue.cancelAllTask();
                         finishExportRendering();
-                    } else if (!hasAudio) {
+                    } else if (lastTask) {
                         new File(videoOnlyPath).renameTo(new File(finalOutputPath));
                         for (String overridePath : reversedClipPaths.values()) if (!ReverseMap.isCacheName(new File(overridePath).getName())) IOHelper.deleteFile(overridePath); // the reversed copies are the project's cache: kept
                         FFmpegEdit.queue.taskCompleted(); // queue is empty: resets itself
                         onExportDone.run();
                     } else {
-                        FFmpegEdit.queue.taskCompleted(); // -> audio task
+                        FFmpegEdit.queue.taskCompleted(); // -> audio, GIF or finalizing task
                     }
                 }).start()));
 
         if (hasAudio) {
-            FFmpegEdit.queue.enqueue(new FFmpegEdit.FfmpegRenderQueue.FfmpegRenderQueueInfo("Mixing Audio (OpenGL export)", () ->
-                    new Thread(() -> {
-                        boolean ok = false;
-                        AudioMixdown.Prepared prepared = null;
-                        try {
-                            appendToLogWindow("Mixing audio (native)...");
-                            prepared = AudioMixdown.prepare(timeline, projectPath, () -> false, this::appendToLogWindow);
-                            ok = AudioMixdown.render(timeline, prepared.paths, timeline.duration, new File(audioOnlyPath),
-                                    fraction -> setTaskProgress((int) (fraction * 100)), () -> false);
-                        } catch (Exception | OutOfMemoryError e) {
-                            LoggingManager.LogToPersistentDataPath(this, "Native audio mix failed: " + LoggingManager.getStackTraceFromException(e instanceof Exception ? (Exception) e : new RuntimeException(e)));
-                            appendToLogWindow("Audio mix failed: " + e.getMessage());
-                        } finally {
-                            if (prepared != null) prepared.cleanup();
-                        }
-                        if (!ok) {
-                            // Stop the chain: without the audio file the mux step can't work.
-                            FFmpegEdit.queue.cancelAllTask();
-                            finishExportRendering();
-                        } else {
-                            FFmpegEdit.queue.taskCompleted();
-                        }
-                    }).start()));
+            queueAudioMix(new File(audioOnlyPath), tasksQueued, null);
+        }
 
+        final Runnable cleanUp = () -> {
+            IOHelper.deleteFile(videoOnlyPath);
+            if (hasAudio) IOHelper.deleteFile(audioOnlyPath);
+            for (String overridePath : reversedClipPaths.values()) if (!ReverseMap.isCacheName(new File(overridePath).getName())) IOHelper.deleteFile(overridePath); // the reversed copies are the project's cache: kept
+        };
+        if (format.isGif()) {
+            queueGif(videoOnlyPath, finalOutputPath, () -> {
+                cleanUp.run();
+                onExportDone.run();
+            });
+        } else if (!lastTask) {
             FFmpegEdit.runAnyCommand(this, muxCmd, "Finalizing Export (OpenGL)",
                     () -> {
-                        IOHelper.deleteFile(videoOnlyPath);
-                        IOHelper.deleteFile(audioOnlyPath);
-                        for (String overridePath : reversedClipPaths.values()) if (!ReverseMap.isCacheName(new File(overridePath).getName())) IOHelper.deleteFile(overridePath); // the reversed copies are the project's cache: kept
+                        cleanUp.run();
                         onExportDone.run();
                     },
-                    this::finishExportRendering,
+                    () -> {
+                        IOHelper.deleteFile(finalOutputPath);
+                        finishExportRendering();
+                    },
                     ffmpegLogCallback(), ffmpegStatsCallback());
         }
 
@@ -1027,8 +1231,10 @@ public class ExportActivity extends AppCompatActivityImpl {
         // Request permission to create a file
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("video/mp4"); // Previously video/*, specific later
-        intent.putExtra(Intent.EXTRA_TITLE, "export.mp4");
+        ExportFormat waiting = ExportFormat.waitingIn(properties.getProjectPath());
+        ExportFormat format = waiting == null ? ExportFormat.MP4 : waiting;
+        intent.setType(format.mime);
+        intent.putExtra(Intent.EXTRA_TITLE, "export." + format.ext);
 
         if(!exportAsTemplate)
             filePickerLauncher.launch(Intent.createChooser(intent, "Select Export"));
@@ -1086,15 +1292,20 @@ public class ExportActivity extends AppCompatActivityImpl {
 
         finishExportRendering();
     }
+    /** An export is running: its format and size can't be changed under it. UI thread. */
+    private boolean rendering;
+
     void startExportRendering()
     {
         runOnUiThread(() -> {
+            rendering = true;
+            refreshOutputSummary();
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
             logText.setTextIsSelectable(false);
 
             exportButton.setEnabled(false);
-            exportAsTemplateButton.setEnabled(false);
+            exportAsTemplateCheckbox.setEnabled(false);
 
         });
     }
@@ -1107,7 +1318,9 @@ public class ExportActivity extends AppCompatActivityImpl {
             logText.setTextIsSelectable(true);
 
             exportButton.setEnabled(true);
-            exportAsTemplateButton.setEnabled(true);
+            exportAsTemplateCheckbox.setEnabled(true);
+            rendering = false;
+            refreshOutputSummary();
         });
     }
 
