@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.impl;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.DashPathEffect;
@@ -584,8 +586,8 @@ public final class PreviewGizmoView extends View {
         if (mode == Mode.CORNERS) {
             int corner = draggedHandle < H_TOP ? draggedHandle : draggedHandle - H_TOP;
             float[] c = v.perspective();
-            host.showInfo(String.format(Locale.US, "Perspective X: %.2f | Y: %.2f", c[corner * 2], c[corner * 2 + 1]));
-        } else host.showInfo(String.format(Locale.US, "Pos X: %.0f | Pos Y: %.0f\nScale X: %.2f | Scale Y: %.2f | Rot: %.1f",
+            host.showInfo(I18n.f("Perspective X: %.2f | Y: %.2f", c[corner * 2], c[corner * 2 + 1]));
+        } else host.showInfo(I18n.f("Pos X: %.0f | Pos Y: %.0f\nScale X: %.2f | Scale Y: %.2f | Rot: %.1f",
                 v.valuePosX, v.valuePosY, v.valueScaleX, v.valueScaleY, v.valueRot));
         invalidate();
     }
@@ -773,7 +775,7 @@ public final class PreviewGizmoView extends View {
         v.valuePosY += (float) (flat[1] - moved[1]);
         live = v;               // the picture doesn't change: only the overlay is drawn again
         changed = v.valuePivotX != basis.valuePivotX || v.valuePivotY != basis.valuePivotY;
-        host.showInfo(String.format(Locale.US, "Pivot X: %.2f | Pivot Y: %.2f", v.valuePivotX, v.valuePivotY));
+        host.showInfo(I18n.f("Pivot X: %.2f | Pivot Y: %.2f", v.valuePivotX, v.valuePivotY));
         invalidate();
     }
 

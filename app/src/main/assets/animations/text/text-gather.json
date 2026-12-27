@@ -1,1 +1,1 @@
-{"schema":1,"id":"text-gather","name":"Gather","unit":"character","stagger":0.5,"order":"centerOut","in":"text-gather-in","out":"text-gather-out"}
+{"schema":1,"id":"text-gather","name":"Gather","names":{"vi":"Tụ lại"},"unit":"character","stagger":0.5,"order":"centerOut","in":"text-gather-in","out":"text-gather-out"}

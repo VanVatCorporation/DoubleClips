@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.voiceover;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.content.Context;
 import android.media.AudioDeviceInfo;
 import android.media.AudioFormat;
@@ -58,7 +60,7 @@ public final class VoiceRecorder {
                 AudioManager am = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
                 for (AudioDeviceInfo d : am.getDevices(AudioManager.GET_DEVICES_INPUTS)) {
                     CharSequence n = d.getProductName();
-                    String label = (n == null || n.length() == 0 ? "Microphone" : n.toString()) + " (" + typeName(d.getType()) + ")";
+                    String label = (n == null || n.length() == 0 ? I18n.t("Microphone") : n.toString()) + " (" + typeName(d.getType()) + ")";
                     out.add(new Device(d, label));
                 }
             } catch (RuntimeException ignored) {
@@ -72,7 +74,7 @@ public final class VoiceRecorder {
         if (Build.VERSION.SDK_INT >= 23) {
             switch (type) {
                 case AudioDeviceInfo.TYPE_BUILTIN_MIC: return "built-in";
-                case AudioDeviceInfo.TYPE_WIRED_HEADSET: return "wired headset";
+                case AudioDeviceInfo.TYPE_WIRED_HEADSET: return I18n.t("wired headset");
                 case AudioDeviceInfo.TYPE_USB_DEVICE:
                 case AudioDeviceInfo.TYPE_USB_HEADSET: return "USB";
                 case AudioDeviceInfo.TYPE_BLUETOOTH_SCO: return "Bluetooth";

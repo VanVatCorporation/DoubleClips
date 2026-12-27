@@ -2,6 +2,7 @@
  "schema": 1,
  "id": "slideup",
  "name": "Slide Up",
+ "names": {"vi": "Trượt lên"},
  "description": "Both pictures move up together; B enters from the bottom.",
  "defaultDuration": 0.5,
  "mode": "layers",

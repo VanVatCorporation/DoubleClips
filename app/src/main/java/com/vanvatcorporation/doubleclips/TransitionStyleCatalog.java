@@ -1,6 +1,9 @@
 package com.vanvatcorporation.doubleclips;
 
+import com.vanvatcorporation.doubleclips.i18n.I18n;
+
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -52,15 +55,21 @@ public final class TransitionStyleCatalog {
         List<Entry> none = new ArrayList<>();
         List<Entry> shared = new ArrayList<>();
         List<Entry> ffmpegOnly = new ArrayList<>();
+        Map<String, String> own = new HashMap<>(); // names in the app's language, from the styles' files
+        for (TransitionStyle s : dataDriven) {
+            String name = StyleNames.translated(s.names);
+            if (name != null) own.put(s.getId(), name);
+        }
         for (Map.Entry<String, String> e : builtIn.entrySet()) {
             String id = e.getKey();
+            String title = !own.containsKey(id) ? e.getValue() : own.get(id) + (id.startsWith("custom_") ? " [Custom]" : "");
             if ("none".equals(id)) {
                 none.add(new Entry(id, e.getValue(), Engine.BOTH, false));
             } else if (glStyles.contains(id)) {
-                shared.add(new Entry(id, e.getValue(), Engine.BOTH, false));
+                shared.add(new Entry(id, title, Engine.BOTH, false));
             } else {
                 // [Custom] ones already say what they are; the rest get the badge.
-                String label = id.startsWith("custom_") ? e.getValue() : e.getValue() + " [FFmpeg only]";
+                String label = id.startsWith("custom_") ? title : title + " [FFmpeg only]";
                 ffmpegOnly.add(new Entry(id, label, Engine.FFMPEG_ONLY, false));
             }
         }
@@ -78,9 +87,14 @@ public final class TransitionStyleCatalog {
 
         String current = currentStyle == null ? "" : currentStyle.trim();
         if (!current.isEmpty() && indexOf(all, current) < 0) {
-            all.add(new Entry(currentStyle, current + " [not installed]", Engine.UNKNOWN, false));
+            all.add(new Entry(currentStyle, I18n.f("%s [not installed]", current), Engine.UNKNOWN, false));
         }
         return all;
+    }
+
+    /** The entry's label without the "[FFmpeg only]" / "[OpenGL only ...]" suffix (the tile's badges say it already). */
+    public static String plainTitle(Entry entry) {
+        return entry.label.replaceAll("\\s*\\[(FFmpeg only|OpenGL only)[^\\]]*\\]$", "");
     }
 
     /** Index of the entry for a stored style id (compared trimmed and case-insensitively), or -1. */

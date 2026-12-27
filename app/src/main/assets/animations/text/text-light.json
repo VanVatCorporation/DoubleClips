@@ -1,1 +1,1 @@
-{"schema":1,"id":"text-light","name":"Light Sweep","unit":"none","stagger":0,"order":"forward","in":"light-sweep-in","out":"light-sweep-out"}
+{"schema":1,"id":"text-light","name":"Light Sweep","names":{"vi":"Quét sáng"},"unit":"none","stagger":0,"order":"forward","in":"light-sweep-in","out":"light-sweep-out"}

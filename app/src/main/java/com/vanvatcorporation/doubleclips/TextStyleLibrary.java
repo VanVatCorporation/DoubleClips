@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.content.Context;
 
 import com.google.gson.reflect.TypeToken;
@@ -47,8 +49,8 @@ public final class TextStyleLibrary {
         try (Writer writer = new FileWriter(tmp)) {
             ProjectGson.forSavePretty().toJson(styles, LIST_TYPE, writer);
         }
-        if (f.exists() && !f.delete()) throw new IOException("Couldn't replace the saved styles.");
-        if (!tmp.renameTo(f)) throw new IOException("Couldn't save the styles.");
+        if (f.exists() && !f.delete()) throw new IOException(I18n.t("Couldn't replace the saved styles."));
+        if (!tmp.renameTo(f)) throw new IOException(I18n.t("Couldn't save the styles."));
     }
 
     /** Saves a copy of {@code look} under a new id and the given name. */

@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -165,21 +167,21 @@ public final class ClipProcessingTracker {
     public String clipLabel(Object clip) {
         List<Job> mine = runningFor(clip);
         if (mine.isEmpty()) return null;
-        if (mine.size() == 1) return "Applying " + mine.get(0).feature + "... " + percent(mine.get(0).progress());
-        return "Applying " + mine.size() + " features... " + percent(average(mine));
+        if (mine.size() == 1) return I18n.f("Applying %s... %s", I18n.t(mine.get(0).feature), percent(mine.get(0).progress()));
+        return I18n.f("Applying %d features... %s", mine.size(), percent(average(mine)));
     }
 
     /** "Processing 91.1%" for the clip's properties row; null when nothing is running for the clip. */
     public String propertiesLabel(Object clip) {
         List<Job> mine = runningFor(clip);
-        return mine.isEmpty() ? null : "Processing " + percent(average(mine));
+        return mine.isEmpty() ? null : I18n.f("Processing %s", percent(average(mine)));
     }
 
     /** The preview badge's title: "Applying 1 feature...", "Applying 3 features..."; null when nothing is running. */
     public String badgeTitle() {
         int n = runningCount();
         if (n == 0) return null;
-        return "Applying " + n + (n == 1 ? " feature..." : " features...");
+        return n == 1 ? I18n.t("Applying 1 feature...") : I18n.f("Applying %d features...", n);
     }
 
     private static double average(List<Job> list) {

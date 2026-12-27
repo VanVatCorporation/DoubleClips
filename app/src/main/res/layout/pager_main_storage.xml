@@ -91,12 +91,10 @@
                         android:paddingTop="16dp"
                         android:visibility="gone">
 
-                        <TextView
-                            android:id="@+id/storagePlanText"
-                            android:layout_width="match_parent"
+                        <com.vanvatcorporation.doubleclips.billing.PlanLogo
+                            android:id="@+id/storagePlanLogo"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:textColor="?attr/colorOnSurfaceVariant"
-                            android:textSize="13sp"
                             android:visibility="gone" />
 
                         <LinearLayout

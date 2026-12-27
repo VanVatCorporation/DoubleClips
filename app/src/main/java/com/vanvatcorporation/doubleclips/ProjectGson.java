@@ -73,6 +73,14 @@ public final class ProjectGson {
         return names;
     }
 
+    private static boolean addsOnSaving(Class<?> type) {
+        try {
+            return type.getMethod("onSaving", JsonObject.class).getDeclaringClass() != UnknownKeysHolder.class;
+        } catch (NoSuchMethodException e) {
+            return true;
+        }
+    }
+
     private static final class UnknownKeysFactory implements TypeAdapterFactory {
         @Override
         public <T> TypeAdapter<T> create(Gson gson, TypeToken<T> type) {
@@ -82,12 +90,17 @@ public final class ProjectGson {
             final TypeAdapter<T> delegate = gson.getDelegateAdapter(this, type);
             final TypeAdapter<JsonElement> elements = gson.getAdapter(JsonElement.class);
             final Set<String> known = knownNames(raw);
+            final boolean addsOnSaving = addsOnSaving(raw);
 
             return new TypeAdapter<T>() {
                 @Override
                 public void write(JsonWriter out, T value) throws IOException {
                     if (value == null) {
                         out.nullValue();
+                        return;
+                    }
+                    if (!addsOnSaving && ((UnknownKeysHolder) value).getUnknownKeys() == null) {
+                        delegate.write(out, value);     // nothing to add: no detour over a tree (once per level it is in)
                         return;
                     }
                     JsonElement tree = delegate.toJsonTree(value);

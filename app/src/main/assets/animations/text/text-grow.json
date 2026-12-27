@@ -1,1 +1,1 @@
-{"schema":1,"id":"text-grow","name":"Grow","unit":"character","stagger":0.7,"order":"forward","in":"text-grow-in","out":"text-grow-out"}
+{"schema":1,"id":"text-grow","name":"Grow","names":{"vi":"Lớn dần"},"unit":"character","stagger":0.7,"order":"forward","in":"text-grow-in","out":"text-grow-out"}

@@ -1,1 +1,1 @@
-{"schema":1,"id":"text-loose-bits","name":"Loose Bits","unit":"none","stagger":0,"order":"forward","in":"text-bits-in","out":"text-bits-out"}
+{"schema":1,"id":"text-loose-bits","name":"Loose Bits","names":{"vi":"Mảnh rời"},"unit":"none","stagger":0,"order":"forward","in":"text-bits-in","out":"text-bits-out"}

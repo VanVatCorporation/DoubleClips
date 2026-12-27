@@ -35,6 +35,8 @@
 
 package com.vanvatcorporation.doubleclips;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import static com.vanvatcorporation.doubleclips.FFmpegEditNative.hardwareAcceleratedName;
 
 import android.content.Context;
@@ -1153,46 +1155,44 @@ public class FFmpegEdit {
                 if (clip == null) continue;
                 if (clip.hasMasks() && clip.type != EditingActivity.ClipType.AUDIO) {
                     // A per-frame animated mask doesn't fit a filter graph: the OpenGL engine draws it, this one ignores it.
-                    found.add("Clip masks (OpenGL only: FFmpeg draws the clip without its mask)");
+                    found.add(I18n.t("Clip masks (OpenGL only: FFmpeg draws the clip without its mask)"));
                 }
                 if (clip.hasChromaKeys() && (clip.type == EditingActivity.ClipType.VIDEO || clip.type == EditingActivity.ClipType.IMAGE)) {
                     // The keying (shadow, feather and clean up edge included) is drawn by the OpenGL shader only.
-                    found.add("The chroma key" + (clip.chromaKeys.size() > 1 ? "s are" : " is") + " skipped (OpenGL only: FFmpeg draws the clip with its background colour)");
+                    found.add(I18n.t(clip.chromaKeys.size() > 1 ? "The chroma keys are skipped (OpenGL only: FFmpeg draws the clip with its background colour)" : "The chroma key is skipped (OpenGL only: FFmpeg draws the clip with its background colour)"));
                 }
                 if (clip.type == EditingActivity.ClipType.VIDEO && clip.hasOpticalFlow() && !clip.opticalFlow.blends()) {
                     // FFmpeg's own motion-compensated interpolation: right in kind, but a software filter on a phone's CPU.
-                    found.add((clip.opticalFlow.method() == ClipOpticalFlow.Method.GLITCH ? "The glitch morph" : "Optical flow") + " is made by FFmpeg's minterpolate here: it looks different from the preview and is very slow on a phone "
-                            + "(the OpenGL engine uses the GPU, and is the one the preview shows)");
+                    found.add(I18n.t(clip.opticalFlow.method() == ClipOpticalFlow.Method.GLITCH ? "The glitch morph is made by FFmpeg's minterpolate here: it looks different from the preview and is very slow on a phone (the OpenGL engine uses the GPU, and is the one the preview shows)" : "Optical flow is made by FFmpeg's minterpolate here: it looks different from the preview and is very slow on a phone (the OpenGL engine uses the GPU, and is the one the preview shows)"));
                 }
                 if (clip.type == EditingActivity.ClipType.VIDEO && clip.hasMotionBlur()) {
                     // The OpenGL engine streaks along the optical flow; FFmpeg can only blend interpolated sub-frames.
-                    found.add("Motion blur is approximated (minterpolate + frame blending, trailing only, Blur / Blend read at the clip's start, up to "
-                            + BLUR_MAX_REPEATS + " repeats; the OpenGL engine draws the real one, and this is slow)");
+                    found.add(I18n.f("Motion blur is approximated (minterpolate + frame blending, trailing only, Blur / Blend read at the clip's start, up to %s repeats; the OpenGL engine draws the real one, and this is slow)", BLUR_MAX_REPEATS));
                 }
                 if (clip.isEndTransitionEnabled() && clip.endTransition != null && clip.endTransition.effect != null) {
                     TransitionStyle dataDriven = TransitionStyleLoader.get(clip.endTransition.effect.style);
                     // (An id xfade also has keeps using xfade, see FXCommandEmitter: nothing to warn about.)
                     if (dataDriven != null && !FXCommandEmitter.FXRegistry.transitionFXMap.containsKey(
                             FXCommandEmitter.FXRegistry.normalizeId(clip.endTransition.effect.style))) {
-                        found.add("The '" + dataDriven.getName() + "' transition style (OpenGL only: FFmpeg just cuts from one clip to the next)");
+                        found.add(I18n.f("The '%s' transition style (OpenGL only: FFmpeg just cuts from one clip to the next)", dataDriven.getName()));
                     }
                 }
                 if (clip.clipEffect != null && clip.clipEffect.style != null && clip.type != EditingActivity.ClipType.EFFECT) {
                     EffectStyle own = EffectStyleLoader.get(clip.clipEffect.style);
-                    found.add("The '" + (own != null ? own.getName() : clip.clipEffect.style) + "' clip effect (OpenGL only: FFmpeg draws the clip without it)");
+                    found.add(I18n.f("The '%s' clip effect (OpenGL only: FFmpeg draws the clip without it)", own != null ? own.getName() : clip.clipEffect.style));
                 }
                 if (clip.colorGrade != null && clip.colorGrade.enabled && clip.type != EditingActivity.ClipType.AUDIO) {
-                    if (clip.colorGrade.mask != null) found.add("Color grading masks (OpenGL only: FFmpeg grades the whole picture)");
-                    if (clip.colorGrade.isKeyed()) found.add("Color grading keyframes (OpenGL only: FFmpeg uses the clip's first values)");
+                    if (clip.colorGrade.mask != null) found.add(I18n.t("Color grading masks (OpenGL only: FFmpeg grades the whole picture)"));
+                    if (clip.colorGrade.isKeyed()) found.add(I18n.t("Color grading keyframes (OpenGL only: FFmpeg uses the clip's first values)"));
                 }
                 if (VelocityEffect.known(clip.velocityEffect) && clip.type == EditingActivity.ClipType.VIDEO) {
-                    found.add("Velocity effects (OpenGL only: FFmpeg draws the clip without them)");
+                    found.add(I18n.t("Velocity effects (OpenGL only: FFmpeg draws the clip without them)"));
                 }
                 if (clip.type == EditingActivity.ClipType.EFFECT && clip.effect != null && clip.effect.style != null) {
                     // An effect clip filters the whole picture drawn so far (an adjustment layer); a filter graph per clip can't do that.
                     EffectStyle effectStyle = EffectStyleLoader.get(clip.effect.style);
                     if (effectStyle != null) {
-                        found.add("The '" + effectStyle.getName() + "' effect (OpenGL only: FFmpeg can't filter the layers below an effect clip, so the clip is skipped)");
+                        found.add(I18n.f("The '%s' effect (OpenGL only: FFmpeg can't filter the layers below an effect clip, so the clip is skipped)", effectStyle.getName()));
                     }
                     continue;
                 }
@@ -1201,9 +1201,9 @@ public class FFmpegEdit {
                     collectTextAnimations(clip, found);
                     // drawtext can't animate at all: text in / out animations (and per-character ones) are OpenGL-only.
                     if (clip.textStyle != null && clip.textStyle.animatesPerUnit() && hasAnimation(clip)) {
-                        found.add("Text animated per " + clip.textStyle.unitMode.toLowerCase() + " (" + (clip.textStyle.name == null ? "custom" : clip.textStyle.name) + ")");
+                        found.add(I18n.f("Text animated per %s (%s)", I18n.t(clip.textStyle.unitMode.toLowerCase()), clip.textStyle.name == null ? I18n.t("custom") : clip.textStyle.name));
                     } else if (hasAnimation(clip)) {
-                        found.add("In / out animations on text clips");
+                        found.add(I18n.t("In / out animations on text clips"));
                     }
                     continue;
                 }
@@ -1217,15 +1217,15 @@ public class FFmpegEdit {
     /** What of a text clip's look drawtext can't do: it only has the font's own faces, and left-aligned lines. */
     private static void collectUnsupportedTextStyle(EditingActivity.Clip clip, java.util.Set<String> found) {
         TextStyle style = textStyleOf(clip);
-        if (style.italic) found.add("Italic text");
-        if (style.letterSpacing != 0f) found.add("Letter spacing in text");
-        if (style.lineSpacing != 0f) found.add("Line spacing in text");
-        if (style.hasShadow()) found.add("Text shadow");
-        if (style.hasBackgroundBox()) found.add("Text background box");
-        if (style.wrapWidth > 0.01f) found.add("Text wrap width");
-        if (style.bold && TextRasterizer.resolveFont(style) != null) found.add("Bold text in an imported or system font (only the default font has a bold face)");
+        if (style.italic) found.add(I18n.t("Italic text"));
+        if (style.letterSpacing != 0f) found.add(I18n.t("Letter spacing in text"));
+        if (style.lineSpacing != 0f) found.add(I18n.t("Line spacing in text"));
+        if (style.hasShadow()) found.add(I18n.t("Text shadow"));
+        if (style.hasBackgroundBox()) found.add(I18n.t("Text background box"));
+        if (style.wrapWidth > 0.01f) found.add(I18n.t("Text wrap width"));
+        if (style.bold && TextRasterizer.resolveFont(style) != null) found.add(I18n.t("Bold text in an imported or system font (only the default font has a bold face)"));
         if (!TextStyle.ALIGN_LEFT.equals(style.alignmentOrDefault()) && clip.textContent != null && clip.textContent.contains("\n")) {
-            found.add("Centre / right aligned text on several lines");
+            found.add(I18n.t("Centre / right aligned text on several lines"));
         }
     }
 
@@ -1233,7 +1233,7 @@ public class FFmpegEdit {
     private static void collectTextAnimations(EditingActivity.Clip clip, java.util.Set<String> found) {
         for (EditingActivity.AnimationClip slot : new EditingActivity.AnimationClip[]{clip.textInAnimation, clip.textOutAnimation, clip.textLoopAnimation}) {
             if (slot == null || SharedPackage.textAnimation(slot.type) == null) continue;
-            found.add("Text animations are skipped (only the OpenGL export draws them)");
+            found.add(I18n.t("Text animations are skipped (only the OpenGL export draws them)"));
         }
     }
 
@@ -1247,12 +1247,12 @@ public class FFmpegEdit {
         if (slot == null || slot.type == null || slot.type.isEmpty() || "none".equals(slot.type)) return;
         ClipAnimation def = ClipAnimationLoader.get(slot.type);
         if (def == null) {
-            found.add("The " + wanted.json + " animation '" + slot.type + "' is not installed");
+            found.add(I18n.f("The %s animation '%s' is not installed", wanted.json, slot.type));
         } else if (def.getDirection() != wanted) {
-            found.add("'" + slot.type + "' is an " + def.getDirection().json + " animation and can't be used as an " + wanted.json + " animation");
+            found.add(I18n.f("'%s' is an %s animation and can't be used as an %s animation", slot.type, def.getDirection().json, wanted.json));
         } else {
             for (ClipAnimation.Channel ch : ClipAnimationFFmpeg.unsupportedChannels(def)) {
-                found.add("'" + def.getName() + "' animates " + ch.json + ", which FFmpeg can't do");
+                found.add(I18n.f("'%s' animates %s, which FFmpeg can't do", def.getName(), ch.json));
             }
         }
     }

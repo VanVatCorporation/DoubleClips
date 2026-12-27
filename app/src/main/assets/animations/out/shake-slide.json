@@ -2,6 +2,7 @@
  "schema": 1,
  "id": "shake-slide",
  "name": "Shake Slide",
+ "names": {"vi": "Trượt rung"},
  "description": "The picture's pixels swerve up and left into a growing streak blur, then are dragged straight left, the edge pixels stretching into the gap, and it thins out toward transparent like smoke. Read off CapCut's Shake Slide (60 fps).",
  "direction": "out",
  "defaultDuration": 1.6,

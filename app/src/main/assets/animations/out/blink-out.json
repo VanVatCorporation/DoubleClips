@@ -1,1 +1,1 @@
-{"schema":1,"id":"blink-out","name":"Blink","description":"Blink, played backwards.","direction":"out","defaultDuration":0.6,"mirrorOf":"blink-in"}
+{"schema":1,"id":"blink-out","name":"Blink","names":{"vi":"Nhấp nháy"},"description":"Blink, played backwards.","direction":"out","defaultDuration":0.6,"mirrorOf":"blink-in"}

@@ -2,6 +2,7 @@
   "schema": 1,
   "id": "spin-in",
   "name": "Spin",
+  "names": {"vi": "Xoay"},
   "description": "Spins into place while growing and fading in.",
   "direction": "in",
   "defaultDuration": 0.6,

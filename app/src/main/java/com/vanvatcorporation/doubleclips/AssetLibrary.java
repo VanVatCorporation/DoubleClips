@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.content.Context;
 import android.net.Uri;
 
@@ -45,7 +47,7 @@ public final class AssetLibrary {
     /** Installs a downloaded effect style and returns its name. */
     public static String installEffect(Context context, File file) throws InstallException {
         try {
-            if (file.length() > MAX_EFFECT_BYTES) throw new InstallException("This effect file is too big.");
+            if (file.length() > MAX_EFFECT_BYTES) throw new InstallException(I18n.t("This effect file is too big."));
             String text = readUtf8(file);
             ClipAnimationAssets.loadAll(context);   // the built-ins must be known first: a download never replaces one of them
             EffectStyle style = EffectStyleLoader.parse(text, "community asset");
@@ -53,27 +55,27 @@ public final class AssetLibrary {
             File dir = effectsDir(context);
             File target = new File(dir, safeName(id) + ".json");
             if (EffectStyleLoader.get(id) != null && !target.isFile()) {
-                throw new InstallException("An effect with this id already exists.");
+                throw new InstallException(I18n.t("An effect with this id already exists."));
             }
-            if (!dir.isDirectory() && !dir.mkdirs()) throw new InstallException("Couldn't create the effects folder.");
+            if (!dir.isDirectory() && !dir.mkdirs()) throw new InstallException(I18n.t("Couldn't create the effects folder."));
             File part = new File(dir, target.getName() + ".part");
             try (OutputStream out = new FileOutputStream(part)) {
                 out.write(text.getBytes(StandardCharsets.UTF_8));
             }
             if (target.exists() && !target.delete()) {
                 part.delete();
-                throw new InstallException("Couldn't replace the installed effect.");
+                throw new InstallException(I18n.t("Couldn't replace the installed effect."));
             }
             if (!part.renameTo(target)) {
                 part.delete();
-                throw new InstallException("Couldn't install the effect.");
+                throw new InstallException(I18n.t("Couldn't install the effect."));
             }
             EffectStyleLoader.register(text, "community asset");
             return style.getName();
         } catch (ClipAnimationLoader.FormatException e) {
             throw new InstallException(e.getMessage());
         } catch (IOException e) {
-            throw new InstallException("Couldn't install the effect: " + e.getMessage());
+            throw new InstallException(I18n.f("Couldn't install the effect: %s", e.getMessage()));
         }
     }
 
@@ -112,7 +114,7 @@ public final class AssetLibrary {
     /** Installs a downloaded shared package (animations, effects, transitions, text animations) and returns its name. */
     public static String installPackage(Context context, File file) throws InstallException {
         try {
-            if (file.length() > SharedPackage.MAX_CHARS * 2L) throw new InstallException("This package file is too big.");
+            if (file.length() > SharedPackage.MAX_CHARS * 2L) throw new InstallException(I18n.t("This package file is too big."));
             if (file.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".zip")) {
                 return ClipAnimationAssets.importPackage(context, CreatorProject.readBundlePackage(file)).name;   // a bundle from a package project
             }
@@ -120,7 +122,7 @@ public final class AssetLibrary {
         } catch (ClipAnimationLoader.FormatException e) {
             throw new InstallException(e.getMessage());
         } catch (IOException e) {
-            throw new InstallException("Couldn't read the package: " + e.getMessage());
+            throw new InstallException(I18n.f("Couldn't read the package: %s", e.getMessage()));
         }
     }
 
@@ -133,9 +135,9 @@ public final class AssetLibrary {
     public static String addFont(Context context, String projectPath, File file) throws InstallException {
         String lower = file.getName().toLowerCase();
         if (!lower.endsWith(".ttf") && !lower.endsWith(".otf") && !lower.endsWith(".ttc")) {
-            throw new InstallException("The editor can use .ttf, .otf and .ttc fonts; this font file isn't supported.");
+            throw new InstallException(I18n.t("The editor can use .ttf, .otf and .ttc fonts; this font file isn't supported."));
         }
-        if (projectPath == null) throw new InstallException("There is no project to add the font to.");
+        if (projectPath == null) throw new InstallException(I18n.t("There is no project to add the font to."));
         File folder = new File(projectPath, TextFonts.PROJECT_FONT_DIR);
         File source = file;
         File temp = null;
@@ -152,14 +154,14 @@ public final class AssetLibrary {
                     candidate = new File(folder, (stem + "-" + n++ + extension).replaceAll("[^A-Za-z0-9._ -]", "_"));
                 } while (candidate.exists() && candidate.length() != file.length());
                 File dir = new File(context.getCacheDir(), "asset_font_tmp");
-                if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Couldn't make a temporary folder.");
+                if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException(I18n.t("Couldn't make a temporary folder."));
                 temp = new File(dir, candidate.getName());
                 copy(file, temp);
                 source = temp;
             }
             return TextFonts.importFont(context, projectPath, Uri.fromFile(source));
         } catch (IOException e) {
-            throw new InstallException(e.getMessage() == null ? "Couldn't add the font." : e.getMessage());
+            throw new InstallException(e.getMessage() == null ? I18n.t("Couldn't add the font.") : e.getMessage());
         } finally {
             if (temp != null) temp.delete();
         }
@@ -169,15 +171,15 @@ public final class AssetLibrary {
 
     /** Copies a downloaded video, image or audio file into the project's Clips folder (never over another file) and returns its name. */
     public static String addMedia(String projectPath, File file) throws InstallException {
-        if (projectPath == null) throw new InstallException("There is no project to add the file to.");
+        if (projectPath == null) throw new InstallException(I18n.t("There is no project to add the file to."));
         File dir = new File(projectPath, Constants.DEFAULT_CLIP_DIRECTORY);
-        if (!dir.isDirectory() && !dir.mkdirs()) throw new InstallException("Couldn't create the project's clips folder.");
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new InstallException(I18n.t("Couldn't create the project's clips folder."));
         File target = uniqueFileIn(dir, file.getName());
         try {
             copy(file, target);
         } catch (IOException e) {
             target.delete();
-            throw new InstallException("Couldn't add the file: " + e.getMessage());
+            throw new InstallException(I18n.f("Couldn't add the file: %s", e.getMessage()));
         }
         return target.getName();
     }
@@ -199,36 +201,36 @@ public final class AssetLibrary {
 
     /** Makes Clips/&lt;name&gt; for a folder asset (a taken name gets " (1)") and returns its name. */
     public static String beginFolder(String projectPath, String name) throws InstallException {
-        if (projectPath == null) throw new InstallException("There is no project to add the folder to.");
+        if (projectPath == null) throw new InstallException(I18n.t("There is no project to add the folder to."));
         String clean = name == null ? "" : name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim();
         while (clean.startsWith(".")) clean = clean.substring(1);
         if (clean.isEmpty()) clean = "Folder";
         File clips = new File(projectPath, Constants.DEFAULT_CLIP_DIRECTORY);
         File dir = new File(clips, clean);
         for (int i = 1; dir.exists(); i++) dir = new File(clips, clean + " (" + i + ")");
-        if (!dir.mkdirs()) throw new InstallException("Couldn't create the folder in the project.");
+        if (!dir.mkdirs()) throw new InstallException(I18n.t("Couldn't create the folder in the project."));
         return dir.getName();
     }
 
     /** Makes a (possibly empty) sub-folder of a folder asset under Clips/&lt;root&gt;/. */
     public static void addFolderDir(String projectPath, String root, String path) throws InstallException {
-        if (!isSafePath(path)) throw new InstallException("This folder has a name the app can't use.");
+        if (!isSafePath(path)) throw new InstallException(I18n.t("This folder has a name the app can't use."));
         File dir = new File(new File(new File(projectPath, Constants.DEFAULT_CLIP_DIRECTORY), root), path);
-        if (!dir.isDirectory() && !dir.mkdirs()) throw new InstallException("Couldn't create the folder in the project.");
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new InstallException(I18n.t("Couldn't create the folder in the project."));
     }
 
     /** Copies a downloaded file to Clips/&lt;root&gt;/&lt;path&gt; (never over another file). */
     public static void addFolderFile(String projectPath, String root, String path, File file) throws InstallException {
-        if (!isSafePath(path)) throw new InstallException("This folder has a name the app can't use.");
+        if (!isSafePath(path)) throw new InstallException(I18n.t("This folder has a name the app can't use."));
         File target = new File(new File(new File(projectPath, Constants.DEFAULT_CLIP_DIRECTORY), root), path);
         File parent = target.getParentFile();
-        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new InstallException("Couldn't create the folder in the project.");
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new InstallException(I18n.t("Couldn't create the folder in the project."));
         target = uniqueFileIn(parent, target.getName());
         try {
             copy(file, target);
         } catch (IOException e) {
             target.delete();
-            throw new InstallException("Couldn't add the file: " + e.getMessage());
+            throw new InstallException(I18n.f("Couldn't add the file: %s", e.getMessage()));
         }
     }
 
@@ -269,7 +271,7 @@ public final class AssetLibrary {
                     .onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
                     .decode(ByteBuffer.wrap(bytes)).toString();
         } catch (CharacterCodingException e) {
-            throw new IOException("This isn't an effect file.");
+            throw new IOException(I18n.t("This isn't an effect file."));
         }
     }
 

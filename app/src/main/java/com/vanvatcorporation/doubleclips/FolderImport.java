@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.database.Cursor;
@@ -53,7 +55,7 @@ public final class FolderImport {
             //noinspection ResultOfMethodCallIgnored
             directory.mkdirs();
             try (InputStream in = resolver.openInputStream(f.uri); OutputStream out = new FileOutputStream(part)) {
-                if (in == null) throw new java.io.IOException("no data");
+                if (in == null) throw new java.io.IOException(I18n.t("no data"));
                 byte[] buffer = new byte[64 * 1024];
                 int n;
                 while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);

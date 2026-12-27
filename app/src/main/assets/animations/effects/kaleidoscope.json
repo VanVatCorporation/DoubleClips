@@ -2,9 +2,11 @@
  "schema": 1,
  "id": "kaleidoscope",
  "name": "Kaleidoscope",
+ "names": {"vi": "Kính vạn hoa"},
  "description": "Six mirrored segments that keep turning (for the first minute of the effect, then they hold). Strength is the turning speed.",
  "intensity": {
   "label": "Speed",
+  "labels": {"vi": "Tốc độ"},
   "min": 0.2,
   "max": 4
  },

@@ -2,6 +2,7 @@
  "schema": 1,
  "id": "glitchblur",
  "name": "Glitch Blur",
+ "names": {"vi": "Nhiễu mờ"},
  "description": "A is dark-hit, folds toward the top centre and streaks into a washed-out blur, hard cut at 0.55; B arrives folded, smashes onto the ground (about 5% smaller), bounces up expanding, then settles to 100%. Read off CapCut (60 fps).",
  "defaultDuration": 2.3,
  "cut": 0.55,

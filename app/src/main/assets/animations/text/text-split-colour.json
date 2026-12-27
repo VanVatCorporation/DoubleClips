@@ -1,1 +1,1 @@
-{"schema":1,"id":"text-split-colour","name":"Colour Split","unit":"none","stagger":0,"order":"forward","in":"colour-split-in","out":"colour-split-out"}
+{"schema":1,"id":"text-split-colour","name":"Colour Split","names":{"vi":"Tách màu"},"unit":"none","stagger":0,"order":"forward","in":"colour-split-in","out":"colour-split-out"}

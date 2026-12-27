@@ -1,1 +1,1 @@
-{"schema":1,"id":"loop-blink","name":"Blink","unit":"none","stagger":0,"order":"forward","loop":"text-blink-loop"}
+{"schema":1,"id":"loop-blink","name":"Blink","names":{"vi":"Nhấp nháy"},"unit":"none","stagger":0,"order":"forward","loop":"text-blink-loop"}

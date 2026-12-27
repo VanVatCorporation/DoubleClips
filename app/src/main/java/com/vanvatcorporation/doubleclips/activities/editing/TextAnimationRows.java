@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.activities.editing;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.TypedArray;
@@ -117,7 +119,7 @@ public final class TextAnimationRows extends LinearLayout {
         SharedPackage.TextAnimation current = slot == null ? null : SharedPackage.textAnimation(slot.type);
         LinearLayout pick = row(52);
         pick.addView(text(getContext().getString(titleOf(d)), 15, android.R.attr.textColorPrimary), new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
-        pick.addView(text(differ ? "-" : slot == null ? getContext().getString(R.string.none) : current == null ? slot.type + " (not installed)" : current.name,
+        pick.addView(text(differ ? "-" : slot == null ? getContext().getString(R.string.none) : current == null ? I18n.f("%s (not installed)", slot.type) : current.title(),
                 15, android.R.attr.textColorSecondary));
         pick.setOnClickListener(v -> openTiles(d));
         if (slot == null && !differ) return;
@@ -164,7 +166,7 @@ public final class TextAnimationRows extends LinearLayout {
         StyleTileRenderer.Kind kind = StyleTileRenderer.Kind.ofText(d);
         List<TileGridDialog.Tile> tiles = new ArrayList<>();
         tiles.add(tile(kind, "none", getContext().getString(R.string.none), null));
-        for (SharedPackage.TextAnimation t : SharedPackage.textAnimations(d)) tiles.add(tile(kind, t.id, t.name, t.author));
+        for (SharedPackage.TextAnimation t : SharedPackage.textAnimations(d)) tiles.add(tile(kind, t.id, t.title(), t.author));
         EditingActivity.AnimationClip now = clip.textAnimation(d);
         String selected = mixed(c -> typeOf(c, d)) ? "" : now == null ? "none" : now.type;
         TileGridDialog.show(getContext(), getContext().getString(titleOf(d)), tiles, selected, new TileGridDialog.Listener() {

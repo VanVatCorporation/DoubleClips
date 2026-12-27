@@ -6,7 +6,7 @@
     android:id="@+id/clipEffectSection"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    app:sectionTitle="Effect">
+    app:sectionTitle="@string/section_title_effect">
 
     <RelativeLayout
         android:layout_width="match_parent"

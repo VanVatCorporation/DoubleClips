@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auto_save">Auto-save</string>
+    <string name="auto_save_hint">Saves the project by itself. Off: it is saved when you export it or leave the editor</string>
+    <string name="auto_save_after">Save after</string>
+    <string name="auto_save_after_hint">Seconds without an edit before it saves (1 to 600). Any touch or edit starts the wait over; playing the timeline doesn\'t.</string>
+    <string name="auto_save_after_summary">%1$s s without an edit</string>
+    <string name="auto_save_failed">The project couldn\'t be saved. Is the storage full?</string>
+    <string name="project_unreadable">The project\'s file is damaged and couldn\'t be read. It was left as it is.</string>
+</resources>

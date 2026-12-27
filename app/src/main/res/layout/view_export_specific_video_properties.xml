@@ -78,7 +78,7 @@
             <com.vanvatcorporation.doubleclips.impl.SectionView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:sectionTitle="Video Encoding">
+                app:sectionTitle="@string/section_title_video_encoding">
 
                 <!-- Resolution row -->
                 <RelativeLayout
@@ -344,7 +344,7 @@
             <com.vanvatcorporation.doubleclips.impl.SectionView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:sectionTitle="Advanced">
+                app:sectionTitle="@string/section_title_advanced">
 
                 <!-- Hardware Acceleration toggle -->
                 <RelativeLayout

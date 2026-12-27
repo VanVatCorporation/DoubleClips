@@ -1,1 +1,1 @@
-{"schema":1,"id":"polar-twist-out","name":"Black Hole","description":"Polar Twist, played backwards.","direction":"out","defaultDuration":0.9,"mirrorOf":"polar-twist-in"}
+{"schema":1,"id":"polar-twist-out","name":"Black Hole","names":{"vi":"Hố đen"},"description":"Polar Twist, played backwards.","direction":"out","defaultDuration":0.9,"mirrorOf":"polar-twist-in"}

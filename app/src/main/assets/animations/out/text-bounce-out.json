@@ -1,1 +1,1 @@
-{"schema":1,"id":"text-bounce-out","name":"Letter Drop","description":"Letter Bounce, played backwards.","direction":"out","defaultDuration":0.8,"mirrorOf":"text-bounce-in"}
+{"schema":1,"id":"text-bounce-out","name":"Letter Drop","names":{"vi":"Chữ rơi"},"description":"Letter Bounce, played backwards.","direction":"out","defaultDuration":0.8,"mirrorOf":"text-bounce-in"}

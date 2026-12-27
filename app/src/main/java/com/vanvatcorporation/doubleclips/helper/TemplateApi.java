@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.helper;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Handler;
@@ -176,7 +178,7 @@ public final class TemplateApi {
         if (viewer != null) url.addQueryParameter("viewer", viewer);   // query, not a header: OkHttp rejects non-ASCII header values
         if (source.kind == TemplateFeedSource.Kind.MINE) {
             // "My templates" = the templates whose author is this account (the same endpoint as browse, filtered by author).
-            if (viewer == null) { MAIN.post(() -> callback.onError("Login required")); return; }
+            if (viewer == null) { MAIN.post(() -> callback.onError(I18n.t("Login required"))); return; }
             url.addQueryParameter("author", viewer);
             url.addQueryParameter("sort", "new");
         }
@@ -222,7 +224,7 @@ public final class TemplateApi {
         final Context app = context.getApplicationContext();
         ownerCheck(app);
         String viewer = viewer(app);
-        if (viewer == null) { MAIN.post(() -> callback.onError("Login required")); return; }
+        if (viewer == null) { MAIN.post(() -> callback.onError(I18n.t("Login required"))); return; }
 
         // Only the newest tap per template + kind reports back, so a slow older answer cannot overwrite a newer one.
         final String latestKey = path + "|" + key(templateId);
@@ -342,7 +344,7 @@ public final class TemplateApi {
         String viewer = viewer(app);
         // The server only accepts this with the account's login token (Bearer), so nobody can attach a phone to someone else's account.
         String jwt = RetrofitClient.getInstance(app).getAuthToken();
-        if (viewer == null || jwt == null) { MAIN.post(() -> callback.onError("Login required")); return; }
+        if (viewer == null || jwt == null) { MAIN.post(() -> callback.onError(I18n.t("Login required"))); return; }
         JsonObject json = new JsonObject();
         json.addProperty("username", viewer);
         json.addProperty("token", token);
@@ -507,7 +509,7 @@ public final class TemplateApi {
             @Override public long contentLength() { return size > 0 ? size : -1; }
             @Override public void writeTo(okio.BufferedSink sink) throws IOException {
                 try (java.io.InputStream in = app.getContentResolver().openInputStream(uri)) {
-                    if (in == null) throw new IOException("Cannot read the file");
+                    if (in == null) throw new IOException(I18n.t("Cannot read the file"));
                     byte[] buffer = new byte[16 * 1024];
                     int n;
                     while ((n = in.read(buffer)) > 0) sink.write(buffer, 0, n);
@@ -520,7 +522,7 @@ public final class TemplateApi {
     public static void postComment(Context context, String templateId, String text, String replyToCommentId, java.util.List<android.net.Uri> files, ApiCallback<Integer> callback) {
         final Context app = context.getApplicationContext();
         String viewer = viewer(app);
-        if (viewer == null) { MAIN.post(() -> callback.onError("Login required")); return; }
+        if (viewer == null) { MAIN.post(() -> callback.onError(I18n.t("Login required"))); return; }
         MultipartBody.Builder form = new MultipartBody.Builder().setType(MultipartBody.FORM)
                 .addFormDataPart("templateId", templateId)
                 .addFormDataPart("username", viewer)
@@ -545,7 +547,7 @@ public final class TemplateApi {
     public static void setCommentLike(Context context, String commentId, boolean liked, ApiCallback<Comment> callback) {
         final Context app = context.getApplicationContext();
         String viewer = viewer(app);
-        if (viewer == null) { MAIN.post(() -> callback.onError("Login required")); return; }
+        if (viewer == null) { MAIN.post(() -> callback.onError(I18n.t("Login required"))); return; }
         JsonObject json = new JsonObject();
         json.addProperty("username", viewer);
         json.addProperty("commentId", commentId);
@@ -564,7 +566,7 @@ public final class TemplateApi {
     public static void deleteComment(Context context, String templateId, String commentId, ApiCallback<DeleteResult> callback) {
         final Context app = context.getApplicationContext();
         String viewer = viewer(app);
-        if (viewer == null) { MAIN.post(() -> callback.onError("Login required")); return; }
+        if (viewer == null) { MAIN.post(() -> callback.onError(I18n.t("Login required"))); return; }
         JsonObject json = new JsonObject();
         json.addProperty("username", viewer);
         json.addProperty("commentId", commentId);
@@ -626,12 +628,12 @@ public final class TemplateApi {
     /**
      * Profile -> Statistics: totals, other people's activity per local day for the last {@code days} days and the same number of
      * days before them, and the account's templates with their counters. The server counts; nothing pages through the list.
-     * Needs an account ("Login required" otherwise). @param days 7..90
+     * Needs an account (I18n.t("Login required") otherwise). @param days 7..90
      */
     public static void fetchAuthorStats(Context context, int days, ApiCallback<AuthorStats> callback) {
         final Context app = context.getApplicationContext();
         String viewer = viewer(app);
-        if (viewer == null) { MAIN.post(() -> callback.onError("Login required")); return; }
+        if (viewer == null) { MAIN.post(() -> callback.onError(I18n.t("Login required"))); return; }
 
         // The days are the user's LOCAL days: tell the server how far this phone is from UTC (minutes east, Vietnam = 420).
         int tzMinutes = java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60000;
@@ -674,14 +676,14 @@ public final class TemplateApi {
         authed(app, request);      // every call: the server only believes the login token, never a username in the request
         CLIENT.newCall(request.build()).enqueue(new okhttp3.Callback() {
             @Override public void onFailure(Call call, IOException e) {
-                MAIN.post(() -> callback.onError("No connection"));
+                MAIN.post(() -> callback.onError(I18n.t("No connection")));
             }
 
             @Override public void onResponse(Call call, Response response) {
                 try (Response r = response) {
                     String body = r.body() == null ? "" : r.body().string();
                     if (!r.isSuccessful()) {
-                        String message = "Error " + r.code();
+                        String message = I18n.f("Error %s", r.code());
                         try {
                             JsonObject o = new JsonParser().parse(body).getAsJsonObject();
                             if (o.has("returnResult")) message = o.get("returnResult").getAsString();
@@ -693,7 +695,7 @@ public final class TemplateApi {
                     final T value = parser.parse(body);
                     MAIN.post(() -> callback.onSuccess(value));
                 } catch (Exception e) {
-                    MAIN.post(() -> callback.onError("Bad response"));
+                    MAIN.post(() -> callback.onError(I18n.t("Bad response")));
                 }
             }
         });

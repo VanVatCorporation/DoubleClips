@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="section_title_ai_effects">AI Effects</string>
+    <string name="section_title_advanced">Advanced</string>
+    <string name="section_title_animation">Animation</string>
+    <string name="section_title_background">Background</string>
+    <string name="section_title_effect">Effect</string>
+    <string name="section_title_manage">Manage</string>
+    <string name="section_title_options">Options</string>
+    <string name="section_title_preview">Preview</string>
+    <string name="section_title_preview_playback">Preview Playback</string>
+    <string name="section_title_shadow">Shadow</string>
+    <string name="section_title_spacing">Spacing</string>
+    <string name="section_title_style">Style</string>
+    <string name="section_title_template">Template</string>
+    <string name="section_title_text">Text</string>
+    <string name="section_title_thumbnail_preview">Thumbnail Preview</string>
+    <string name="section_title_transition">Transition</string>
+    <string name="section_title_trim_video">Trim Video</string>
+    <string name="section_title_video_encoding">Video Encoding</string>
+</resources>

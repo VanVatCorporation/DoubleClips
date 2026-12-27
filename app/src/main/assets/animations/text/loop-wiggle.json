@@ -1,1 +1,1 @@
-{"schema":1,"id":"loop-wiggle","name":"Wiggle","unit":"character","stagger":0.95,"order":"random","loop":"text-wiggle-loop"}
+{"schema":1,"id":"loop-wiggle","name":"Wiggle","names":{"vi":"Lắc lư"},"unit":"character","stagger":0.95,"order":"random","loop":"text-wiggle-loop"}

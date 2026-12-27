@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.activities.editing;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.res.TypedArray;
@@ -382,7 +384,7 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
         LinearLayout row = findViewById(R.id.projectFilesFilterRow);
         for (final Filter f : Filter.values()) {
             TextView chip = new TextView(getContext());
-            chip.setText(f.title);
+            chip.setText(I18n.t(f.title));
             chip.setTextSize(14f);
             chip.setGravity(Gravity.CENTER);
             float d = getResources().getDisplayMetrics().density;
@@ -499,13 +501,13 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
         for (ProjectFilesData file : unused) bytes += file.bytes;
         new AlertDialog.Builder(getContext())
                 .setTitle(R.string.delete_unused_files_2)
-                .setMessage((unused.size() == 1 ? "1 file is" : unused.size() + " files are") + " not used by any clip. Deleting "
-                        + (unused.size() == 1 ? "it" : "them") + " frees " + Formatter.formatShortFileSize(getContext(), bytes)
-                        + " and can't be undone.")
+                .setMessage(unused.size() == 1
+                        ? I18n.f("1 file is not used by any clip. Deleting it frees %s and can't be undone.", Formatter.formatShortFileSize(getContext(), bytes))
+                        : I18n.f("%d files are not used by any clip. Deleting them frees %s and can't be undone.", unused.size(), Formatter.formatShortFileSize(getContext(), bytes)))
                 .setPositiveButton(R.string.delete, (dialog, which) -> {
                     for (ProjectFilesData file : unused) deleteFileFromProject(file.fileTitle);
                     reloadingProject();
-                    LoggingManager.LogToToast(getContext(), "Freed " + Formatter.formatShortFileSize(getContext(), unusedBytes(unused)));
+                    LoggingManager.LogToToast(getContext(), I18n.f("Freed %s", Formatter.formatShortFileSize(getContext(), unusedBytes(unused))));
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
@@ -707,7 +709,7 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
                 holder.projectFilesDetail.setText(context.getResources().getQuantityString(R.plurals.folder_files, projectItem.usedBy, projectItem.usedBy));
             else
                 holder.projectFilesDetail.setText(projectItem.lost ? context.getString(R.string.media_not_found)
-                        : (projectItem.usedBy > 0 ? "×" + projectItem.usedBy : "Unused") + " · "
+                        : (projectItem.usedBy > 0 ? "×" + projectItem.usedBy : I18n.t("Unused")) + " · "
                         + Formatter.formatShortFileSize(context, projectItem.bytes));
 
             Executors.newSingleThreadExecutor().execute(() -> {
@@ -748,7 +750,7 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
                         activityInstance.addProjectFileMediaToTrack(projectItem.getFileTitle(), projectItem.getFilePath());
                     }
                     else new AlertDialog.Builder(getContext()).setTitle(R.string.error).setMessage(R.string.you_need_to_pick_a_track_first).show();
-                    else new AlertDialog.Builder(getContext()).setTitle(R.string.error).setMessage("Tung Tung Tung Sahur! (EditingActivity instance not initialized!)").show();
+                    else new AlertDialog.Builder(getContext()).setTitle(R.string.error).setMessage(I18n.t("The editor isn't open.")).show();
             });
             holder.wholeView.setOnLongClickListener(v -> {
                 if (projectItem.isFolder) {
@@ -803,8 +805,8 @@ public class ProjectFilesEditSpecificAreaScreen extends BaseEditSpecificAreaScre
                             new AlertDialog.Builder(context)
                                     .setTitle(context.getString(R.string.alert_delete_media_confirmation_title))
                                     .setMessage(context.getString(R.string.alert_delete_media_confirmation_description)
-                                            + (projectItem.usedBy > 0 ? "\n\n" + (projectItem.usedBy == 1 ? "1 clip uses" : projectItem.usedBy + " clips use")
-                                            + " this file and will be removed from the timeline too." : ""))
+                                            + (projectItem.usedBy > 0 ? "\n\n" + (projectItem.usedBy == 1 ? I18n.t("1 clip uses this file and will be removed from the timeline too.")
+                                            : I18n.f("%d clips use this file and will be removed from the timeline too.", projectItem.usedBy)) : ""))
 
                                     // Specifying a listener allows you to take an action before dismissing the dialog.
                                     // The dialog is automatically dismissed when a dialog button is clicked.

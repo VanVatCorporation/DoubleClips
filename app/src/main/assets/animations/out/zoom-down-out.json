@@ -1,1 +1,1 @@
-{"schema":1,"id":"zoom-down-out","name":"Zoom Through","description":"Zoom Down, played backwards.","direction":"out","defaultDuration":0.7,"mirrorOf":"zoom-down-in"}
+{"schema":1,"id":"zoom-down-out","name":"Zoom Through","names":{"vi":"Phóng xuyên qua"},"description":"Zoom Down, played backwards.","direction":"out","defaultDuration":0.7,"mirrorOf":"zoom-down-in"}

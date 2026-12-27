@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.helper;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.content.Context;
 
 import com.google.gson.JsonArray;
@@ -93,7 +95,7 @@ public final class CreatorApi {
     public static void setFollowing(Context context, String username, boolean want, TemplateApi.ApiCallback<Integer> callback) {
         final Context app = context.getApplicationContext();
         TemplateApi.ownerCheck(app);
-        if (TemplateApi.viewer(app) == null) { callback.onError("Login required"); return; }
+        if (TemplateApi.viewer(app) == null) { callback.onError(I18n.t("Login required")); return; }
         final Boolean before = isFollowing(username);
         final Integer last = TICKETS.get(key(username));
         final int ticket = last == null ? 1 : last + 1;

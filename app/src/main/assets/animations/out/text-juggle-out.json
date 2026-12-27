@@ -1,1 +1,1 @@
-{"schema":1,"id":"text-juggle-out","name":"Juggle","direction":"out","defaultDuration":1.1,"mirrorOf":"text-juggle-in"}
+{"schema":1,"id":"text-juggle-out","name":"Juggle","names":{"vi":"Tung hứng"},"direction":"out","defaultDuration":1.1,"mirrorOf":"text-juggle-in"}

@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.content.Context;
 import android.graphics.BitmapFactory;
 import android.media.MediaMetadataRetriever;
@@ -94,7 +96,7 @@ public final class TemplateRenderer {
             if (safe.isEmpty()) safe = "Template";
             File target = new File(projects, safe);
             for (int n = 1; target.exists(); n++) target = new File(projects, safe + " (" + n + ")");
-            if (!prepared.directory.renameTo(target)) throw new RenderError("The project folder couldn't be created.");
+            if (!prepared.directory.renameTo(target)) throw new RenderError(I18n.t("The project folder couldn't be created."));
             prepared.project.setProjectPath(target.getAbsolutePath());
             prepared.project.setProjectTitle(context, target.getName(), false);
             prepared.project.version = com.vanvatcorporation.doubleclips.BuildConfig.VERSION_NAME;
@@ -102,38 +104,38 @@ public final class TemplateRenderer {
             new File(target, Constants.DEFAULT_PREVIEW_CLIP_DIRECTORY).mkdirs();
             MediaLinks.initNewProject(target.getAbsolutePath(), MediaLinks.globalCopyImports(context));   // later imports follow the app setting
             EditingActivity.Timeline.saveTimeline(context, prepared.timeline, prepared.project, prepared.settings);
-            log.log("Project \"" + target.getName() + "\" created.");
+            log.log(I18n.f("Project \"%s\" created.", target.getName()));
             return new Prepared(prepared.project, prepared.timeline, prepared.settings, target);
         } catch (RenderError e) {
             cleanup(prepared.directory);
             throw e;
         } catch (RuntimeException e) {
             cleanup(prepared.directory);
-            throw new RenderError("The project couldn't be created: " + e.getMessage());
+            throw new RenderError(I18n.f("The project couldn't be created: %s", e.getMessage()));
         }
     }
 
     private static Prepared prepareIn(Context context, File workRoot, TemplateAreaScreen.TemplateData template, List<TemplateSlotModel.Slot> slots,
                                       TemplateContent content, EditingActivity.VideoSettings settings, Log log) throws RenderError {
         // 1. A FRESH timeline (never the one the screen shows: this one gets edited).
-        log.log("Loading the template's timeline...");
+        log.log(I18n.t("Loading the template's timeline..."));
         TemplateTimelineInfo info;
         try {
             info = TemplateTimelineLoader.load(context, template);
         } catch (IOException | RuntimeException e) {
-            throw new RenderError("The template's timeline couldn't be loaded: " + e.getMessage());
+            throw new RenderError(I18n.f("The template's timeline couldn't be loaded: %s", e.getMessage()));
         }
-        if (info.timeline == null) throw new RenderError("This template has no timeline.");
+        if (info.timeline == null) throw new RenderError(I18n.t("This template has no timeline."));
         if (info.slots.size() != slots.size()) {
-            throw new RenderError("The template changed: it now has " + info.slots.size() + " replaceable clips, not " + slots.size() + ". Reopen it.");
+            throw new RenderError(I18n.f("The template changed: it now has %d replaceable clips, not %d. Reopen it.", info.slots.size(), slots.size()));
         }
-        if (!TemplateContentClips.matches(info.timeline, content)) throw new RenderError("The template changed: its texts or sounds are different now. Reopen it.");
+        if (!TemplateContentClips.matches(info.timeline, content)) throw new RenderError(I18n.t("The template changed: its texts or sounds are different now. Reopen it."));
 
         File directory = new File(workRoot, RENDER_FOLDER_PREFIX + UUID.randomUUID());
         File clipsDir = new File(directory, Constants.DEFAULT_CLIP_DIRECTORY);
         File fontsDir = new File(directory, TextFonts.PROJECT_FONT_DIR);
         File previewDir = new File(directory, Constants.DEFAULT_PREVIEW_CLIP_DIRECTORY);
-        if (!clipsDir.mkdirs() || !(fontsDir.isDirectory() || fontsDir.mkdirs())) throw new RenderError("The working folder couldn't be created.");
+        if (!clipsDir.mkdirs() || !(fontsDir.isDirectory() || fontsDir.mkdirs())) throw new RenderError(I18n.t("The working folder couldn't be created."));
         previewDir.mkdirs();
 
         try {
@@ -182,7 +184,7 @@ public final class TemplateRenderer {
             for (int i = 0; i < info.slots.size(); i++) {
                 TemplateSlotModel.Slot slot = slots.get(i);
                 EditingActivity.Clip clip = info.slots.get(i).clip;
-                if (!slot.isFilled() || clip == null) throw new RenderError("Clip " + (i + 1) + " is empty.");
+                if (!slot.isFilled() || clip == null) throw new RenderError(I18n.f("Clip %d is empty.", i + 1));
 
                 String name = copiedBySource.get(slot.path);
                 File source = new File(slot.path);
@@ -227,7 +229,7 @@ public final class TemplateRenderer {
                     clip.isClipHasAudio = false;
                     clip.videoProperties.valueVolume = 0f;
                 }
-                log.log(String.format(Locale.US, "Clip %d placed: %s, %.1fs of %.1fs", i + 1, isVideo ? "video" : "image", clip.duration, target));
+                log.log(I18n.f(isVideo ? "Clip %d placed: video, %.1fs of %.1fs" : "Clip %d placed: image, %.1fs of %.1fs", i + 1, clip.duration, target));
                 if (isVideo && slot.shortFix != null && clip.duration < target - 0.05f) {
                     applyShortFix(timeline, clip, slot.shortFix, target, placed, clipsDir, i + 1, settings.getFrameRate(), log);
                 }
@@ -242,14 +244,14 @@ public final class TemplateRenderer {
             List<EditingActivity.Clip> placed = new ArrayList<>();             // the short-video pieces included
             for (EditingActivity.Track track : timeline.tracks) if (track.clips != null) placed.addAll(track.clips);
             processMedia(context, placed, measure, project, log);
-            log.log("Ready to render.");
+            log.log(I18n.t("Ready to render."));
             return new Prepared(project, timeline, settings, directory);
         } catch (RenderError e) {
             cleanup(directory);
             throw e;
         } catch (IOException | RuntimeException e) {
             cleanup(directory);
-            throw new RenderError("The template couldn't be prepared: " + e.getMessage());
+            throw new RenderError(I18n.f("The template couldn't be prepared: %s", e.getMessage()));
         }
     }
 
@@ -283,7 +285,7 @@ public final class TemplateRenderer {
                 float speed = source / slot;
                 clip.refitDuration();
                 clip.duration = Math.min(slot, Math.max(MIN_LENGTH, clip.duration));
-                log.log(String.format(Locale.US, "Clip %d stretched to %.1fs (speed %.2fx).", number, clip.duration, speed));
+                log.log(I18n.f("Clip %d stretched to %.1fs (speed %.2fx).", number, clip.duration, speed));
                 break;
             }
             case LOOP: {
@@ -311,7 +313,7 @@ public final class TemplateRenderer {
                     filled += copy.duration;
                     copies++;
                 }
-                log.log("Clip " + number + " repeated " + copies + " more time(s) to fill " + String.format(Locale.US, "%.1fs.", slot));
+                log.log(I18n.f("Clip %d repeated %d more time(s) to fill %.1fs.", number, copies, slot));
                 break;
             }
             case FREEZE: {
@@ -320,7 +322,7 @@ public final class TemplateRenderer {
                 float lastSecond = clip.playsBackwards() ? clip.startClipTrim : Math.max(0f, clip.originalDuration - clip.endClipTrim - 0.05f);
                 File still = new File(clipsDir, "template-freeze-" + number + ".png");
                 if (!grabFrame(videoFile, lastSecond, still)) {
-                    log.log("Clip " + number + ": the last picture couldn't be read, the clip ends early.");
+                    log.log(I18n.f("Clip %d: the last picture couldn't be read, the clip ends early.", number));
                     return;
                 }
                 EditingActivity.Clip hold = new EditingActivity.Clip(clip);
@@ -339,7 +341,7 @@ public final class TemplateRenderer {
                 hold.videoProperties.valueVolume = 0f;
                 track.clips.add(track.clips.indexOf(clip) + 1, hold);
                 handOverEnd(clip, hold);
-                log.log(String.format(Locale.US, "Clip %d holds its last picture for %.1fs.", number, rest));
+                log.log(I18n.f("Clip %d holds its last picture for %.1fs.", number, rest));
                 break;
             }
         }
@@ -396,7 +398,7 @@ public final class TemplateRenderer {
 
     /** Blocking (the remover has a thread of its own). */
     private static void removeBackground(Context context, EditingActivity.Clip clip, MainAreaScreen.ProjectData project, Log log) {
-        log.log("Removing the background of " + clip.getClipName() + "...");
+        log.log(I18n.f("Removing the background of %s...", clip.getClipName()));
         final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
         final int[] shown = {0};
         com.vanvatcorporation.doubleclips.utils.BackgroundRemover.run(context, clip, project, new com.vanvatcorporation.doubleclips.utils.BackgroundRemover.Callback() {
@@ -406,7 +408,7 @@ public final class TemplateRenderer {
             }
             @Override public void onSuccess() { done.countDown(); }
             @Override public void onFailure(Exception e) {
-                log.log("The background of " + clip.getClipName() + " couldn't be removed: " + e.getMessage());
+                log.log(I18n.f("The background of %s couldn't be removed: %s", clip.getClipName(), e.getMessage()));
                 done.countDown();
             }
         });
@@ -523,7 +525,7 @@ public final class TemplateRenderer {
                     failed.add(name + " (no content link)");
                     continue;
                 }
-                log.log("Downloading " + name + " (" + index + "/" + names.size() + ")...");
+                log.log(I18n.f("Downloading %s (%d/%d)...", name, index, names.size()));
                 File part = new File(cache, name + ".part");
                 try {
                     download(base + Uri.encode(name), part);
@@ -537,7 +539,7 @@ public final class TemplateRenderer {
             }
             copy(cached, new File(isFont(name) ? fontsDir : clipsDir, name));
         }
-        if (!failed.isEmpty()) throw new RenderError("The template's files couldn't be downloaded: " + join(failed));
+        if (!failed.isEmpty()) throw new RenderError(I18n.f("The template's files couldn't be downloaded: %s", join(failed)));
     }
 
     private static String join(List<String> parts) {
@@ -590,7 +592,7 @@ public final class TemplateRenderer {
             BitmapFactory.decodeFile(file.getAbsolutePath(), o);
             p.width = o.outWidth;
             p.height = o.outHeight;
-            if (p.width <= 0 || p.height <= 0) throw new RenderError(file.getName() + " isn't a picture this device can read.");
+            if (p.width <= 0 || p.height <= 0) throw new RenderError(I18n.f("%s isn't a picture this device can read.", file.getName()));
             return p;
         }
         MediaMetadataRetriever r = new MediaMetadataRetriever();
@@ -605,11 +607,11 @@ public final class TemplateRenderer {
             p.duration = parseInt(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)) / 1000.0;
             p.hasAudio = "yes".equals(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO));
         } catch (RuntimeException e) {
-            throw new RenderError(file.getName() + " isn't a video this device can read.");
+            throw new RenderError(I18n.f("%s isn't a video this device can read.", file.getName()));
         } finally {
             try { r.release(); } catch (RuntimeException | IOException ignored) { } // release() declares IOException (API 29+)
         }
-        if (p.width <= 0 || p.height <= 0) throw new RenderError(file.getName() + " has no picture.");
+        if (p.width <= 0 || p.height <= 0) throw new RenderError(I18n.f("%s has no picture.", file.getName()));
         return p;
     }
 

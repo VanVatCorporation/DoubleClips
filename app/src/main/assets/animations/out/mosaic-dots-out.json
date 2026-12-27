@@ -1,1 +1,1 @@
-{"schema":1,"id":"mosaic-dots-out","name":"Scatter","description":"Scatter, played backwards.","direction":"out","defaultDuration":0.9,"mirrorOf":"mosaic-dots-in"}
+{"schema":1,"id":"mosaic-dots-out","name":"Scatter","names":{"vi":"Phân tán"},"description":"Scatter, played backwards.","direction":"out","defaultDuration":0.9,"mirrorOf":"mosaic-dots-in"}

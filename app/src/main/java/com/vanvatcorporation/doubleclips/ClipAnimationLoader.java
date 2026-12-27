@@ -22,6 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   "schema": 1,
  *   "id": "unfold",                 // [a-z0-9_-]{1,64}, not "none"; what Clip.inAnimation.type stores
  *   "name": "Unfold",               // optional, shown in pickers
+ *   "names": { "vi": "Mở ra" },     // optional, the name in other languages (StyleNames)
  *   "span": "clip",                 // optional, "in" only: a combo, one animation over the whole clip
  *   "direction": "in",              // "in" | "out" | "loop" (one period of a text loop; its duration is the period)
  *   "defaultDuration": 1.5,         // optional, seconds, (0, 30]; default 0.5
@@ -178,7 +179,7 @@ public final class ClipAnimationLoader {
     }
 
     private static final Set<String> TOP_KEYS = new HashSet<>(Arrays.asList(
-            "schema", "id", "name", "direction", "span", "defaultDuration", "referenceFrames",
+            "schema", "id", "name", "names", "direction", "span", "defaultDuration", "referenceFrames",
             "mirrorOf", "artwork", "channels", "description", "author"));
 
     /** Parses and validates without registering. A "mirrorOf" file needs its base already registered. */
@@ -227,6 +228,7 @@ public final class ClipAnimationLoader {
         }
         String name = optString(top, "name", "$", MAX_NAME_CHARS);
         if (name == null || name.isEmpty()) name = id;
+        Map<String, String> names = StyleNames.read(top, "names", "$", MAX_NAME_CHARS);
         optString(top, "description", "$", MAX_NOTE_CHARS);
         optString(top, "author", "$", MAX_NOTE_CHARS);
 
@@ -266,7 +268,9 @@ public final class ClipAnimationLoader {
             if (top.containsKey("artwork")) throw new FormatException("$.artwork: a mirrorOf animation shows its base's artwork");
             if (baseId.equals(id)) throw new FormatException("$.mirrorOf: can't mirror itself");
             if (spansClip || base.spansClip()) throw new FormatException("$.mirrorOf: a whole-clip animation has no mirror");
-            return ClipAnimation.mirror(base, id, name, direction, (float) duration);
+            ClipAnimation mirror = ClipAnimation.mirror(base, id, name, direction, (float) duration);
+            mirror.names = names;
+            return mirror;
         }
 
         int referenceFrames = 0;
@@ -287,8 +291,10 @@ public final class ClipAnimationLoader {
             if (ch == null) throw new FormatException(path + ": unknown channel");
             curves.put(ch, parseCurve(asObject(e.getValue(), path), ch, referenceFrames, path));
         }
-        return new ClipAnimation(id, name, direction, (float) duration, curves, false, referenceFrames,
+        ClipAnimation made = new ClipAnimation(id, name, direction, (float) duration, curves, false, referenceFrames,
                 top.containsKey("artwork") ? parseArtwork(asObject(top.get("artwork"), "$.artwork")) : null, spansClip);
+        made.names = names;
+        return made;
     }
 
     /**

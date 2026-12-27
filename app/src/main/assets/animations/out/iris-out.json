@@ -1,1 +1,1 @@
-{"schema":1,"id":"iris-out","name":"Iris Close","description":"Iris Open, played backwards.","direction":"out","defaultDuration":0.8,"mirrorOf":"iris-in"}
+{"schema":1,"id":"iris-out","name":"Iris Close","names":{"vi":"Khép màn tròn"},"description":"Iris Open, played backwards.","direction":"out","defaultDuration":0.8,"mirrorOf":"iris-in"}

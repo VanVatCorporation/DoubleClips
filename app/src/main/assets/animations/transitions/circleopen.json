@@ -2,6 +2,7 @@
  "schema": 1,
  "id": "circleopen",
  "name": "Circle Open",
+ "names": {"vi": "Mở vòng tròn"},
  "description": "B opens from the centre as a growing circle (mask: circle).",
  "defaultDuration": 0.5,
  "mode": "mask",

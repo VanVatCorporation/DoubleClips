@@ -2,8 +2,9 @@
  "schema": 1,
  "id": "halftone",
  "name": "Halftone",
+ "names": {"vi": "Bán sắc"},
  "description": "A dot screen like a printed comic. Strength scales the dot size.",
- "intensity": {"label": "Strength", "min": 0.2, "max": 3},
+ "intensity": {"label": "Strength", "labels": {"vi": "Cường độ"}, "min": 0.2, "max": 3},
  "filters": [
   {
    "op": "dotScreen",

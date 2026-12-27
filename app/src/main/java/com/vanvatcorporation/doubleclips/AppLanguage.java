@@ -133,6 +133,7 @@ public final class AppLanguage {
      */
     public static Context wrap(Context base) {
         Locale locale = Locale.forLanguageTag(currentCode(base));
+        com.vanvatcorporation.doubleclips.i18n.I18n.setLanguage(locale.getLanguage());
         Locale.setDefault(locale);
         Configuration config = new Configuration(base.getResources().getConfiguration());
         config.setLocale(locale);
@@ -150,6 +151,7 @@ public final class AppLanguage {
         Context app = context.getApplicationContext();
         if (app == null) return;
         Locale locale = Locale.forLanguageTag(currentCode(app));
+        com.vanvatcorporation.doubleclips.i18n.I18n.setLanguage(locale.getLanguage());
         Resources resources = app.getResources();
         Configuration config = new Configuration(resources.getConfiguration());
         config.setLocale(locale);

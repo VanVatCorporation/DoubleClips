@@ -2,6 +2,7 @@
   "schema": 1,
   "id": "drop-in",
   "name": "Drop",
+  "names": {"vi": "Rơi"},
   "description": "Falls in from above with a small bounce.",
   "direction": "in",
   "defaultDuration": 0.6,

@@ -326,7 +326,7 @@
     <string name="keyframes_none_to_copy">Clip này không có khung hình chính để sao chép</string>
     <string name="keyframes_none_on_clipboard">Hãy sao chép khung hình chính của một clip trước</string>
     <string name="restate">Đặt lại</string>
-    <string name="add">Cộng</string>
+    <string name="add">Thêm</string>
     <string name="files">Tệp</string>
     <string name="track">Track</string>
     <string name="text">Văn bản</string>
@@ -929,6 +929,9 @@
     <string name="plans_back">Quay lại</string>
     <string name="plans_see">Xem các gói</string>
     <string name="plans_loading">Đang kiểm tra gói của bạn…</string>
+    <string name="plans_about_personal">Cho ảnh, tài liệu và bản sao lưu của riêng bạn.</string>
+    <string name="plans_about_pro">Cho người làm nội dung, dựng video và chủ gian hàng.</string>
+    <string name="plans_about_business">Cho nhóm làm việc và cửa hàng lớn: nhiều người, nhiều tệp.</string>
     <string name="plans_state_failed">Không kiểm tra được gói của bạn. Hãy kiểm tra kết nối và thử lại.</string>
     <string name="plans_retry">Thử lại</string>
     <string name="plans_none">Không có gói đăng ký đang hoạt động</string>

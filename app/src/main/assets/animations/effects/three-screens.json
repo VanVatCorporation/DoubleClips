@@ -2,6 +2,7 @@
   "schema": 1,
   "id": "three-screens",
   "name": "Three Screens",
+  "names": {"vi": "Ba màn hình"},
   "description": "Splits the frame into three equal vertical strips, each showing the same clip.",
   "filters": [
     {

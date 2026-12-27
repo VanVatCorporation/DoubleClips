@@ -346,6 +346,19 @@ public class IOHelper {
 
 
 
+    /** Written next to the file and moved over it: when the app is killed in the middle, the old file is still whole. False: not written. */
+    public static boolean writeWholeFile(Context context, String filePath, String content)
+    {
+        File part = new File(filePath + ".part");
+        writeToFile(context, part.getPath(), content);
+        if (part.length() < content.length() || !part.renameTo(new File(filePath))) {   // fewer bytes than characters: not all of it
+            part.delete();
+            writeToFile(context, filePath, content);
+            return new File(filePath).length() >= content.length();
+        }
+        return true;
+    }
+
     public static void writeToFile(Context context, String filePath, String content)
     {
         try

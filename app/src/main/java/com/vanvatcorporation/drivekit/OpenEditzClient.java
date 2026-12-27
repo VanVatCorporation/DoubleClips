@@ -1,5 +1,7 @@
 package com.vanvatcorporation.drivekit;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import java.io.File;
 import java.io.IOException;
 import java.util.HashSet;
@@ -90,6 +92,6 @@ public final class OpenEditzClient {
     }
 
     private synchronized void requireInside(Models.Node node) throws DriveException {
-        if (!inside.contains(node.id)) throw new DriveException(403, "outside_openeditz", "That item is not inside the OpenEditz folder.");
+        if (!inside.contains(node.id)) throw new DriveException(403, "outside_openeditz", I18n.t("That item is not inside the OpenEditz folder."));
     }
 }

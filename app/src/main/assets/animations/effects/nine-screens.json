@@ -2,6 +2,7 @@
   "schema": 1,
   "id": "nine-screens",
   "name": "Nine Screens",
+  "names": {"vi": "Chín màn hình"},
   "description": "Splits the frame into a 3×3 grid of nine copies of the same clip.",
   "filters": [
     {

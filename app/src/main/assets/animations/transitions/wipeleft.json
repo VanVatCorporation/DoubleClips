@@ -2,6 +2,7 @@
  "schema": 1,
  "id": "wipeleft",
  "name": "Wipe Left",
+ "names": {"vi": "Quét sang trái"},
  "description": "B is revealed from the right edge, sweeping left (mask: wipe).",
  "defaultDuration": 0.5,
  "mode": "mask",

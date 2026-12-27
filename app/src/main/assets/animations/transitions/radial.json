@@ -2,6 +2,7 @@
  "schema": 1,
  "id": "radial",
  "name": "Radial",
+ "names": {"vi": "Xuyên tâm"},
  "description": "B is swept in clockwise from 12 o'clock like a clock hand (mask: clock).",
  "defaultDuration": 0.5,
  "mode": "mask",

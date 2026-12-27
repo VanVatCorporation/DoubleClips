@@ -2,9 +2,11 @@
  "schema": 1,
  "id": "noir",
  "name": "Noir",
+ "names": {"vi": "Đen trắng cổ điển"},
  "description": "High-contrast black and white. Strength blends it in over the original.",
  "intensity": {
   "label": "Strength",
+  "labels": {"vi": "Cường độ"},
   "min": 0.2,
   "max": 1
  },

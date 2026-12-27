@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.activities;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.app.AlertDialog;
 import android.net.Uri;
 import android.os.Bundle;
@@ -429,7 +431,7 @@ public class PostTemplateActivity extends AppCompatActivityImpl {
                         runOnUiThread(() -> {
                             showUploadProgress(progress);
 
-                            uploadStatusText.setText("Uploading... " + progress + "%");
+                            uploadStatusText.setText(I18n.f("Uploading... %d%%", progress));
                         });
                     }
 
@@ -443,12 +445,12 @@ public class PostTemplateActivity extends AppCompatActivityImpl {
                                     String templateId = json.optString("templateId", "");
 
                                     viewFlipper.showNext(); // Move to Step 4
-                                    successTemplateIdText.setText("Template ID: " + templateId);
+                                    successTemplateIdText.setText(I18n.f("Template ID: %s", templateId));
                                 } catch (Exception e) {
                                     uploadStatusText.setText(R.string.uploaded_successfully_but_couldn_t);
                                 }
                             } else {
-                                showUploadFailed("Failed to upload: " + result);
+                                showUploadFailed(I18n.f("Failed to upload: %s", result));
                             }
                         });
                     }

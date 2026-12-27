@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.activities.editing;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.util.AttributeSet;
@@ -125,7 +127,7 @@ public class EffectEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         strengthDiamond.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         int pad = Math.round(5 * getResources().getDisplayMetrics().density);
         strengthDiamond.setPadding(pad, pad, pad, pad);
-        strengthDiamond.setContentDescription("Keyframe Strength");
+        strengthDiamond.setContentDescription(I18n.t("Keyframe Strength"));
         strengthDiamond.setOnClickListener(v -> { if (onStrengthDiamond != null) onStrengthDiamond.run(); });
         int size = Math.round(32 * getResources().getDisplayMetrics().density);
         android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(size, size);
@@ -160,7 +162,7 @@ public class EffectEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
 
     private void refresh() {
         EffectStyle style = EffectStyleLoader.get(styleId);
-        effectEditContent.setText(style != null ? style.getName() : (styleId.isEmpty() ? "Choose..." : styleId + " (not installed)"));
+        effectEditContent.setText(style != null ? style.getName() : (styleId.isEmpty() ? I18n.t("Choose...") : I18n.f("%s (not installed)", styleId)));
         if (style != null && style.hasIntensity()) {
             // (A stored / keyframed value outside the slider's range only moves the thumb to its end; the value itself is kept.)
             strengthGroup.setVisibility(View.VISIBLE);
@@ -197,7 +199,7 @@ public class EffectEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             }, false));
         }
         // Every effect style is OpenGL-only (FFmpeg can't filter the layers below an effect clip): the badge says so.
-        TileGridDialog.show(context, "Effect", tiles, EffectStyleLoader.canonical(styleId), new TileGridDialog.Listener() {
+        TileGridDialog.show(context, I18n.t("Effect"), tiles, EffectStyleLoader.canonical(styleId), new TileGridDialog.Listener() {
             @Override public void onPick(TileGridDialog.Tile tile) {
                 if (!tile.id.equals(EffectStyleLoader.canonical(styleId))) {
                     styleId = tile.id;

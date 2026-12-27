@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.live;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -45,7 +47,7 @@ public final class LanLink {
     /** The host said no. 401 wrong code / not hosting any more, 403 watching only, 404 no such file, 429 too many tries, 507 disk full. */
     public static final class Refused extends IOException {
         public final int status;
-        Refused(int status) { super("The host answered " + status); this.status = status; }
+        Refused(int status) { super(I18n.f("The host answered %s", status)); this.status = status; }
     }
 
     private final String address, token;
@@ -90,7 +92,7 @@ public final class LanLink {
         try (Reply r = call(address, "POST", "/v1/join", null, "Content-Type: application/json\r\n", body.length, out -> out.write(body), 15_000)) {
             if (r.status != 200) throw new Refused(r.status);
             return new LanLink(address, JsonParser.parseString(r.text()).getAsJsonObject());
-        } catch (RuntimeException e) { throw new IOException("Something else answers at that address"); }
+        } catch (RuntimeException e) { throw new IOException(I18n.t("Something else answers at that address")); }
     }
 
     // ---- files ---------------------------------------------------------------------------------------------
@@ -121,13 +123,13 @@ public final class LanLink {
                 long left = r.length;
                 while (left > 0) {
                     int n = r.in.read(buf, 0, (int) Math.min(buf.length, left));
-                    if (n < 0) throw new EOFException("The connection to the host was lost");
+                    if (n < 0) throw new EOFException(I18n.t("The connection to the host was lost"));
                     out.write(buf, 0, n);
                     sha.update(buf, 0, n);
                     left -= n;
                 }
             }
-            if (!hex(sha.digest()).equalsIgnoreCase(wanted)) throw new IOException("The file did not match its checksum");
+            if (!hex(sha.digest()).equalsIgnoreCase(wanted)) throw new IOException(I18n.t("The file did not match its checksum"));
             if (!dest.exists() && !tmp.renameTo(dest)) throw new IOException("Could not write " + dest.getName());
             whole = true;
         } finally { if (!whole || tmp.exists()) tmp.delete(); }
@@ -151,7 +153,7 @@ public final class LanLink {
                     byte[] buf = new byte[1 << 16];
                     long left = size;
                     for (int n; left > 0 && (n = in.read(buf, 0, (int) Math.min(buf.length, left))) > 0; left -= n) out.write(buf, 0, n);
-                    if (left > 0) throw new IOException("The file changed while it was sent");
+                    if (left > 0) throw new IOException(I18n.t("The file changed while it was sent"));
                 }
             }, wait)) { if (r.status != 200) throw new Refused(r.status); }
         }
@@ -202,7 +204,7 @@ public final class LanLink {
             socket = s;
             in = new BufferedInputStream(s.getInputStream(), 1 << 16);
             String first = line(in);
-            if (!first.matches("HTTP/1\\.[01] \\d{3}.*")) throw new IOException("Something else answers at that address");
+            if (!first.matches("HTTP/1\\.[01] \\d{3}.*")) throw new IOException(I18n.t("Something else answers at that address"));
             status = Integer.parseInt(first.substring(9, 12));
             for (String l; !(l = line(in)).isEmpty(); ) {
                 int colon = l.indexOf(':');
@@ -227,7 +229,7 @@ public final class LanLink {
     private static String line(InputStream in) throws IOException {
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         for (int c; (c = in.read()) != '\n'; ) {
-            if (c < 0) throw new EOFException("The connection to the host was lost");
+            if (c < 0) throw new EOFException(I18n.t("The connection to the host was lost"));
             if (b.size() > 16_384) throw new IOException("Line too long");
             if (c != '\r') b.write(c);
         }
@@ -235,7 +237,7 @@ public final class LanLink {
     }
 
     private static void full(InputStream in, byte[] into) throws IOException {
-        for (int at = 0, n; at < into.length; at += n) if ((n = in.read(into, at, into.length - at)) < 0) throw new EOFException("The connection to the host was lost");
+        for (int at = 0, n; at < into.length; at += n) if ((n = in.read(into, at, into.length - at)) < 0) throw new EOFException(I18n.t("The connection to the host was lost"));
     }
 
     private static void quietly(Socket s) { try { s.close(); } catch (IOException ignored) { } }

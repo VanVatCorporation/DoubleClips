@@ -2,6 +2,7 @@
  "schema": 1,
  "id": "hlslice",
  "name": "Horizontal Left Slice",
+ "names": {"vi": "Cắt ngang sang trái"},
  "description": "Ten vertical strips; in each B grows from the left edge (mask: slices).",
  "defaultDuration": 0.5,
  "mode": "mask",

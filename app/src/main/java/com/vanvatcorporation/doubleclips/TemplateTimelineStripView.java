@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -124,8 +126,8 @@ public class TemplateTimelineStripView extends View {
                 fill.setStyle(Paint.Style.FILL);
                 fill.setColor(role.colorArgb);
                 canvas.drawCircle(x + dp(4), dp(LEGEND_HEIGHT_DP) / 2f, dp(4), fill);
-                canvas.drawText(role.title, x + dp(12), baseline, text);
-                x += dp(12) + text.measureText(role.title) + dp(10);
+                canvas.drawText(I18n.t(role.title), x + dp(12), baseline, text);
+                x += dp(12) + text.measureText(I18n.t(role.title)) + dp(10);
             }
         }
         text.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));

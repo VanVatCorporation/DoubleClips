@@ -1,1 +1,1 @@
-{"schema":1,"id":"text-brush-out","name":"Brush On","direction":"out","defaultDuration":0.9,"mirrorOf":"text-brush-in"}
+{"schema":1,"id":"text-brush-out","name":"Brush On","names":{"vi":"Quét cọ hiện chữ"},"direction":"out","defaultDuration":0.9,"mirrorOf":"text-brush-in"}

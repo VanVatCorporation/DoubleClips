@@ -35,6 +35,15 @@ public final class SpeedCurve {
 
     public SpeedCurve copy() { return new SpeedCurve(points.clone()); }
 
+    /** A curve from its points: x, y, x, y ... sorted by x, from 0 to 1. */
+    public static SpeedCurve of(float[] points) {
+        float[] p = points.clone();
+        for (int i = 1; i < p.length; i += 2) p[i] = (float) clamp(p[i]);
+        p[0] = 0;
+        p[p.length - 2] = 1;
+        return new SpeedCurve(p);
+    }
+
     public static String[] presetIds() {
         String[] ids = new String[PRESETS.length];
         for (int i = 0; i < ids.length; i++) ids[i] = (String) PRESETS[i][0];

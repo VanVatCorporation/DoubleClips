@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.activities.editing;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.content.Context;
 import android.util.AttributeSet;
 import android.view.View;
@@ -136,7 +138,7 @@ public class TransitionEditSpecificAreaScreen extends BaseEditSpecificAreaScreen
 
     private void showSelected() {
         transitionEditContent.setText(selectedIndex >= 0 && selectedIndex < styleEntries.size()
-                ? styleEntries.get(selectedIndex).label : "Choose...");
+                ? TransitionStyleCatalog.plainTitle(styleEntries.get(selectedIndex)) : I18n.t("Choose..."));
     }
 
     private static String number(float value) {
@@ -203,7 +205,7 @@ public class TransitionEditSpecificAreaScreen extends BaseEditSpecificAreaScreen
             String badge = entry.engine == TransitionStyleCatalog.Engine.OPENGL_ONLY ? "OpenGL"
                     : entry.engine == TransitionStyleCatalog.Engine.FFMPEG_ONLY ? "FFmpeg"
                     : entry.engine == TransitionStyleCatalog.Engine.UNKNOWN ? "?" : null;
-            tiles.add(new TileGridDialog.Tile(id, entry.label, null, badge, new TileGridDialog.AsyncPreview() {
+            tiles.add(new TileGridDialog.Tile(id, TransitionStyleCatalog.plainTitle(entry), null, badge, new TileGridDialog.AsyncPreview() {
                 @Override public void staticFrame(Consumer<Bitmap> onReady) {
                     renderer.staticTile(StyleTileRenderer.Kind.TRANSITION, id, onReady::accept);
                 }
@@ -214,7 +216,7 @@ public class TransitionEditSpecificAreaScreen extends BaseEditSpecificAreaScreen
             }, false));
         }
         String selected = styleIdAt(selectedIndex, null);
-        TileGridDialog.show(context, "Transition style", tiles, selected, new TileGridDialog.Listener() {
+        TileGridDialog.show(context, I18n.t("Transition style"), tiles, selected, new TileGridDialog.Listener() {
             @Override public void onPick(TileGridDialog.Tile tile) {
                 for (int i = 0; i < styleEntries.size(); i++) {
                     if (styleEntries.get(i).id.equals(tile.id)) {

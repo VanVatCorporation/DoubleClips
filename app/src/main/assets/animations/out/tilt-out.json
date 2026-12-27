@@ -2,6 +2,7 @@
   "schema": 1,
   "id": "tilt-out",
   "name": "Tilt Out",
+  "names": {"vi": "Nghiêng ra"},
   "description": "Tilt played backwards.",
   "direction": "out",
   "defaultDuration": 0.5,

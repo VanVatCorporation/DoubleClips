@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.activities.editing;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
@@ -104,7 +106,7 @@ public final class ClipPresetsController {
                 if (out == null) throw new IOException("no stream");
                 out.write(entry.preset.text().getBytes(StandardCharsets.UTF_8));
             } catch (IOException | RuntimeException e) {
-                error("The preset could not be saved.");
+                error(I18n.t("The preset could not be saved."));
             }
         });
     }
@@ -432,7 +434,7 @@ public final class ClipPresetsController {
             int n;
             while ((n = in.read(buffer)) > 0) {
                 bytes.write(buffer, 0, n);
-                if (bytes.size() > ClipPreset.MAX_CHARS * 4L) throw new ClipPreset.PresetException("This preset file is too big.");
+                if (bytes.size() > ClipPreset.MAX_CHARS * 4L) throw new ClipPreset.PresetException(I18n.t("This preset file is too big."));
             }
             library().add(ClipPreset.parse(new String(bytes.toByteArray(), StandardCharsets.UTF_8)));
             if (search != null) search.setText("");
@@ -440,7 +442,7 @@ public final class ClipPresetsController {
         } catch (ClipPreset.PresetException e) {
             error(e.getMessage());
         } catch (IOException | RuntimeException e) {
-            error("The file could not be read.");
+            error(I18n.t("The file could not be read."));
         }
     }
 

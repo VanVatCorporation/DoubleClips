@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -39,7 +41,7 @@ public final class ClipPresetLibrary {
 
     public static ClipPreset read(File file) throws ClipPreset.PresetException {
         try {
-            if (file.length() > ClipPreset.MAX_CHARS * 4L) throw new ClipPreset.PresetException("This preset file is too big.");
+            if (file.length() > ClipPreset.MAX_CHARS * 4L) throw new ClipPreset.PresetException(I18n.t("This preset file is too big."));
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             try (InputStream in = new FileInputStream(file)) {
                 byte[] buffer = new byte[64 * 1024];
@@ -48,7 +50,7 @@ public final class ClipPresetLibrary {
             }
             return ClipPreset.parse(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
         } catch (IOException e) {
-            throw new ClipPreset.PresetException("The file could not be read.");
+            throw new ClipPreset.PresetException(I18n.t("The file could not be read."));
         }
     }
 
@@ -104,7 +106,7 @@ public final class ClipPresetLibrary {
         } catch (IOException e) {
             if (old == null || old.exists()) //noinspection ResultOfMethodCallIgnored
                 part.delete();
-            throw new ClipPreset.PresetException("The preset could not be saved.");
+            throw new ClipPreset.PresetException(I18n.t("The preset could not be saved."));
         }
     }
 }

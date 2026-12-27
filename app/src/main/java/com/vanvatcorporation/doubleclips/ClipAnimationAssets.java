@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.content.Context;
 import android.content.res.AssetManager;
 import android.net.Uri;
@@ -249,10 +251,10 @@ public final class ClipAnimationAssets {
             throws ClipAnimationPacks.PackException {
         loadAll(context); // so the new pack is checked against everything already installed
         try (InputStream in = context.getContentResolver().openInputStream(uri)) {
-            if (in == null) throw new ClipAnimationPacks.PackException("Couldn't open that file.");
+            if (in == null) throw new ClipAnimationPacks.PackException(I18n.t("Couldn't open that file."));
             return ClipAnimationPacks.install(packsDir(context), in);
         } catch (IOException e) {
-            throw new ClipAnimationPacks.PackException("Couldn't read that file: " + e.getMessage());
+            throw new ClipAnimationPacks.PackException(I18n.f("Couldn't read that file: %s", e.getMessage()));
         }
     }
 

@@ -2,6 +2,7 @@
  "schema": 1,
  "id": "diagtl",
  "name": "Diagonal Top-Left Wipe",
+ "names": {"vi": "Quét chéo từ trên trái"},
  "description": "B is revealed from the top-left corner along the diagonal (mask: wipe in canvas proportions).",
  "defaultDuration": 0.5,
  "mode": "mask",

@@ -392,6 +392,8 @@ public final class ClipAnimation {
 
     private final String id;
     private final String name;
+    /** What it is called in other languages (StyleNames); set by the loader. */
+    Map<String, String> names = Collections.emptyMap();
     private final Direction direction;
     private final float defaultDuration;
     private final boolean reversed;
@@ -437,9 +439,10 @@ public final class ClipAnimation {
     }
 
     public String getId() { return id; }
-    public String getName() { return name; }
+    /** In the app's language when its file has it. */
+    public String getName() { return StyleNames.pick(names, name); }
     /** The name in the In list, where whole-clip ("combo") animations come after the entrances. */
-    public String getListName() { return spansClip ? "Combo: " + name : name; }
+    public String getListName() { return spansClip ? "Combo: " + getName() : getName(); }
     /**
      * A combo ("span": "clip" in the file): it sits in the clip's In slot and plays once over the whole clip, entrance and exit
      * in one, so the slot's duration and the Out animation don't count while it is there.

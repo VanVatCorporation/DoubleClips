@@ -1,5 +1,7 @@
 package com.vanvatcorporation.drivekit;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -90,7 +92,7 @@ public class DriveClient implements LegalSource {
     }
 
     private DriveException error(int status, String body) {
-        String message = "Request failed (" + status + ")";
+        String message = I18n.f("Request failed (%d)", status);
         String code = null;
         try {
             JsonObject o = JsonParser.parseString(body).getAsJsonObject();
@@ -112,7 +114,7 @@ public class DriveClient implements LegalSource {
         } catch (DriveException e) {
             throw e;
         } catch (IOException e) {
-            throw new DriveException("Network error: " + e.getMessage(), e);
+            throw new DriveException(I18n.f("Network error: %s", e.getMessage()), e);
         }
     }
 
@@ -141,7 +143,7 @@ public class DriveClient implements LegalSource {
      */
     public JsonObject json(String method, String path, Map<String, String> query, String body, boolean authed) throws DriveException {
         HttpUrl url = HttpUrl.parse(base + "/api/v2/drive" + path);
-        if (url == null) throw new DriveException(0, "bad_url", "Bad address: " + path);
+        if (url == null) throw new DriveException(0, "bad_url", I18n.f("Bad address: %s", path));
         HttpUrl.Builder ub = url.newBuilder();
         if (query != null) for (Map.Entry<String, String> e : query.entrySet()) ub.addQueryParameter(e.getKey(), e.getValue());
         Request.Builder rb = new Request.Builder().url(ub.build());
@@ -157,7 +159,7 @@ public class DriveClient implements LegalSource {
             JsonElement e = JsonParser.parseString(text);
             return e.isJsonObject() ? e.getAsJsonObject() : new JsonObject();
         } catch (RuntimeException e) {
-            throw new DriveException(0, "bad_answer", "The server's answer is not what was expected.");
+            throw new DriveException(0, "bad_answer", I18n.t("The server's answer is not what was expected."));
         }
     }
 
@@ -328,7 +330,7 @@ public class DriveClient implements LegalSource {
 
     private File downloadTo(Request.Builder rb, File dest, Progress progress, AtomicBoolean cancel) throws DriveException {
         File parent = dest.getParentFile();
-        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new DriveException("Couldn't create the download folder.", null);
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new DriveException(I18n.t("Couldn't create the download folder."), null);
         File tmp = new File(dest.getPath() + ".part");
         try (Response r = http.newCall(rb.build()).execute()) {
             String fresh = r.header("X-Refreshed-Token");
@@ -340,21 +342,21 @@ public class DriveClient implements LegalSource {
                 long done = 0;
                 int n;
                 while ((n = in.read(buf)) > 0) {
-                    if (cancel != null && cancel.get()) throw new DriveException(0, "cancelled", "Cancelled.");
+                    if (cancel != null && cancel.get()) throw new DriveException(0, "cancelled", I18n.t("Cancelled."));
                     out.write(buf, 0, n);
                     done += n;
                     if (progress != null) progress.onProgress(done, total);
                 }
             }
-            if (dest.exists() && !dest.delete()) throw new DriveException("Couldn't replace the old copy.", null);
-            if (!tmp.renameTo(dest)) throw new DriveException("Couldn't save the file.", null);
+            if (dest.exists() && !dest.delete()) throw new DriveException(I18n.t("Couldn't replace the old copy."), null);
+            if (!tmp.renameTo(dest)) throw new DriveException(I18n.t("Couldn't save the file."), null);
             return dest;
         } catch (DriveException e) {
             tmp.delete();
             throw e;
         } catch (IOException e) {
             tmp.delete();
-            throw new DriveException("Network error: " + e.getMessage(), e);
+            throw new DriveException(I18n.f("Network error: %s", e.getMessage()), e);
         }
     }
 
@@ -432,7 +434,7 @@ public class DriveClient implements LegalSource {
                 while (sent < length) {
                     if (cancel != null && cancel.isCancelled()) throw new ResumableUpload.CancelledException();
                     int n = raf.read(buf, 0, (int) Math.min(buf.length, length - sent));
-                    if (n < 0) throw new IOException("Unexpected end of file.");
+                    if (n < 0) throw new IOException(I18n.t("Unexpected end of file."));
                     sink.write(buf, 0, n);
                     sent += n;
                     if (progress != null) progress.onProgress(sent, length);

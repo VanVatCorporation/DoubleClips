@@ -2,6 +2,7 @@
   "schema": 1,
   "id": "spin-out",
   "name": "Spin Out",
+  "names": {"vi": "Xoay ra"},
   "description": "Spin played backwards.",
   "direction": "out",
   "defaultDuration": 0.6,

@@ -1,5 +1,7 @@
 package com.vanvatcorporation.drivekit;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -86,7 +88,7 @@ public final class LegalClient implements LegalSource {
         Request.Builder b = new Request.Builder().url(root + "/api/v2/legal" + path);
         if (authed) {
             String t = token.get();
-            if (t == null || t.isEmpty()) throw new DriveException(401, "no_session", "You are not signed in.");
+            if (t == null || t.isEmpty()) throw new DriveException(401, "no_session", I18n.t("You are not signed in."));
             b.header("Authorization", "Bearer " + t);
         }
         return b;
@@ -103,12 +105,12 @@ public final class LegalClient implements LegalSource {
         } catch (DriveException e) {
             throw e;
         } catch (IOException e) {
-            throw new DriveException("Network error: " + e.getMessage(), e);
+            throw new DriveException(I18n.f("Network error: %s", e.getMessage()), e);
         }
     }
 
     private static DriveException error(int status, String body) {
-        String message = "Request failed (" + status + ")";
+        String message = I18n.f("Request failed (%d)", status);
         String code = null;
         try {
             JsonObject o = JsonParser.parseString(body).getAsJsonObject();

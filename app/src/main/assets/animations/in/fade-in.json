@@ -2,6 +2,7 @@
   "schema": 1,
   "id": "fade-in",
   "name": "Fade In",
+  "names": {"vi": "Hiện dần"},
   "description": "Fades up from transparent.",
   "direction": "in",
   "defaultDuration": 0.5,

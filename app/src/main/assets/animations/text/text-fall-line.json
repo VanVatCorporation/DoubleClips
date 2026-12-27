@@ -1,1 +1,1 @@
-{"schema":1,"id":"text-fall-line","name":"Falling Letters","unit":"character","stagger":0.7,"order":"forward","in":"text-fall-in","out":"text-fall-out"}
+{"schema":1,"id":"text-fall-line","name":"Falling Letters","names":{"vi":"Chữ đang rơi"},"unit":"character","stagger":0.7,"order":"forward","in":"text-fall-in","out":"text-fall-out"}

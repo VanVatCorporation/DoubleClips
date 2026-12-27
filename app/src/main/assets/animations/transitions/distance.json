@@ -2,6 +2,7 @@
  "schema": 1,
  "id": "distance",
  "name": "Distance",
+ "names": {"vi": "Khoảng cách"},
  "description": "B takes over pixel by pixel, first where the two pictures are closest in colour (mask: distance).",
  "defaultDuration": 0.8,
  "mode": "mask",

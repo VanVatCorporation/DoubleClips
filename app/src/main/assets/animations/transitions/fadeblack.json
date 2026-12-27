@@ -2,6 +2,7 @@
  "schema": 1,
  "id": "fadeblack",
  "name": "Fade Black",
+ "names": {"vi": "Mờ dần sang đen"},
  "description": "A darkens to black in the first half, B brightens from black in the second (hard cut at the middle).",
  "defaultDuration": 0.5,
  "cut": 0.5,

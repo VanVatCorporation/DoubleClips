@@ -2,8 +2,9 @@
  "schema": 1,
  "id": "glitch-pulse",
  "name": "Glitch Pulse",
+ "names": {"vi": "Xung nhiễu"},
  "description": "Android's Glitch Pulse: a brighter picture, RGB split and torn slices that jump 15 times a second and pulse 3 times a second. Strength scales it.",
- "intensity": {"label": "Strength", "min": 0.2, "max": 3},
+ "intensity": {"label": "Strength", "labels": {"vi": "Cường độ"}, "min": 0.2, "max": 3},
  "period": 0.333333,
  "filters": [
   {

@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.helper;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.database.Cursor;
@@ -66,18 +68,17 @@ public final class ProgressCompressionHelper {
         ContentResolver resolver = context.getContentResolver();
         boolean ok = false;
         try {
-            if (listener != null) listener.onProgress(0, "Preparing...");
+            if (listener != null) listener.onProgress(0, I18n.t("Preparing..."));
             ProjectZip.Plan plan = ProjectZip.plan(projectDir, true, cancel);
             OutputStream out = resolver.openOutputStream(destination);
-            if (out == null) throw new IOException("Couldn't open the destination file for writing.");
+            if (out == null) throw new IOException(I18n.t("Couldn't open the destination file for writing."));
             ProjectZip.WriteResult result = ProjectZip.write(plan, out, listener, cancel); // closes `out`
 
             // The destination can't be re-read cheaply, but it can say how big it is: a file smaller than what was
             // written means the provider dropped data (out of space on the target, a sync that gave up).
             long stored = queryLength(resolver, destination);
             if (stored > 0 && stored < result.archiveBytes) {
-                throw new IOException("The saved file is smaller than expected (" + stored + " of " + result.archiveBytes
-                        + " bytes). The destination may be out of space.");
+                throw new IOException(I18n.f("The saved file is smaller than expected (%s of %s bytes). The destination may be out of space.", stored, result.archiveBytes));
             }
             ok = true;
             return result;
@@ -98,10 +99,10 @@ public final class ProgressCompressionHelper {
      */
     public static List<File> importProject(Context context, Uri zipUri, File projectsDir,
                                            ProjectZip.Listener listener, ProjectZip.Cancellation cancel) throws IOException {
-        if (!projectsDir.isDirectory() && !projectsDir.mkdirs()) throw new IOException("Couldn't create the projects folder.");
+        if (!projectsDir.isDirectory() && !projectsDir.mkdirs()) throw new IOException(I18n.t("Couldn't create the projects folder."));
         // Staging beside the projects folder: same volume, so moving a project in is a rename, not a copy.
         File filesRoot = projectsDir.getParentFile();
-        if (filesRoot == null) throw new IOException("Unexpected projects folder location.");
+        if (filesRoot == null) throw new IOException(I18n.t("Unexpected projects folder location."));
         ACTIVE_IMPORTS.incrementAndGet();
         File staging = new File(filesRoot, STAGING_PREFIX + UUID.randomUUID());
         try {
@@ -110,23 +111,20 @@ public final class ProgressCompressionHelper {
                 long needed = source.directory != null ? source.directory.totalBytes : Math.max(0, source.length);
                 long free = new StatFs(filesRoot.getPath()).getAvailableBytes();
                 if (free < needed + SAFETY_MARGIN_BYTES) {
-                    throw new InsufficientStorageException("Not enough free storage to import this project. It needs about "
-                            + Formatter.formatFileSize(context, needed + SAFETY_MARGIN_BYTES) + " and only "
-                            + Formatter.formatFileSize(context, free) + " is free.");
+                    throw new InsufficientStorageException(I18n.f("Not enough free storage to import this project. It needs about %s and only %s is free.", Formatter.formatFileSize(context, needed + SAFETY_MARGIN_BYTES), Formatter.formatFileSize(context, free)));
                 }
                 ProjectZip.extract(source.stream, source.directory, source.length, staging, listener, cancel);
             }
             if (cancel != null && cancel.isCancelled()) throw new ProjectZip.CancelledException();
-            if (listener != null) listener.onProgress(0.99, "Finishing...");
+            if (listener != null) listener.onProgress(0.99, I18n.t("Finishing..."));
 
             List<File> roots = ProjectZip.findProjectRoots(staging, Constants.DEFAULT_PROJECT_PROPERTIES_FILENAME);
             if (roots.isEmpty()) {
-                throw new ProjectZip.InvalidArchiveException("This ZIP doesn't contain a DoubleClips project (no "
-                        + Constants.DEFAULT_PROJECT_PROPERTIES_FILENAME + " inside).");
+                throw new ProjectZip.InvalidArchiveException(I18n.f("This ZIP doesn't contain a DoubleClips project (no %s inside).", Constants.DEFAULT_PROJECT_PROPERTIES_FILENAME));
             }
             List<File> imported = new ArrayList<>();
             for (File root : roots) imported.add(moveIntoPlace(context, root, staging, projectsDir));
-            if (listener != null) listener.onProgress(1.0, "Done");
+            if (listener != null) listener.onProgress(1.0, I18n.t("Done"));
             return imported;
         } finally {
             ProjectZip.deleteRecursively(staging);
@@ -139,7 +137,7 @@ public final class ProgressCompressionHelper {
         String baseName = root.equals(staging) ? "Imported project" : root.getName();
         File dest = ProjectZip.uniqueDestination(projectsDir, baseName);
         int suffix = ProjectZip.suffixOf(dest, baseName);
-        if (!root.renameTo(dest)) throw new IOException("Couldn't move the imported project into place.");
+        if (!root.renameTo(dest)) throw new IOException(I18n.t("Couldn't move the imported project into place."));
 
         // The properties hold the exporting device's absolute path and an old timestamp: point them at what exists now.
         try {
@@ -208,7 +206,7 @@ public final class ProgressCompressionHelper {
                 }
             }
             InputStream in = resolver.openInputStream(uri);
-            if (in == null) throw new FileNotFoundException("Couldn't open the ZIP.");
+            if (in == null) throw new FileNotFoundException(I18n.t("Couldn't open the ZIP."));
             s.stream = in;
             return s;
         }
@@ -242,7 +240,7 @@ public final class ProgressCompressionHelper {
         if (e instanceof InsufficientStorageException || e instanceof ProjectZip.InvalidArchiveException) return e.getMessage();
         String m = e.getMessage();
         if (m != null && (m.contains("ENOSPC") || m.toLowerCase().contains("no space left"))) {
-            return "There isn't enough free storage space to finish.";
+            return I18n.t("There isn't enough free storage space to finish.");
         }
         return m == null || m.isEmpty() ? e.getClass().getSimpleName() : m;
     }

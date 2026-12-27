@@ -1,1 +1,1 @@
-{"schema":1,"id":"loop-hue","name":"Colour Cycle","unit":"none","stagger":0,"order":"forward","loop":"text-hue-loop"}
+{"schema":1,"id":"loop-hue","name":"Colour Cycle","names":{"vi":"Vòng màu"},"unit":"none","stagger":0,"order":"forward","loop":"text-hue-loop"}

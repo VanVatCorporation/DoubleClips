@@ -2,6 +2,7 @@
   "schema": 1,
   "id": "pop-out",
   "name": "Pop Out",
+  "names": {"vi": "Bật ra"},
   "description": "Pop played backwards.",
   "direction": "out",
   "defaultDuration": 0.5,

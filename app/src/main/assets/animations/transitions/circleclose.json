@@ -2,6 +2,7 @@
  "schema": 1,
  "id": "circleclose",
  "name": "Circle Close",
+ "names": {"vi": "Đóng vòng tròn"},
  "description": "A closes toward the centre; B is outside the shrinking circle (mask: circle, inverted).",
  "defaultDuration": 0.5,
  "mode": "mask",

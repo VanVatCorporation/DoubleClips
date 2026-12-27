@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.assets;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -204,7 +206,7 @@ public final class AssetPreviewMaker {
         paint.setTextSize(24f);
         paint.setColor(dark ? Color.argb(170, 0, 0, 0) : Color.argb(200, 255, 255, 255));
         int n = preset.clips().size();
-        canvas.drawText("Clip preset  \u00b7  " + (n == 1 ? "1 clip" : n + " clips") + String.format(java.util.Locale.ROOT, "  \u00b7  %.1fs", preset.seconds()), 36, 316, paint);
+        canvas.drawText(I18n.t("Clip preset") + "  \u00b7  " + I18n.f(n == 1 ? "%d clip" : "%d clips", n) + String.format(java.util.Locale.ROOT, "  \u00b7  %.1fs", preset.seconds()), 36, 316, paint);
         return img;
     }
 

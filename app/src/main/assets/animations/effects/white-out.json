@@ -2,9 +2,11 @@
   "schema": 1,
   "id": "white-out",
   "name": "White Out",
+  "names": {"vi": "Trắng xóa"},
   "description": "Bleaches the frame to pure white. Strength controls how far the picture is washed out toward white.",
   "intensity": {
     "label": "Intensity",
+    "labels": {"vi": "Cường độ"},
     "min": 0.1,
     "max": 1
   },

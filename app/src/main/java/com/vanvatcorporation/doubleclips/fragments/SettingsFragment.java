@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.fragments;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -15,6 +17,7 @@ import com.vanvatcorporation.doubleclips.AppLanguage;
 import com.vanvatcorporation.doubleclips.R;
 import com.vanvatcorporation.doubleclips.assets.HiddenContentSheet;
 import com.vanvatcorporation.doubleclips.dynamiclibs.auth.RetrofitClient;
+import com.vanvatcorporation.doubleclips.helper.AutoSave;
 import com.vanvatcorporation.doubleclips.helper.EdgeScrollSpeed;
 import com.vanvatcorporation.doubleclips.helper.FastSpeedup;
 import com.vanvatcorporation.doubleclips.manager.LoggingManager;
@@ -60,6 +63,28 @@ public class SettingsFragment extends PreferenceFragmentCompat {
         });
     }
 
+    /** "Auto-save": how long nothing must happen before it, shown while it is on. */
+    private void setUpAutoSave() {
+        androidx.preference.TwoStatePreference on = findPreference(AutoSave.KEY);
+        androidx.preference.EditTextPreference after = findPreference(AutoSave.KEY_SECONDS);
+        if (on == null || after == null) return;
+        after.setVisible(on.isChecked());
+        on.setOnPreferenceChangeListener((p, value) -> {
+            after.setVisible((Boolean) value);
+            return true;
+        });
+        after.setOnBindEditTextListener(field -> {
+            field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+            field.setSelectAllOnFocus(true);
+        });
+        after.setSummaryProvider(p -> getString(R.string.auto_save_after_summary, AutoSave.format(AutoSave.seconds(requireContext()))));
+        after.setOnPreferenceChangeListener((p, typed) -> {
+            float seconds = AutoSave.parse(String.valueOf(typed));
+            if (seconds > 0) after.setText(AutoSave.format(seconds));
+            return false;                               // saved by setText, tidied up
+        });
+    }
+
     /** "Edge scroll speed" (EdgeScrollSpeed): the slider stops at every 25%. */
     private void setUpEdgeScrollSpeed() {
         androidx.preference.SeekBarPreference pref = findPreference(EdgeScrollSpeed.KEY);
@@ -96,6 +121,7 @@ public class SettingsFragment extends PreferenceFragmentCompat {
         setUpTerms();
         setUpFastSpeedup();
         setUpEdgeScrollSpeed();
+        setUpAutoSave();
 
         ListPreference themePref = findPreference("theme_mode");
         if (themePref != null) {
@@ -177,7 +203,7 @@ public class SettingsFragment extends PreferenceFragmentCompat {
                 Models.Me me = drive().me();
                 ui.post(() -> { thumbs.setChecked(Thumbs.enabled(me)); thumbs.setEnabled(true); });
             } catch (Exception e) {
-                ui.post(() -> thumbs.setSummary("Couldn’t load this setting: " + e.getMessage()));
+                ui.post(() -> thumbs.setSummary(I18n.f("Couldn’t load this setting: %s", e.getMessage())));
             }
         });
         thumbs.setOnPreferenceChangeListener((preference, newValue) -> {

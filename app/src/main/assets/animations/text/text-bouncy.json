@@ -1,1 +1,1 @@
-{"schema":1,"id":"text-bouncy","name":"Bouncy","unit":"character","stagger":0.7,"order":"forward","in":"text-bounce-in","out":"text-bounce-out"}
+{"schema":1,"id":"text-bouncy","name":"Bouncy","names":{"vi":"Nảy tưng"},"unit":"character","stagger":0.7,"order":"forward","in":"text-bounce-in","out":"text-bounce-out"}

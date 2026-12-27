@@ -2,6 +2,7 @@
   "schema": 1,
   "id": "unfold",
   "name": "Unfold",
+  "names": {"vi": "Mở ra"},
   "description": "Heavy blur and a bright, contrasty flash while the frame is squished toward its top centre, then unfolds outward as light and blur fade. Measured from the CapCut reference frames 25-70.",
   "direction": "in",
   "defaultDuration": 1.5,

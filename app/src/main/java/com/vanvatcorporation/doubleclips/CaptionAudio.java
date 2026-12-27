@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.content.Context;
 
 import com.vanvatcorporation.doubleclips.activities.EditingActivity;
@@ -25,7 +27,7 @@ public final class CaptionAudio {
 
     /** The range has nothing to hear (no audio clip in it). */
     public static final class NoAudioException extends IOException {
-        public NoAudioException() { super("There is no audio in that part of the timeline."); }
+        public NoAudioException() { super(I18n.t("There is no audio in that part of the timeline.")); }
     }
 
     /** A copy of the timeline's track layout holding only {@code keep}, so the export's mix of it hears only those clips. */
@@ -90,7 +92,7 @@ public final class CaptionAudio {
         }
         if (!ok.get() || !out.isFile() || out.length() == 0) {
             out.delete();
-            throw new IOException("Could not prepare the audio of the timeline.");
+            throw new IOException(I18n.t("Could not prepare the audio of the timeline."));
         }
         return out;
     }

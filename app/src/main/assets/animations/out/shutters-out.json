@@ -1,1 +1,1 @@
-{"schema":1,"id":"shutters-out","name":"Shutters","description":"Shutters, played backwards.","direction":"out","defaultDuration":0.8,"mirrorOf":"shutters-in"}
+{"schema":1,"id":"shutters-out","name":"Shutters","names":{"vi":"Cửa chớp"},"description":"Shutters, played backwards.","direction":"out","defaultDuration":0.8,"mirrorOf":"shutters-in"}

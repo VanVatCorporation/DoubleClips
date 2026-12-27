@@ -80,7 +80,7 @@
             <com.vanvatcorporation.doubleclips.impl.SectionView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:sectionTitle="Text">
+                app:sectionTitle="@string/section_title_text">
 
                 <!-- Text content row -->
                 <com.google.android.material.textfield.TextInputLayout
@@ -194,7 +194,7 @@
             <com.vanvatcorporation.doubleclips.impl.SectionView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:sectionTitle="Style">
+                app:sectionTitle="@string/section_title_style">
 
                 <RelativeLayout
                     android:id="@+id/stylePresetRow"
@@ -437,7 +437,7 @@
             <com.vanvatcorporation.doubleclips.impl.SectionView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:sectionTitle="Spacing">
+                app:sectionTitle="@string/section_title_spacing">
 
                 <RelativeLayout
                     android:layout_width="match_parent"
@@ -558,7 +558,7 @@
             <com.vanvatcorporation.doubleclips.impl.SectionView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:sectionTitle="Shadow">
+                app:sectionTitle="@string/section_title_shadow">
 
                 <RelativeLayout
                     android:layout_width="match_parent"
@@ -719,7 +719,7 @@
             <com.vanvatcorporation.doubleclips.impl.SectionView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:sectionTitle="Background">
+                app:sectionTitle="@string/section_title_background">
 
                 <RelativeLayout
                     android:layout_width="match_parent"
@@ -841,7 +841,7 @@
             <com.vanvatcorporation.doubleclips.impl.SectionView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:sectionTitle="Animation">
+                app:sectionTitle="@string/section_title_animation">
 
                 <!-- In / Out: shared with the clip screen -->
                 <include layout="@layout/view_clip_animation_rows" />
@@ -989,7 +989,7 @@
                 android:id="@+id/templateRightsSection"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:sectionTitle="Template">
+                app:sectionTitle="@string/section_title_template">
 
                 <com.google.android.material.switchmaterial.SwitchMaterial
                     android:id="@+id/templateLockSwitch"

@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.impl;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Bitmap;
@@ -299,7 +301,7 @@ public final class TileGridDialog {
             Tile tile = adapterTile(tiles, shownTiles.get(), position);
             if (!tile.deletable) return false;
             new AlertDialog.Builder(context)
-                    .setTitle("Delete \"" + tile.title + "\"?")
+                    .setTitle(I18n.f("Delete \"%s\"?", tile.title))
                     .setMessage(R.string.clips_already_using_this_style_kee)
                     .setPositiveButton(R.string.delete, (d, w) -> {
                         dialog.dismiss();

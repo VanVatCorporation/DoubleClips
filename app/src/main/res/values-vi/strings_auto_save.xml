@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auto_save">Tự động lưu</string>
+    <string name="auto_save_hint">Dự án tự được lưu. Tắt: dự án được lưu khi bạn xuất hoặc rời trình chỉnh sửa</string>
+    <string name="auto_save_after">Lưu sau</string>
+    <string name="auto_save_after_hint">Số giây không chỉnh sửa trước khi lưu (1 đến 600). Mỗi lần chạm hoặc chỉnh sửa sẽ đếm lại từ đầu; phát dòng thời gian thì không.</string>
+    <string name="auto_save_after_summary">%1$s giây không chỉnh sửa</string>
+    <string name="auto_save_failed">Không lưu được dự án. Bộ nhớ đã đầy?</string>
+    <string name="project_unreadable">Tệp của dự án bị hỏng nên không đọc được. Tệp vẫn được giữ nguyên.</string>
+</resources>

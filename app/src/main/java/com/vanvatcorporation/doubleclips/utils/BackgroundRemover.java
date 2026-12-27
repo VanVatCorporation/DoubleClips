@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.utils;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -118,7 +120,7 @@ public class BackgroundRemover {
 
     private static void makeRawImage(Context context, EditingActivity.Clip clip, MainAreaScreen.ProjectData data, BackgroundSegmenter segmenter) throws Exception {
         Bitmap source = IOHelper.loadBitmap(clip.getAbsolutePath(data));
-        if (source == null) throw new Exception("Could not read the picture");
+        if (source == null) throw new Exception(I18n.t("Could not read the picture"));
         int width = source.getWidth(), height = source.getHeight();
         double scale = Math.min(1.0, STILL_EDGE / (double) Math.max(width, height));
         Bitmap work = scale < 1.0
@@ -141,7 +143,7 @@ public class BackgroundRemover {
         if (isManual(clip, data)) {
             // Manual: everything is kept (a white mask as large as the strokes' picture); the brush erases what it marked
             Bitmap strokesBitmap = BitmapFactory.decodeFile(strokesFile(clip, data).getAbsolutePath());
-            if (strokesBitmap == null) throw new Exception("The brush strokes are unreadable");
+            if (strokesBitmap == null) throw new Exception(I18n.t("The brush strokes are unreadable"));
             mw = strokesBitmap.getWidth();
             mh = strokesBitmap.getHeight();
             strokesBitmap.recycle();
@@ -149,7 +151,7 @@ public class BackgroundRemover {
             java.util.Arrays.fill(mask, 1f);
         } else {
             Bitmap rawBitmap = BitmapFactory.decodeFile(rawOf(clip, data).getAbsolutePath());
-            if (rawBitmap == null) throw new Exception("The raw mask is unreadable");
+            if (rawBitmap == null) throw new Exception(I18n.t("The raw mask is unreadable"));
             mw = rawBitmap.getWidth();
             mh = rawBitmap.getHeight();
             mask = readGray(rawBitmap);
@@ -159,7 +161,7 @@ public class BackgroundRemover {
                 strokesFitted(clip, data, mw, mh));
 
         Bitmap source = IOHelper.loadBitmap(clip.getAbsolutePath(data));
-        if (source == null) throw new Exception("Could not read the picture");
+        if (source == null) throw new Exception(I18n.t("Could not read the picture"));
         int width = source.getWidth(), height = source.getHeight();
         Bitmap result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         int[] row = new int[width];

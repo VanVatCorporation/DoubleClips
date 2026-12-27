@@ -1,1 +1,1 @@
-{"schema":1,"id":"swing-out","name":"Swing Away","description":"Swing, played backwards.","direction":"out","defaultDuration":1,"mirrorOf":"swing-in"}
+{"schema":1,"id":"swing-out","name":"Swing Away","names":{"vi":"Đung đưa rời đi"},"description":"Swing, played backwards.","direction":"out","defaultDuration":1,"mirrorOf":"swing-in"}

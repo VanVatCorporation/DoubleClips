@@ -2,9 +2,11 @@
  "schema": 1,
  "id": "vignette",
  "name": "Vignette",
+ "names": {"vi": "Tối viền"},
  "description": "Darkened corners. Strength scales how dark.",
  "intensity": {
   "label": "Strength",
+  "labels": {"vi": "Cường độ"},
   "min": 0.2,
   "max": 2
  },

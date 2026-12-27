@@ -1,5 +1,6 @@
 package com.vanvatcorporation.doubleclips.activities;
 
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
@@ -361,7 +362,7 @@ public class TemplatePreviewActivity extends AppCompatActivityImpl {
     }
 
     private void report(TemplateAreaScreen.TemplateData data) {
-        if (!requireLogin("report")) return;
+        if (!requireLogin(I18n.t("Please login to report this template"))) return;
         AssetDetailSheet.askReport(this, R.string.template_report_what, (reason, note) ->
                 TemplateApi.report(this, data.getTemplateId(), reason, note, new TemplateApi.ApiCallback<Boolean>() {
                     @Override public void onSuccess(Boolean sent) { LoggingManager.LogToToast(TemplatePreviewActivity.this, getString(R.string.assets_report_thanks)); }
@@ -639,9 +640,9 @@ public class TemplatePreviewActivity extends AppCompatActivityImpl {
 
 
     /** Likes need an account; the old dialog, shown once, instead of a silent no-op. */
-    private boolean requireLogin(String what) {
+    private boolean requireLogin(String message) {
         if (TemplateApi.viewer(this) != null) return true;
-        new AlertDialog.Builder(this).setTitle(R.string.login_required).setMessage("Please login to " + what + " this template").create().show();
+        new AlertDialog.Builder(this).setTitle(R.string.login_required).setMessage(message).create().show();
         return false;
     }
 
@@ -758,7 +759,7 @@ public class TemplatePreviewActivity extends AppCompatActivityImpl {
 
 
             holder.heartButton.setOnClickListener(v -> {
-                if (!requireLogin("like")) return;
+                if (!requireLogin(I18n.t("Please login to like this template"))) return;
                 setLike(holder, data, !data.isLiked);
             });
 
@@ -767,7 +768,7 @@ public class TemplatePreviewActivity extends AppCompatActivityImpl {
             });
 
             holder.bookmarkButton.setOnClickListener(v -> {
-                if (!requireLogin("bookmark")) return;
+                if (!requireLogin(I18n.t("Please login to bookmark this template"))) return;
                 setBookmark(holder, data, !data.isBookmarked);
             });
 

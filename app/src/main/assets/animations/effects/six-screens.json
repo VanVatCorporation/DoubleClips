@@ -2,6 +2,7 @@
   "schema": 1,
   "id": "six-screens",
   "name": "Six Screens",
+  "names": {"vi": "Sáu màn hình"},
   "description": "Splits the frame into a 3×2 grid of six copies of the same clip.",
   "filters": [
     {

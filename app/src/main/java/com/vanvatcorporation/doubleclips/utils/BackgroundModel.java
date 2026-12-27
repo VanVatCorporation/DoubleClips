@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.utils;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.content.Context;
 
 import java.io.File;
@@ -71,7 +73,7 @@ public final class BackgroundModel {
                 part.delete();
             }
         }
-        throw new IOException("Could not download the background model: " + (last == null ? "no address" : last.getMessage()), last);
+        throw new IOException(I18n.f("Could not download the background model: %s", last == null ? "-" : last.getMessage()), last);
     }
 
     private static void download(String address, File to, Progress progress) throws IOException {

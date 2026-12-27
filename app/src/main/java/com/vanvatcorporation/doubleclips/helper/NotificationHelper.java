@@ -1,6 +1,8 @@
 package com.vanvatcorporation.doubleclips.helper;
 
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.Manifest;
 import android.app.Activity;
 import android.app.Application;
@@ -45,8 +47,8 @@ public class NotificationHelper  {
         // Create the NotificationChannel, but only on API 26+ because
         // the NotificationChannel class is not in the Support Library.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            CharSequence name = "DoubleClips General Notification";
-            String description = "just chill...this kind of notifications doesn't need attention";
+            CharSequence name = I18n.t("DoubleClips General Notification");
+            String description = I18n.t("Progress and results of exports, uploads and other work.");
             int importance = NotificationManager.IMPORTANCE_HIGH;
             NotificationChannel channel = new NotificationChannel(CHANNEL_ID_GENERAL, name, importance);
             channel.setDescription(description);

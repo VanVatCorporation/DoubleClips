@@ -1,5 +1,7 @@
 package com.vanvatcorporation.drivekit;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import com.google.gson.JsonObject;
 
 import java.util.Collections;
@@ -43,7 +45,7 @@ public final class MyAsset {
         nodeId = DriveJson.str(o, "nodeId");
         kind = AssetKind.ofApiName(DriveJson.str(o, "kind"));
         String t = DriveJson.str(o, "title");
-        title = t == null || t.trim().isEmpty() ? "Untitled" : t.trim();
+        title = t == null || t.trim().isEmpty() ? I18n.t("Untitled") : t.trim();
         description = DriveJson.str(o, "description");
         tags = Collections.unmodifiableList(DriveJson.strings(o, "tags"));
         fileName = DriveJson.str(o, "fileName");
@@ -61,7 +63,7 @@ public final class MyAsset {
 
     static MyAsset fromJson(DriveClient drive, JsonObject o) throws DriveException {
         MyAsset a = new MyAsset(drive, o);
-        if (a.id == null || a.id.isEmpty()) throw new DriveException(0, "bad_answer", "The server's answer has no asset id.");
+        if (a.id == null || a.id.isEmpty()) throw new DriveException(0, "bad_answer", I18n.t("The server's answer has no asset id."));
         return a;
     }
 

@@ -1,1 +1,1 @@
-{"schema":1,"id":"soft-wipe-out","name":"Soft Wipe","description":"Soft Wipe, played backwards.","direction":"out","defaultDuration":0.8,"mirrorOf":"soft-wipe-in"}
+{"schema":1,"id":"soft-wipe-out","name":"Soft Wipe","names":{"vi":"Quét mềm"},"description":"Soft Wipe, played backwards.","direction":"out","defaultDuration":0.8,"mirrorOf":"soft-wipe-in"}

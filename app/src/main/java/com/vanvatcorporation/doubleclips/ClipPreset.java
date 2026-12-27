@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -74,7 +76,7 @@ public final class ClipPreset {
     }
 
     public static ClipPreset make(String name, List<Source> sources, int width, int height, int frameRate, long now) throws PresetException {
-        if (sources.isEmpty()) throw new PresetException("Select a clip first.");
+        if (sources.isEmpty()) throw new PresetException(I18n.t("Select a clip first."));
         double start = Double.MAX_VALUE;
         int top = Integer.MAX_VALUE;
         for (Source s : sources) {
@@ -137,21 +139,21 @@ public final class ClipPreset {
     // ---- reading one -------------------------------------------------------------------------------------
 
     public static ClipPreset parse(String text) throws PresetException {
-        if (text == null || text.length() > MAX_CHARS) throw new PresetException("This preset file is too big.");
+        if (text == null || text.length() > MAX_CHARS) throw new PresetException(I18n.t("This preset file is too big."));
         JsonObject o;
         try {
             o = new JsonParser().parse(text).getAsJsonObject();
         } catch (RuntimeException | StackOverflowError e) {
-            throw new PresetException("This file is not a clip preset.");
+            throw new PresetException(I18n.t("This file is not a clip preset."));
         }
         try {
-            if (!FORMAT.equals(str(o, "format")) || !o.has("clips") || !o.get("clips").isJsonArray()) throw new PresetException("This file is not a clip preset.");
-            if (num(o, "version", 1) > VERSION) throw new PresetException("This preset was made with a newer version of the app. Update the app to use it.");
+            if (!FORMAT.equals(str(o, "format")) || !o.has("clips") || !o.get("clips").isJsonArray()) throw new PresetException(I18n.t("This file is not a clip preset."));
+            if (num(o, "version", 1) > VERSION) throw new PresetException(I18n.t("This preset was made with a newer version of the app. Update the app to use it."));
             JsonArray in = o.getAsJsonArray("clips"), out = new JsonArray();
-            if (in.size() == 0) throw new PresetException("This preset has no clips.");
-            if (in.size() > MAX_CLIPS) throw new PresetException("This preset file is too big.");
+            if (in.size() == 0) throw new PresetException(I18n.t("This preset has no clips."));
+            if (in.size() > MAX_CLIPS) throw new PresetException(I18n.t("This preset file is too big."));
             for (JsonElement e : in) {
-                if (!e.isJsonObject()) throw new PresetException("This file is not a clip preset.");
+                if (!e.isJsonObject()) throw new PresetException(I18n.t("This file is not a clip preset."));
                 out.add(cleanClip(e.getAsJsonObject()));
             }
             o = o.deepCopy();
@@ -159,7 +161,7 @@ public final class ClipPreset {
             o.addProperty("name", cleanName(str(o, "name")));
             return new ClipPreset(o);
         } catch (RuntimeException | StackOverflowError e) {
-            throw new PresetException("This file is not a clip preset.");
+            throw new PresetException(I18n.t("This file is not a clip preset."));
         }
     }
 
@@ -170,12 +172,20 @@ public final class ClipPreset {
     private static final Set<String> FREE_TEXT = new HashSet<>(Arrays.asList("textContent", "sceneConfig", "data", "name", "author"));
 
     private static JsonObject cleanClip(JsonObject source) throws PresetException {
+        JsonObject c = cleanInPlace(source);
+        startAtOrigin(c, "valuePosX", "posX");
+        startAtOrigin(c, "valuePosY", "posY");
+        return c;
+    }
+
+    /** {@link #parse}'s cleaning of one clip, which stays where it sits on the canvas (an edit style is a whole edit, see EditStyle). */
+    static JsonObject cleanInPlace(JsonObject source) throws PresetException {
         JsonObject c = cleanObject(source, 0);
         for (String key : DROPPED) c.remove(key);
         String type = str(c, "type");
-        if (type.isEmpty()) throw new PresetException("This file is not a clip preset.");
+        if (type.isEmpty()) throw new PresetException(I18n.t("This file is not a clip preset."));
         double start = num(c, "startTime", 0), length = num(c, "duration", 0);
-        if (!(start >= 0 && start <= MAX_LENGTH) || !(length > 0 && length <= MAX_LENGTH)) throw new PresetException("This file is not a clip preset.");
+        if (!(start >= 0 && start <= MAX_LENGTH) || !(length > 0 && length <= MAX_LENGTH)) throw new PresetException(I18n.t("This file is not a clip preset."));
         c.addProperty("trackIndex", Math.max(0, Math.min(MAX_TRACK, (int) num(c, "trackIndex", 0))));
         if (isMedia(c)) {
             String media = str(c, "clipName");
@@ -188,8 +198,6 @@ public final class ClipPreset {
         } else if (!c.has("clipName")) {
             c.addProperty("clipName", type);
         }
-        startAtOrigin(c, "valuePosX", "posX");
-        startAtOrigin(c, "valuePosY", "posY");
         return c;
     }
 
@@ -230,7 +238,7 @@ public final class ClipPreset {
     }
 
     private static JsonObject cleanObject(JsonObject o, int depth) throws PresetException {
-        if (depth > 24) throw new PresetException("This file is not a clip preset.");
+        if (depth > 24) throw new PresetException(I18n.t("This file is not a clip preset."));
         JsonObject out = new JsonObject();
         for (Map.Entry<String, JsonElement> e : o.entrySet()) {
             JsonElement v = cleanValue(e.getKey(), e.getValue(), depth);
@@ -254,7 +262,7 @@ public final class ClipPreset {
     }
 
     /** A setting's text (an id, a colour, a font's file name): nothing that could end a quoted argument or name a path outside the project. */
-    static boolean isPlain(String s) {
+    public static boolean isPlain(String s) {
         if (s.length() > 300 || s.contains("..") || s.startsWith("/") || s.startsWith("~")) return false;
         for (int i = 0; i < s.length(); i++) {
             char ch = s.charAt(i);

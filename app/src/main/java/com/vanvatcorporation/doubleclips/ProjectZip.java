@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.File;
@@ -168,19 +170,19 @@ public final class ProjectZip {
 
     /** Walks {@code projectDir} once: every file that goes in, and how many bytes that is. */
     public static Plan plan(File projectDir, boolean excludeTemp, Cancellation cancel) throws IOException {
-        if (projectDir == null || !projectDir.isDirectory()) throw new IOException("The project folder no longer exists.");
+        if (projectDir == null || !projectDir.isDirectory()) throw new IOException(I18n.t("The project folder no longer exists."));
         List<PlannedFile> files = new ArrayList<>();
         long[] total = {0};
         String root = projectDir.getName();
         collect(projectDir, root, "", excludeTemp, files, total, cancel);
-        if (files.isEmpty()) throw new IOException("The project folder is empty.");
+        if (files.isEmpty()) throw new IOException(I18n.t("The project folder is empty."));
         return new Plan(root, files, total[0]);
     }
 
     private static void collect(File dir, String root, String relative, boolean excludeTemp,
                                 List<PlannedFile> out, long[] total, Cancellation cancel) throws IOException {
         String[] names = dir.list();
-        if (names == null) throw new IOException("Couldn't read the project folder: " + dir);
+        if (names == null) throw new IOException(I18n.f("Couldn't read the project folder: %s", dir));
         Arrays.sort(names); // a stable entry order, so two exports of the same project are the same archive
         for (String name : names) {
             if (cancel != null && cancel.isCancelled()) throw new CancelledException();
@@ -414,7 +416,7 @@ public final class ProjectZip {
         long p = position;
         while (buf.hasRemaining()) {
             int n = ch.read(buf, p);
-            if (n < 0) throw new IOException("Unexpected end of the archive");
+            if (n < 0) throw new IOException(I18n.t("Unexpected end of the archive"));
             p += n;
         }
         buf.flip();
@@ -430,7 +432,7 @@ public final class ProjectZip {
      */
     public static ExtractResult extract(InputStream rawIn, Directory directory, long archiveBytes, File destDir,
                                         Listener listener, Cancellation cancel) throws IOException {
-        if (!destDir.isDirectory() && !destDir.mkdirs()) throw new IOException("Couldn't create " + destDir);
+        if (!destDir.isDirectory() && !destDir.mkdirs()) throw new IOException(I18n.f("Couldn't create %s", destDir));
         String destCanonical = destDir.getCanonicalPath();
 
         CountingInputStream counted = new CountingInputStream(rawIn);
@@ -450,15 +452,15 @@ public final class ProjectZip {
                 File target = new File(destDir, rel);
                 // Belt and braces on top of safeRelativePath: whatever it resolves to must stay inside destDir.
                 if (!target.getCanonicalPath().startsWith(destCanonical + File.separator)) {
-                    throw new InvalidArchiveException("The ZIP contains a file outside the project folder: " + entry.getName());
+                    throw new InvalidArchiveException(I18n.f("The ZIP contains a file outside the project folder: %s", entry.getName()));
                 }
                 if (entry.isDirectory()) {
-                    if (!target.isDirectory() && !target.mkdirs()) throw new IOException("Couldn't create " + target);
+                    if (!target.isDirectory() && !target.mkdirs()) throw new IOException(I18n.f("Couldn't create %s", target));
                     zin.closeEntry();
                     continue;
                 }
                 File parent = target.getParentFile();
-                if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new IOException("Couldn't create " + parent);
+                if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new IOException(I18n.f("Couldn't create %s", parent));
                 String name = target.getName();
                 DirectoryEntry info = known ? directory.byName.get(entry.getName()) : null;
                 double weight = info != null ? info.weight() : 1.0;
@@ -502,12 +504,12 @@ public final class ProjectZip {
     static String safeRelativePath(String entryName) throws InvalidArchiveException {
         String name = entryName.replace('\\', '/');
         if (name.startsWith("/") || name.matches("^[A-Za-z]:.*")) {
-            throw new InvalidArchiveException("The ZIP contains an absolute path: " + entryName);
+            throw new InvalidArchiveException(I18n.f("The ZIP contains an absolute path: %s", entryName));
         }
         List<String> parts = new ArrayList<>();
         for (String p : name.split("/")) {
             if (p.isEmpty() || p.equals(".")) continue;
-            if (p.equals("..")) throw new InvalidArchiveException("The ZIP contains a path that leaves the project folder: " + entryName);
+            if (p.equals("..")) throw new InvalidArchiveException(I18n.f("The ZIP contains a path that leaves the project folder: %s", entryName));
             parts.add(p);
         }
         if (parts.isEmpty()) return null;

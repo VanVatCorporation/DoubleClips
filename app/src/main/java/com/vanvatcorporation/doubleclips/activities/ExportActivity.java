@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.activities;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
@@ -141,7 +143,7 @@ public class ExportActivity extends AppCompatActivityImpl {
     private boolean saveTo(File exported, Uri uri) {
         try (java.io.InputStream in = new java.io.FileInputStream(exported);
              java.io.OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
-            if (out == null) throw new java.io.IOException("Can't write to " + uri);
+            if (out == null) throw new java.io.IOException(I18n.f("Can't write to %s", uri));
             byte[] buffer = new byte[256 * 1024];
             for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
             return true;
@@ -296,12 +298,12 @@ public class ExportActivity extends AppCompatActivityImpl {
         @Override
         public void run() {
             if (FFmpegEdit.queue.currentRenderQueue == null) return;
-            statusText.setText(FFmpegEdit.queue.currentRenderQueue.taskName);
+            statusText.setText(I18n.loose(FFmpegEdit.queue.currentRenderQueue.taskName));
 
             globalStatusBar.setMax(FFmpegEdit.queue.totalQueue);
             globalStatusBar.setProgress(FFmpegEdit.queue.queueDone);
 
-            globalStatusText.setText("Running tasks: " + "(" + FFmpegEdit.queue.queueDone + "/" + FFmpegEdit.queue.totalQueue + ")");
+            globalStatusText.setText(I18n.f("Running tasks: (%d/%d)", FFmpegEdit.queue.queueDone, FFmpegEdit.queue.totalQueue));
 
             if (!FFmpegEdit.queue.isRunning) {
                 isLogUpdateRunning = false;
@@ -615,15 +617,15 @@ public class ExportActivity extends AppCompatActivityImpl {
                                     final String percentStr = String.format(java.util.Locale.US, "%.1f", progress);
                                     statusText.setText(
                                             new StringBuilder()
-                                                    .append(FFmpegEdit.queue.currentRenderQueue.taskName)
+                                                    .append(I18n.loose(FFmpegEdit.queue.currentRenderQueue.taskName))
                                                     .append("...")
                                                     .append(" (")
                                                     .append(statistics.getVideoFrameNumber())
                                                     .append("/")
                                                     .append(totalFrames)
-                                                    .append(" frames - ")
+                                                    .append(" ").append(I18n.t("frames")).append(" - ")
                                                     .append(fpsStr)
-                                                    .append(" frames per second)")
+                                                    .append(" ").append(I18n.t("frames per second")).append(")")
                                                     .append(" (")
                                                     .append(percentStr)
                                                     .append("%)")
@@ -670,9 +672,9 @@ public class ExportActivity extends AppCompatActivityImpl {
                 exportClip(exportAsTemplate);
                 return;
             }
-            StringBuilder gapMessage = new StringBuilder("FFmpeg export can't reproduce these:\n");
-            for (String gap : animationGaps) gapMessage.append("\n  \u2022 ").append(gap);
-            gapMessage.append("\n\nSwitch the render engine to OpenGL to get them, or continue and they will be left out of this export.");
+            StringBuilder gapMessage = new StringBuilder(I18n.t("FFmpeg export can't reproduce these:") + "\n");
+            for (String gap : animationGaps) gapMessage.append("\n  \u2022 ").append(I18n.loose(gap));
+            gapMessage.append("\n\n" + I18n.t("Switch the render engine to OpenGL to get them, or continue and they will be left out of this export."));
             new AlertDialog.Builder(this)
                     .setTitle(R.string.some_effects_are_not_available)
                     .setMessage(gapMessage.toString())
@@ -688,9 +690,9 @@ public class ExportActivity extends AppCompatActivityImpl {
             return;
         }
 
-        StringBuilder message = new StringBuilder("OpenGL export can't reproduce these yet:\n");
-        for (String feature : unsupported) message.append("\n  \u2022 ").append(feature);
-        message.append("\n\nUse FFmpeg to get them all, or continue with OpenGL and they will be left out of this export.");
+        StringBuilder message = new StringBuilder(I18n.t("OpenGL export can't reproduce these yet:") + "\n");
+        for (String feature : unsupported) message.append("\n  \u2022 ").append(I18n.loose(feature));
+        message.append("\n\n").append(I18n.t("Use FFmpeg to get them all, or continue with OpenGL and they will be left out of this export."));
 
         new AlertDialog.Builder(this)
                 .setTitle(R.string.opengl_export_not_complete_yet)
@@ -928,7 +930,7 @@ public class ExportActivity extends AppCompatActivityImpl {
                                 ReverseProcessor.build(source, copy, p -> {
                                     setTaskProgress((int) (p * 100));
                                     final String percent = String.format(java.util.Locale.US, "%.1f", p * 100);
-                                    statusText.post(() -> statusText.setText("Reversing Clip (" + shown + "/" + total + ")... (" + percent + "%)"));
+                                    statusText.post(() -> statusText.setText(I18n.f("Reversing Clip (%d/%d)... (%s%%)", shown, total, percent)));
                                 }, () -> reverseCancelled);
                                 for (EditingActivity.Clip clip : entry.getValue()) reversedClipPaths.put(clip, copy.getPath());
                             }
@@ -1050,15 +1052,15 @@ public class ExportActivity extends AppCompatActivityImpl {
                                         final String percentStr = String.format(java.util.Locale.US, "%.1f", percent);
                                         statusText.post(() -> statusText.setText(
                                                 new StringBuilder()
-                                                        .append(FFmpegEdit.queue.currentRenderQueue.taskName)
+                                                        .append(I18n.loose(FFmpegEdit.queue.currentRenderQueue.taskName))
                                                         .append("...")
                                                         .append(" (")
                                                         .append(frameIndex)
                                                         .append("/")
                                                         .append(totalFrames)
-                                                        .append(" frames - ")
+                                                        .append(" ").append(I18n.t("frames")).append(" - ")
                                                         .append(fpsStr)
-                                                        .append(" frames per second)")
+                                                        .append(" ").append(I18n.t("frames per second")).append(")")
                                                         .append(" (")
                                                         .append(percentStr)
                                                         .append("%)")
@@ -1180,7 +1182,7 @@ public class ExportActivity extends AppCompatActivityImpl {
                 public void onProgress(int current, int total) {
                     if (System.currentTimeMillis() - lastLogTime > 1000) {
                         runOnUiThread(() -> {
-                            String msg = "Rendering 3D Scene '" + sceneClip.getClipName() + "': " + current + "/" + total + " frames";
+                            String msg = I18n.f("Rendering 3D Scene '%s': %d/%d frames", sceneClip.getClipName(), current, total);
                             if (logCheckbox.isChecked()) {
                                 logText.append("\n" + msg);
                                 if (scrollLockCheckbox.isChecked()) logScroll.fullScroll(View.FOCUS_DOWN);
@@ -1237,7 +1239,7 @@ public class ExportActivity extends AppCompatActivityImpl {
         intent.putExtra(Intent.EXTRA_TITLE, "export." + format.ext);
 
         if(!exportAsTemplate)
-            filePickerLauncher.launch(Intent.createChooser(intent, "Select Export"));
+            filePickerLauncher.launch(Intent.createChooser(intent, I18n.t("Select Export")));
         else {
             // A template is the timeline plus its resources (iOS's format): package it first, so a project that can't be a
             // template (nothing for a user to replace) is refused before anything else happens.
@@ -1523,7 +1525,7 @@ public class ExportActivity extends AppCompatActivityImpl {
                     } else {
                         LoggingManager.LogToToast(context, "Server returned non-OK status: " + response.code());
                         if (callback != null) {
-                            callback.onResult(false, "Server returned non-OK status: " + response.code());
+                            callback.onResult(false, I18n.f("Server returned non-OK status: %s", response.code()));
                         }
                     }
                 }

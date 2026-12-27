@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.activities.editing;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
@@ -490,7 +492,7 @@ public class ClipEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         diamond.setId(View.generateViewId());
         diamond.setScaleType(ImageView.ScaleType.FIT_CENTER);
         diamond.setPadding(dp(5), dp(5), dp(5), dp(5));
-        diamond.setContentDescription("Keyframe " + type.displayName());
+        diamond.setContentDescription(I18n.f("Keyframe %s", I18n.t(type.displayName())));
         diamond.setOnClickListener(v -> {
             if (keyDiamondListener != null) keyDiamondListener.onKeyDiamond(type);
         });
@@ -548,7 +550,7 @@ public class ClipEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
 
         TextView text = new TextView(getContext());
         text.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        text.setText(String.format(Locale.US, "Keyframe | %.2fs | %s", keyframe.getLocalTime(), keyframe.channelSummary()));
+        text.setText(I18n.f("Keyframe | %.2fs | %s", keyframe.getLocalTime(), keyframe.channelSummary()));
         text.setOnClickListener(v -> {
             text.setBackgroundColor(getResources().getColor(R.color.colorHighlightedButton, null));
             onClickKeyframe.run();

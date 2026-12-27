@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -36,6 +38,7 @@ import java.util.regex.Pattern;
  *   "transitions":    [ { transition style file, see TransitionStyleLoader }, ... ], // up to 32
  *   "textAnimations": [ {
  *       "id": "wave-letters", "name": "Wave Letters",          // id as above
+ *       "names": { "vi": "Chữ gợn sóng" },            // optional, the name in other languages (StyleNames)
  *       "look":  { "colorHex": "#FFD60A", "outlineWidth": 3, "outlineColorHex": "#000000" },   // optional
  *       "unit":  "character",           // none (default) | character | word | line
  *       "stagger": 0.6,                 // 0 .. 0.95: how much of the animation window the units are spread over
@@ -75,6 +78,12 @@ public final class SharedPackage {
     /** A text look + per-unit animation that came in a package. Same fields on every platform. */
     public static final class TextAnimation {
         public final String id, name, author;
+        /** The name in other languages (StyleNames). */
+        Map<String, String> names = Collections.emptyMap();
+
+        /** The name in the app's language when its file has it. */
+        public String title() { return StyleNames.pick(names, name); }
+
         /** "#RRGGBB" or "#RRGGBBAA"; null = leave the clip's own. */
         public final String colorHex, outlineColorHex;
         /** Negative = leave the clip's own. */
@@ -143,7 +152,7 @@ public final class SharedPackage {
         List<TextAnimation> out = new ArrayList<>();
         for (TextAnimation t : TEXT.values()) if (!t.id.startsWith("~")) out.add(t);
         Collections.sort(out, new Comparator<TextAnimation>() {
-            @Override public int compare(TextAnimation a, TextAnimation b) { return a.name.compareToIgnoreCase(b.name); }
+            @Override public int compare(TextAnimation a, TextAnimation b) { return a.title().compareToIgnoreCase(b.title()); }
         });
         return out;
     }
@@ -155,6 +164,7 @@ public final class SharedPackage {
     static TextAnimation putDraft(TextAnimation t, String inId, String outId, String loopId) {
         TextAnimation draft = new TextAnimation(DRAFT_TEXT, t.name, t.author, t.colorHex, t.outlineWidth, t.outlineColorHex, t.unit, t.stagger, t.order,
                 t.echoes, t.echoGap, t.echoFade, inId, outId, loopId);
+        draft.names = t.names;
         TEXT.put(DRAFT_TEXT, draft);
         return draft;
     }
@@ -199,7 +209,7 @@ public final class SharedPackage {
     public static Info install(String json, File dir) throws ClipAnimationLoader.FormatException {
         String packageId = peekId(json);
         Parsed p = parse(json, ownedBy(packageId, dir));
-        if (!dir.isDirectory() && !dir.mkdirs()) throw new ClipAnimationLoader.FormatException("Couldn't create the packages folder.");
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new ClipAnimationLoader.FormatException(I18n.t("Couldn't create the packages folder."));
         File target = new File(dir, packageId + ".json");
         File part = new File(dir, packageId + ".json.part");
         try {
@@ -208,7 +218,7 @@ public final class SharedPackage {
         } catch (IOException e) {
             //noinspection ResultOfMethodCallIgnored
             part.delete();
-            throw new ClipAnimationLoader.FormatException("Couldn't install the package: " + e.getMessage());
+            throw new ClipAnimationLoader.FormatException(I18n.f("Couldn't install the package: %s", e.getMessage()));
         }
         register(p, json);
         return p.info;
@@ -346,8 +356,8 @@ public final class SharedPackage {
         }
         Parsed p = new Parsed();
         p.info = header(top);
-        if (p.info.itemCount() == 0) throw new ClipAnimationLoader.FormatException("The package holds nothing.");
-        if (p.info.itemCount() > MAX_ITEMS) throw new ClipAnimationLoader.FormatException("The package holds more than " + MAX_ITEMS + " items.");
+        if (p.info.itemCount() == 0) throw new ClipAnimationLoader.FormatException(I18n.t("The package holds nothing."));
+        if (p.info.itemCount() > MAX_ITEMS) throw new ClipAnimationLoader.FormatException(I18n.f("The package holds more than %s items.", MAX_ITEMS));
 
         Map<String, ClipAnimation> mine = new LinkedHashMap<>();
         List<Map<String, Object>> animations = section(top, "animations");
@@ -392,7 +402,7 @@ public final class SharedPackage {
     }
 
     static TextAnimation parseText(Map<String, Object> m, String path, Map<String, ClipAnimation> mine) throws ClipAnimationLoader.FormatException {
-        ClipAnimationLoader.allowKeys(m, path, "id", "name", "author", "look", "unit", "stagger", "order", "echoes", "echoGap", "echoFade", "in", "out", "loop");
+        ClipAnimationLoader.allowKeys(m, path, "id", "name", "names", "author", "look", "unit", "stagger", "order", "echoes", "echoGap", "echoFade", "in", "out", "loop");
         String id = ClipAnimationLoader.reqString(m, "id", path, 64);
         if (!ID.matcher(id).matches()) throw new ClipAnimationLoader.FormatException(path + ".id: use a-z, 0-9, '-' and '_' (1 to 64 characters)");
         String name = ClipAnimationLoader.reqString(m, "name", path, 64);
@@ -426,8 +436,10 @@ public final class SharedPackage {
         String in = animationRef(m, "in", ClipAnimation.Direction.IN, path, mine);
         String out = animationRef(m, "out", ClipAnimation.Direction.OUT, path, mine);
         String loop = animationRef(m, "loop", ClipAnimation.Direction.LOOP, path, mine);
-        return new TextAnimation(id, name.trim(), author, color, outlineWidth, outlineColor, unit, (float) stagger, order,
+        TextAnimation made = new TextAnimation(id, name.trim(), author, color, outlineWidth, outlineColor, unit, (float) stagger, order,
                 (int) echoes, (float) echoGap, (float) echoFade, in, out, loop);
+        made.names = StyleNames.read(m, "names", path, 64);
+        return made;
     }
 
     private static double ranged(Map<String, Object> m, String key, String path, double otherwise, double min, double max) throws ClipAnimationLoader.FormatException {

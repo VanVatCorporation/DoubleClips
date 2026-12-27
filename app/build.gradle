@@ -11,8 +11,8 @@ android {
         applicationId "com.vanvatcorporation.doubleclips"
         minSdk 24
         targetSdk 37
-        versionCode 35
-        versionName "12.12.2026-build-1-v1.7.0"
+        versionCode 36
+        versionName "27.12.2026-build-1-v1.8.0"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 

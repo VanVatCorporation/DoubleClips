@@ -1,5 +1,7 @@
 package com.vanvatcorporation.drivekit;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -20,7 +22,7 @@ public final class HttpPayClient implements PayClient {
 
     @Override public PlanList storePlans() throws DriveException {
         PlanList l = call(new Request.Builder().url(BASE + "/store/plans"), PlanList.class);
-        if (l.plans == null) throw new DriveException(200, null, "Unexpected server answer");
+        if (l.plans == null) throw new DriveException(200, null, I18n.t("Unexpected server answer"));
         return l;
     }
 
@@ -36,7 +38,7 @@ public final class HttpPayClient implements PayClient {
 
     private StoreState state(Request.Builder b) throws DriveException {
         StoreState s = call(b, StoreState.class);
-        if (s.state == null) throw new DriveException(200, null, "Unexpected server answer");
+        if (s.state == null) throw new DriveException(200, null, I18n.t("Unexpected server answer"));
         return s;
     }
 
@@ -51,15 +53,15 @@ public final class HttpPayClient implements PayClient {
                 if (r.code() == 401) auth.onUnauthorized();
                 String code = null;
                 try { code = JsonParser.parseString(body).getAsJsonObject().get("error").getAsString(); } catch (Exception ignored) { }
-                throw new DriveException(r.code(), code, "Request failed (" + r.code() + ")");
+                throw new DriveException(r.code(), code, I18n.f("Request failed (%s)", r.code()));
             }
             T result = new Gson().fromJson(body, type);
-            if (result == null) throw new DriveException(r.code(), null, "Unexpected server answer");
+            if (result == null) throw new DriveException(r.code(), null, I18n.t("Unexpected server answer"));
             return result;
         } catch (DriveException e) {
             throw e;
         } catch (IOException | RuntimeException e) {
-            throw new DriveException("Network error: " + e.getMessage(), e);
+            throw new DriveException(I18n.f("Network error: %s", e.getMessage()), e);
         }
     }
 }

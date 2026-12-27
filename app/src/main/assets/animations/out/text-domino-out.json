@@ -1,1 +1,1 @@
-{"schema":1,"id":"text-domino-out","name":"Dominoes","direction":"out","defaultDuration":0.9,"mirrorOf":"text-domino-in"}
+{"schema":1,"id":"text-domino-out","name":"Dominoes","names":{"vi":"Domino"},"direction":"out","defaultDuration":0.9,"mirrorOf":"text-domino-in"}

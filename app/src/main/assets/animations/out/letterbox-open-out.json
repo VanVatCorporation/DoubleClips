@@ -1,1 +1,1 @@
-{"schema":1,"id":"letterbox-open-out","name":"Letterbox Close","description":"Letterbox Open, played backwards.","direction":"out","defaultDuration":0.9,"mirrorOf":"letterbox-open-in"}
+{"schema":1,"id":"letterbox-open-out","name":"Letterbox Close","names":{"vi":"Khép viền phim"},"description":"Letterbox Open, played backwards.","direction":"out","defaultDuration":0.9,"mirrorOf":"letterbox-open-in"}

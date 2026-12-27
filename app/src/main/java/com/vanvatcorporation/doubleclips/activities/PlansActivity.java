@@ -20,6 +20,7 @@ import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.color.MaterialColors;
 import com.vanvatcorporation.doubleclips.R;
+import com.vanvatcorporation.doubleclips.billing.PlanLogo;
 import com.vanvatcorporation.doubleclips.billing.PlanRules;
 import com.vanvatcorporation.doubleclips.billing.PlanStore;
 import com.vanvatcorporation.doubleclips.dynamiclibs.auth.OpenEditzTerms;
@@ -104,10 +105,10 @@ public class PlansActivity extends AppCompatActivityImpl implements PlanStore.Li
         root.removeAllViews();
         header();
         if (store.notice != null) {
-            LinearLayout box = card(false);
+            LinearLayout box = card(null, false);
             text(box, store.notice, 14, false);
         }
-        status(card(false), s);
+        status(statusCard(s), s);
 
         period();
         int free = store.freeMonths();
@@ -152,8 +153,9 @@ public class PlansActivity extends AppCompatActivityImpl implements PlanStore.Li
         boolean waiting = store.purchasePending() || PlanRules.waiting(s);
         if (waiting) text(box, getString(R.string.plans_pending), 15, true);
         if (PlanRules.entitled(s)) {
-            String name = name(s.plan);
-            text(box, s.interval == null ? name : name + " · " + getString("YEAR".equals(s.interval) ? R.string.plans_yearly : R.string.plans_monthly), 18, true);
+            text(box, getString(R.string.plans_current), 13, false);
+            logo(box, s.plan, name(s.plan), 26);
+            if (s.interval != null) text(box, getString("YEAR".equals(s.interval) ? R.string.plans_yearly : R.string.plans_monthly), 15, true);
             if ("GRACE".equals(s.state)) text(box, getString(R.string.plans_grace), 14, false);
             else if (s.periodEnd != null) text(box, getString(s.autoRenew ? R.string.plans_renews : R.string.plans_ends, store.date(s.periodEnd)), 14, false);
         } else if (!waiting && !"plan_managed".equals(s.reason)) {
@@ -195,9 +197,21 @@ public class PlansActivity extends AppCompatActivityImpl implements PlanStore.Li
     private void tier(PayClient.Plan plan, PayClient.StoreState s) {
         PlanRules.Action action = store.action(plan.key, yearly);
         PlanStore.Offer offer = store.offer(plan.key, yearly);
-        LinearLayout box = card(action == PlanRules.Action.CURRENT);
-        text(box, plan.name, 18, true);
-        if (offer != null) text(box, getString(yearly ? R.string.plans_per_year : R.string.plans_per_month, offer.price), 16, false);
+        boolean current = action == PlanRules.Action.CURRENT;
+        int tone = PlanLogo.tone(this, plan.key);
+        LinearLayout box = card(plan.key, current);
+        LinearLayout top = new LinearLayout(this);
+        box.addView(top);
+        logo(top, plan.key, plan.name, 22);
+        if (current) {
+            top.addView(new android.widget.Space(this), new LinearLayout.LayoutParams(0, 1, 1));
+            TextView badge = text(top, getString(R.string.plans_current), 12, true);
+            badge.setTextColor(tone);
+            badge.setPadding(dp(10), dp(4), dp(10), dp(4));
+            badge.setBackground(rounded(androidx.core.graphics.ColorUtils.setAlphaComponent(tone, 36), 20));
+        }
+        if (PlanLogo.about(plan.key) != 0) text(box, getString(PlanLogo.about(plan.key)), 14, false);
+        if (offer != null) text(box, getString(yearly ? R.string.plans_per_year : R.string.plans_per_month, offer.price), 20, true);
         if (plan.storageBytes > 0) {
             row(box, R.string.plans_limit_storage, Quota.bytes(plan.storageBytes));
             row(box, R.string.plans_limit_file, Quota.bytes(plan.maxFileBytes));
@@ -205,12 +219,15 @@ public class PlansActivity extends AppCompatActivityImpl implements PlanStore.Li
             row(box, R.string.plans_limit_download, Quota.bytes(plan.downloadBytesPerDay));
             row(box, R.string.plans_limit_compute, Quota.credits(plan.computeCreditsPerDay));
         }
-        if (action == PlanRules.Action.CURRENT) { text(box, getString(R.string.plans_current), 14, true); return; }
-        if (action == PlanRules.Action.NONE || offer == null) return;
+        if (current || action == PlanRules.Action.NONE || offer == null) return;
         if (PlanRules.deferred(action) && s.periodEnd != null) text(box, getString(R.string.plans_starts_on, store.date(s.periodEnd)), 13, false);
         int label = action == PlanRules.Action.UPGRADE ? R.string.plans_upgrade : action == PlanRules.Action.DOWNGRADE ? R.string.plans_downgrade
                 : action == PlanRules.Action.TO_YEARLY ? R.string.plans_to_yearly : action == PlanRules.Action.TO_MONTHLY ? R.string.plans_to_monthly : R.string.plans_subscribe;
-        button(box, getString(label), true, () -> store.buy(this, plan.key, yearly)).setEnabled(!store.busy);
+        MaterialButton buy = button(box, getString(label), true, () -> store.buy(this, plan.key, yearly));
+        buy.setBackgroundTintList(android.content.res.ColorStateList.valueOf(tone));
+        buy.setTextColor(PlanLogo.onTone(this));
+        buy.setEnabled(!store.busy);
+        buy.setAlpha(store.busy ? .5f : 1);
     }
 
     /** The tiers that are sold. Without the server's list the names alone, so what Play sells still shows. */
@@ -242,14 +259,41 @@ public class PlansActivity extends AppCompatActivityImpl implements PlanStore.Li
         return l;
     }
 
-    private LinearLayout card(boolean outlined) {
+    private void logo(LinearLayout into, String key, String name, int sp) {
+        PlanLogo l = new PlanLogo(this);
+        l.set(key, name, sp);
+        into.addView(l, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+    }
+
+    private android.graphics.drawable.GradientDrawable rounded(int color, int radius) {
+        android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp(radius));
+        return d;
+    }
+
+    /** The plan the account has, on a glow of its colour. */
+    private LinearLayout statusCard(PayClient.StoreState s) {
+        LinearLayout box = card(null, false);
+        if (s == null || !PlanRules.entitled(s)) return box;
+        int surface = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceContainerLow, 0);
+        android.graphics.drawable.GradientDrawable glow = new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{PlanLogo.tint(this, s.plan, surface, .24f), surface});
+        glow.setCornerRadius(dp(16));
+        box.setBackground(glow);
+        return box;
+    }
+
+    /** {@code plan} null = a card about none of them. */
+    private LinearLayout card(String plan, boolean outlined) {
         MaterialCardView card = new MaterialCardView(this);
         card.setRadius(dp(16));
         card.setContentPadding(0, 0, 0, 0);
         card.setCardElevation(0);
-        card.setCardBackgroundColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceContainerLow, 0));
+        int surface = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceContainerLow, 0);
+        card.setCardBackgroundColor(plan == null ? surface : PlanLogo.tint(this, plan, surface, "business".equals(plan) ? .14f : .06f));
         card.setStrokeWidth(outlined ? dp(2) : 0);
-        card.setStrokeColor(MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary, 0));
+        if (plan != null) card.setStrokeColor(PlanLogo.tone(this, plan));
         LinearLayout inside = column();
         inside.setPadding(dp(16), dp(12), dp(16), dp(12));
         card.addView(inside);

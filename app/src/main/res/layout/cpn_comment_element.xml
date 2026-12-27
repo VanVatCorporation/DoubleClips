@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -48,7 +49,7 @@
         android:textSize="12sp"
         android:textStyle="bold"
         android:textColor="@color/colorPrimaryButton"
-        android:text="\@viet2007ht" />
+        tools:text="\@viet2007ht" />
     <TextView
         android:id="@+id/commentDate"
         android:layout_width="wrap_content"
@@ -65,7 +66,7 @@
         android:textSize="12sp"
         android:textStyle="italic"
         android:textColor="@color/colorPrimaryButton"
-        android:text="23w ago" />
+        tools:text="23w ago" />
 
     <ImageButton
         android:id="@+id/moreButton"
@@ -94,7 +95,7 @@
         android:layout_below="@id/commenterAvatar"
         android:layout_toStartOf="@id/moreButton"
         android:textColor="@color/colorPrimaryButton"
-        android:text="Lorem itsumef dfskdjfnksjdgnksdjfksjfksdjajknfksdjfnksjdnfksdn\n\n\n\n\n\nfkjsndfkjsdnfksjdnfksjdnfksjdnfksjdnfksjdfnjk" />
+        tools:text="Lorem itsumef dfskdjfnksjdgnksdjfksjfksdjajknfksdjfnksjdnfksdn\n\n\n\n\n\nfkjsndfkjsdnfksjdnfksjdnfksjdnfksjdnfksjdfnjk" />
 
     <RelativeLayout
         android:id="@+id/heartArea"

@@ -1,1 +1,1 @@
-{"schema":1,"id":"text-flicker","name":"Neon Flicker","unit":"character","stagger":0.5,"order":"random","in":"text-blink-in","out":"text-blink-out"}
+{"schema":1,"id":"text-flicker","name":"Neon Flicker","names":{"vi":"Neon chập chờn"},"unit":"character","stagger":0.5,"order":"random","in":"text-blink-in","out":"text-blink-out"}

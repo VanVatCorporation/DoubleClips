@@ -2,6 +2,7 @@
  "schema": 1,
  "id": "custom_fake-glass-shatter",
  "name": "Fake Glass Shatter",
+ "names": {"vi": "Kính vỡ"},
  "description": "B appears in scattered square shards over A while both drift slightly (mask: noise).",
  "defaultDuration": 0.9,
  "mode": "mask",

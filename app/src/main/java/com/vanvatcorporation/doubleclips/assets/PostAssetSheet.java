@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.assets;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
@@ -290,7 +292,7 @@ public class PostAssetSheet extends BottomSheetDialogFragment {
             try {
                 String name = displayName(context, uri);
                 File dir = new File(context.getCacheDir(), "asset-post");
-                if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Couldn't make a temporary folder.");
+                if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException(I18n.t("Couldn't make a temporary folder."));
                 File copy = new File(dir, name.replaceAll("[\\\\/:*?\"<>|]", "_"));
                 try (InputStream in = context.getContentResolver().openInputStream(uri); OutputStream out = new FileOutputStream(copy)) {
                     if (in == null) throw new IOException(getString(R.string.assets_post_cant_read));
@@ -396,7 +398,7 @@ public class PostAssetSheet extends BottomSheetDialogFragment {
     private void uploadTree(Context context, OpenEditzClient openEditz, Uri tree, String parentId, Models.Node target,
                             int[] done, int total) throws IOException {
         File dir = new File(context.getCacheDir(), "asset-post");
-        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Couldn't make a temporary folder.");
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException(I18n.t("Couldn't make a temporary folder."));
         for (Doc d : childrenOf(context, tree, parentId)) {
             if (d.isDir()) {
                 if (countUploadable(context, tree, d.id, 0) == 0) continue;   // no empty folders on the server
@@ -644,7 +646,7 @@ public class PostAssetSheet extends BottomSheetDialogFragment {
             } catch (Exception e) {
                 onUi(() -> {
                     setWorking(false, null);
-                    if (Quota.isQuotaLimit(e)) QuotaUi.blocked(requireContext(), "Limit reached", describe(e));
+                    if (Quota.isQuotaLimit(e)) QuotaUi.blocked(requireContext(), I18n.t("Limit reached"), describe(e));
                     // the server names no kind it doesn't know: a server older than "folder" answers like this
                     else if (postedKind.isFolder() && "Unknown kind.".equals(describe(e))) showError(getString(R.string.assets_post_server_old));
                     else showError(describe(e));

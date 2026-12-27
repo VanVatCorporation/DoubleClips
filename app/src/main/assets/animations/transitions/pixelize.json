@@ -2,6 +2,7 @@
  "schema": 1,
  "id": "pixelize",
  "name": "Pixelize",
+ "names": {"vi": "Điểm ảnh hóa"},
  "description": "A breaks into growing square blocks, hard cut at the middle, then B's blocks shrink back to sharp (like xfade pixelize).",
  "defaultDuration": 0.8,
  "cut": 0.5,

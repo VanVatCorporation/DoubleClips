@@ -2,6 +2,7 @@
  "schema": 1,
  "id": "fadewhite",
  "name": "Fade White",
+ "names": {"vi": "Mờ dần sang trắng"},
  "description": "A washes out to white in the first half, B comes in from white in the second (hard cut at the middle).",
  "defaultDuration": 0.5,
  "cut": 0.5,

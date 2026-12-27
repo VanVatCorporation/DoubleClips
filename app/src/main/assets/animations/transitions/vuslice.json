@@ -2,6 +2,7 @@
  "schema": 1,
  "id": "vuslice",
  "name": "Vertical Up Slice",
+ "names": {"vi": "Cắt dọc lên trên"},
  "description": "Ten horizontal strips; in each B grows upward from the bottom (mask: slices).",
  "defaultDuration": 0.5,
  "mode": "mask",

@@ -1,1 +1,1 @@
-{"schema":1,"id":"text-dominoes","name":"Dominoes","unit":"character","stagger":0.7,"order":"forward","in":"text-domino-in","out":"text-domino-out"}
+{"schema":1,"id":"text-dominoes","name":"Dominoes","names":{"vi":"Domino"},"unit":"character","stagger":0.7,"order":"forward","in":"text-domino-in","out":"text-domino-out"}

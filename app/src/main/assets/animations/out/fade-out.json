@@ -2,6 +2,7 @@
   "schema": 1,
   "id": "fade-out",
   "name": "Fade Out",
+  "names": {"vi": "Mờ dần"},
   "description": "Fades to transparent.",
   "direction": "out",
   "defaultDuration": 0.5,

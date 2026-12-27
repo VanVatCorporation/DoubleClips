@@ -1,1 +1,1 @@
-{"schema":1,"id":"loop-ripple","name":"Ripple","unit":"none","stagger":0,"order":"forward","loop":"text-ripple-loop"}
+{"schema":1,"id":"loop-ripple","name":"Ripple","names":{"vi":"Gợn sóng"},"unit":"none","stagger":0,"order":"forward","loop":"text-ripple-loop"}

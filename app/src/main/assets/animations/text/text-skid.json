@@ -1,1 +1,1 @@
-{"schema":1,"id":"text-skid","name":"Skid Words","unit":"word","stagger":0.6,"order":"forward","in":"text-skid-in","out":"text-skid-out"}
+{"schema":1,"id":"text-skid","name":"Skid Words","names":{"vi":"Từ trượt phanh"},"unit":"word","stagger":0.6,"order":"forward","in":"text-skid-in","out":"text-skid-out"}

@@ -1,5 +1,6 @@
 package com.vanvatcorporation.doubleclips;
 
+import java.util.Map;
 import java.util.Collections;
 import java.util.List;
 
@@ -19,6 +20,9 @@ public final class EffectStyle {
 
     private final String id;
     private final String name;
+    /** What it is called in other languages (StyleNames); set by the loader. */
+    Map<String, String> names = Collections.emptyMap();
+    Map<String, String> intensityLabels = Collections.emptyMap();
     private final String description;
     private final String author;
     private final String intensityLabel;
@@ -48,12 +52,13 @@ public final class EffectStyle {
 
     /** The style key an effect clip stores (lower case, [a-z0-9_-]). */
     public String getId() { return id; }
-    public String getName() { return name; }
+    /** In the app's language when its file has it. */
+    public String getName() { return StyleNames.pick(names, name); }
     /** May be null. */
     public String getDescription() { return description; }
     public String getAuthor() { return author; }
     /** What the strength slider means ("Strength", "Turns", "Zoom speed"...), or null when there is nothing to scale. */
-    public String getIntensityLabel() { return intensityLabel; }
+    public String getIntensityLabel() { return intensityLabel == null ? null : StyleNames.pick(intensityLabels, intensityLabel); }
     public boolean hasIntensity() { return intensityLabel != null; }
     public float getIntensityMin() { return intensityMin; }
     public float getIntensityMax() { return intensityMax; }

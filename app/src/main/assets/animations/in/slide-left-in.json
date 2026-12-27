@@ -2,6 +2,7 @@
   "schema": 1,
   "id": "slide-left-in",
   "name": "Slide From Right",
+  "names": {"vi": "Trượt từ phải"},
   "description": "Slides in from the right while fading in.",
   "direction": "in",
   "defaultDuration": 0.5,

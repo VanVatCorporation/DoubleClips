@@ -2,6 +2,7 @@
   "schema": 1,
   "id": "four-screens",
   "name": "Four Screens",
+  "names": {"vi": "Bốn màn hình"},
   "description": "Splits the frame into a 2×2 grid of four copies of the same clip.",
   "filters": [
     {

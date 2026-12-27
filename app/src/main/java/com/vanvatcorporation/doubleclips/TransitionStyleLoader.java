@@ -16,6 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   "schema": 1,
  *   "id": "glitchblur",              // [a-z0-9_-]{1,64}: the style key a transition stores
  *   "name": "Glitch Blur",
+ *   "names": { "vi": "Nhiễu mờ" },    // optional, the name in other languages (StyleNames)
  *   "description": "...",            // optional, 256 characters at most
  *   "author": "...",                 // optional
  *   "defaultDuration": 1.1,          // optional, seconds, (0, 30]; default 0.5
@@ -102,7 +103,7 @@ public final class TransitionStyleLoader {
     // ---- parse + validate --------------------------------------------------------------
 
     private static final String[] TOP_KEYS = {
-            "schema", "id", "name", "description", "author", "defaultDuration", "cut", "mode", "referenceFrames", "from", "to", "mask", "top"
+            "schema", "id", "name", "names", "description", "author", "defaultDuration", "cut", "mode", "referenceFrames", "from", "to", "mask", "top"
     };
 
     private static TransitionStyle parseInternal(String json) throws ClipAnimationLoader.FormatException {
@@ -174,7 +175,9 @@ public final class TransitionStyleLoader {
         boolean sidesOptional = mode == TransitionStyle.Mode.MASK || mode == TransitionStyle.Mode.CROP;
         ClipAnimation from = side(top, "from", ClipAnimation.Direction.OUT, id, name, (float) duration, referenceFrames, sidesOptional);
         ClipAnimation to = side(top, "to", ClipAnimation.Direction.IN, id, name, (float) duration, referenceFrames, sidesOptional);
-        return new TransitionStyle(id, name, description, author, (float) duration, cut, from, to, mode, mask, fromOnTop);
+        TransitionStyle made = new TransitionStyle(id, name, description, author, (float) duration, cut, from, to, mode, mask, fromOnTop);
+        made.names = StyleNames.read(top, "names", "$", MAX_NAME_CHARS);
+        return made;
     }
 
     private static ClipAnimation side(Map<String, Object> top, String key, ClipAnimation.Direction direction,

@@ -219,7 +219,7 @@
             <com.vanvatcorporation.doubleclips.impl.SectionView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:sectionTitle="Manage">
+                app:sectionTitle="@string/section_title_manage">
 
                 <!-- Community assets (videos, images, audio, fonts, effects, packs) from the Assets list -->
                 <com.google.android.material.button.MaterialButton

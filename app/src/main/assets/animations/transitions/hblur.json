@@ -2,6 +2,7 @@
  "schema": 1,
  "id": "hblur",
  "name": "Horizontal Blur",
+ "names": {"vi": "Mờ ngang"},
  "description": "A smears sideways into a streaked blur, cut at the middle, B comes out of the same blur (like xfade hblur).",
  "defaultDuration": 0.8,
  "cut": 0.5,

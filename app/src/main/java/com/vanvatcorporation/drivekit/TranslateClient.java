@@ -1,5 +1,7 @@
 package com.vanvatcorporation.drivekit;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -122,7 +124,7 @@ public final class TranslateClient {
         }
         JsonObject usage = DriveJson.obj(o, "usage");
         if (usage != null) r.chargedCredits = DriveJson.dbl(usage, "chargedCredits", 0);
-        if (r.items.size() != texts.size()) throw new DriveException(200, "bad_answer", "The server's answer is not what was expected.");
+        if (r.items.size() != texts.size()) throw new DriveException(200, "bad_answer", I18n.t("The server's answer is not what was expected."));
         return r;
     }
 
@@ -130,7 +132,7 @@ public final class TranslateClient {
 
     private Request.Builder request(String path) throws DriveException {
         String t = token.get();
-        if (t == null || t.isEmpty()) throw new DriveException(401, "no_session", "You are not signed in.");
+        if (t == null || t.isEmpty()) throw new DriveException(401, "no_session", I18n.t("You are not signed in."));
         return new Request.Builder().url(base + path).header("Authorization", "Bearer " + t);
     }
 
@@ -144,9 +146,9 @@ public final class TranslateClient {
         }
         if (status[0] >= 200 && status[0] < 300) return body;
 
-        String message = status[0] == 401 ? "Your session expired. Please sign in again."
-                : status[0] == 429 ? "You do not have enough compute quota left for this."
-                : "The translation service answered HTTP " + status[0] + ".";
+        String message = status[0] == 401 ? I18n.t("Your session expired. Please sign in again.")
+                : status[0] == 429 ? I18n.t("You do not have enough compute quota left for this.")
+                : I18n.f("The translation service answered HTTP %d.", status[0]);
         JsonObject o = tryObject(body);
         String code = null;
         if (o != null) {
@@ -168,7 +170,7 @@ public final class TranslateClient {
         } catch (InterruptedIOException e) {
             throw e;
         } catch (IOException e) {
-            throw new DriveException("Network error: " + e.getMessage(), e);
+            throw new DriveException(I18n.f("Network error: %s", e.getMessage()), e);
         }
     }
 
@@ -188,7 +190,7 @@ public final class TranslateClient {
 
     private static JsonObject parse(String body) throws IOException {
         JsonObject o = tryObject(body);
-        if (o == null) throw new IOException("The translation service sent an answer that is not JSON.");
+        if (o == null) throw new IOException(I18n.t("The translation service sent an answer that is not JSON."));
         return o;
     }
 }

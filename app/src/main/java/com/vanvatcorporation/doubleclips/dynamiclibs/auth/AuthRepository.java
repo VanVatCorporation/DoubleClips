@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.dynamiclibs.auth;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.content.Context;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
@@ -79,7 +81,7 @@ public class AuthRepository {
 
             @Override
             public void onFailure(Call<ApiResponse<User>> call, Throwable t) {
-                callback.onError("Network error: " + t.getMessage());
+                callback.onError(I18n.f("Network error: %s", t.getMessage()));
             }
         });
     }
@@ -94,7 +96,7 @@ public class AuthRepository {
 
             @Override
             public void onFailure(Call<ApiResponse<User>> call, Throwable t) {
-                callback.onError("Network error: " + t.getMessage());
+                callback.onError(I18n.f("Network error: %s", t.getMessage()));
             }
         });
     }
@@ -113,7 +115,7 @@ public class AuthRepository {
 
             @Override
             public void onFailure(Call<ApiResponse<Void>> call, Throwable t) {
-                callback.onError("Network error: " + t.getMessage());
+                callback.onError(I18n.f("Network error: %s", t.getMessage()));
             }
         });
     }
@@ -179,13 +181,13 @@ public class AuthRepository {
                         callback.onError(response.body().getError());
                     }
                 } else {
-                    callback.onError("Google Login failed: " + response.code());
+                    callback.onError(I18n.f("Google Login failed: %s", response.code()));
                 }
             }
 
             @Override
             public void onFailure(Call<ApiResponse<User>> call, Throwable t) {
-                callback.onError("Network error: " + t.getMessage());
+                callback.onError(I18n.f("Network error: %s", t.getMessage()));
             }
         });
     }
@@ -205,13 +207,13 @@ public class AuthRepository {
                         callback.onError(response.body().getError());
                     }
                 } else {
-                    callback.onError("Registration failed: " + response.code());
+                    callback.onError(I18n.f("Registration failed: %s", response.code()));
                 }
             }
 
             @Override
             public void onFailure(Call<ApiResponse<User>> call, Throwable t) {
-                callback.onError("Network error: " + t.getMessage());
+                callback.onError(I18n.f("Network error: %s", t.getMessage()));
             }
         });
     }
@@ -228,13 +230,13 @@ public class AuthRepository {
                 } else {
                     // 401 Unauthorized likely
                     clearUser(); // Clear cache if session invalid
-                    callback.onError("Not logged in");
+                    callback.onError(I18n.t("Not logged in"));
                 }
             }
 
             @Override
             public void onFailure(Call<ApiResponse<User>> call, Throwable t) {
-                callback.onError("Network error: " + t.getMessage());
+                callback.onError(I18n.f("Network error: %s", t.getMessage()));
             }
         });
     }

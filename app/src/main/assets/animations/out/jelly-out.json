@@ -1,1 +1,1 @@
-{"schema":1,"id":"jelly-out","name":"Jelly","description":"Jelly, played backwards.","direction":"out","defaultDuration":0.9,"mirrorOf":"jelly-in"}
+{"schema":1,"id":"jelly-out","name":"Jelly","names":{"vi":"Thạch"},"description":"Jelly, played backwards.","direction":"out","defaultDuration":0.9,"mirrorOf":"jelly-in"}

@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.activities.editing;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.TypedArray;
@@ -65,7 +67,7 @@ public class MaskEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         /** A mask chip was tapped (0 = the first). */
         void onSelectMask(int index);
 
-        /** "+ Add mask". */
+        /** I18n.t("+ Add mask"). */
         void onAddMask();
 
         /** The open mask's combine mode was chosen: {@link ClipMask#ADD}, {@link ClipMask#SUBTRACT} or {@link ClipMask#INTERSECT}. */
@@ -144,7 +146,7 @@ public class MaskEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     // ---- showing ---------------------------------------------------------------------------------
 
     /**
-     * Shows the clip's list of masks: a chip for each (number, shape, and how it combines from the second on), "+ Add mask", and
+     * Shows the clip's list of masks: a chip for each (number, shape, and how it combines from the second on), I18n.t("+ Add mask"), and
      * for the second mask on the Add / Subtract / Intersect choice of the open one. Nothing is shown for a clip without masks.
      *
      * @param count    how many masks the clip has
@@ -168,7 +170,7 @@ public class MaskEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             });
         }
         if (count < ClipMask.MAX_MASKS) {
-            addChip(maskChipRow, "+ Add mask", false, () -> {
+            addChip(maskChipRow, I18n.t("+ Add mask"), false, () -> {
                 if (listener != null) listener.onAddMask();
             });
         }
@@ -176,7 +178,7 @@ public class MaskEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             String[][] modes = {{ClipMask.ADD, "Add"}, {ClipMask.SUBTRACT, "Subtract"}, {ClipMask.INTERSECT, "Intersect"}};
             for (String[] def : modes) {
                 final String id = def[0];
-                addChip(maskModeRow, def[1], id.equals(mode), () -> {
+                addChip(maskModeRow, I18n.t(def[1]), id.equals(mode), () -> {
                     if (listener != null) listener.onMode(id);
                 });
             }
@@ -272,7 +274,7 @@ public class MaskEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             }
             ParamRow row = rows.get(param);
             row.view.setVisibility(visible ? VISIBLE : GONE);
-            if (param.equals(ClipMaskResolver.HEIGHT)) row.label.setText(mirror ? "Thickness" : "Height");
+            if (param.equals(ClipMaskResolver.HEIGHT)) row.label.setText(I18n.t(mirror ? "Thickness" : "Height"));
         }
     }
 
@@ -294,7 +296,7 @@ public class MaskEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
                 {ClipMask.RECTANGLE, "Rectangle"}, {ClipMask.HEART, "Heart"}, {ClipMask.STAR, "Star"}};
         for (String[] def : defs) {
             final String key = def[0];
-            ShapeTile tile = new ShapeTile(getContext(), key.isEmpty() ? null : key, def[1]);
+            ShapeTile tile = new ShapeTile(getContext(), key.isEmpty() ? null : key, I18n.t(def[1]));
             tile.setOnClickListener(v -> {
                 if (listener != null) listener.onShape(key.isEmpty() ? null : key);
             });
@@ -306,7 +308,7 @@ public class MaskEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     private void buildTabs() {
         for (final Tab t : Tab.values()) {
             TextView view = new TextView(getContext());
-            view.setText(t.title);
+            view.setText(I18n.t(t.title));
             view.setTextSize(14f);
             view.setGravity(Gravity.CENTER);
             view.setPadding(dp(12), dp(8), dp(12), dp(8));
@@ -322,7 +324,7 @@ public class MaskEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     private void buildRows() {
         String[] labels = {"X", "Y", "Width", "Height", "Rotate", "Feather", "Corner"};
         for (int i = 0; i < PARAMS.length; i++) {
-            ParamRow row = new ParamRow(PARAMS[i], labels[i]);
+            ParamRow row = new ParamRow(PARAMS[i], I18n.t(labels[i]));
             rows.put(PARAMS[i], row);
             valueRows.addView(row.view);
         }
@@ -402,7 +404,7 @@ public class MaskEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             diamond = new ImageView(context);
             diamond.setScaleType(ImageView.ScaleType.FIT_CENTER);
             diamond.setPadding(dp(5), dp(5), dp(5), dp(5));
-            diamond.setContentDescription("Keyframe " + labelText);
+            diamond.setContentDescription(I18n.f("Keyframe %s", labelText));
             diamond.setOnClickListener(v -> {
                 if (listener != null) listener.onDiamond(ParamRow.this.param);
             });

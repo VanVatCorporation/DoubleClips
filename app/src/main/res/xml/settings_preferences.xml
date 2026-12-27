@@ -59,6 +59,19 @@
             android:summary="@string/settings_notify_recommendations_summary"
             android:title="@string/settings_notify_recommendations" />
 
+        <!-- The project is written after this long without an edit (AutoSave); the time is only shown while the switch is on -->
+        <SwitchPreference
+            android:defaultValue="true"
+            android:key="auto_save"
+            android:summary="@string/auto_save_hint"
+            android:title="@string/auto_save" />
+
+        <EditTextPreference
+            android:defaultValue="3"
+            android:dialogMessage="@string/auto_save_after_hint"
+            android:key="auto_save_seconds"
+            android:title="@string/auto_save_after" />
+
         <!-- Default for NEW projects; each project has its own switch in its video properties -->
         <SwitchPreference
             android:defaultValue="true"

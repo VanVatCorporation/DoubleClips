@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -77,7 +79,7 @@ public final class TemplateProjectZip {
             timeline = JsonParser.parseString(timelineJson).getAsJsonObject();
             timeline.getAsJsonArray("tracks").size();
         } catch (RuntimeException e) {
-            throw new IOException("The timeline couldn't be read.");
+            throw new IOException(I18n.t("The timeline couldn't be read."));
         }
         Map<String, File> files = new LinkedHashMap<>();
         List<String> missing = new ArrayList<>();

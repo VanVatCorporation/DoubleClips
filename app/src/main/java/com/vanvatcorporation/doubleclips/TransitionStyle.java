@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips;
 
+import java.util.Collections;
+import java.util.Map;
 /**
  * One data-driven transition style (a file in {@code animations/transitions/<id>.json}), loaded by
  * {@link TransitionStyleLoader}. Immutable. Plain Java (no Android classes) so the desktop port can use it as-is.
@@ -23,6 +25,8 @@ public final class TransitionStyle {
 
     private final String id;
     private final String name;
+    /** What it is called in other languages (StyleNames); set by the loader. */
+    Map<String, String> names = Collections.emptyMap();
     private final String description;
     private final String author;
     private final float defaultDuration;
@@ -71,7 +75,8 @@ public final class TransitionStyle {
 
     /** The style key a transition stores in its effect (lower case, [a-z0-9_-]). */
     public String getId() { return id; }
-    public String getName() { return name; }
+    /** In the app's language when its file has it. */
+    public String getName() { return StyleNames.pick(names, name); }
     /** May be null. */
     public String getDescription() { return description; }
     /** May be null. */

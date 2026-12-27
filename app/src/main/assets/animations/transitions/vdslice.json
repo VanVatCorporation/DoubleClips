@@ -2,6 +2,7 @@
  "schema": 1,
  "id": "vdslice",
  "name": "Vertical Down Slice",
+ "names": {"vi": "Cắt dọc xuống dưới"},
  "description": "Ten horizontal strips; in each B grows downward from the top (mask: slices).",
  "defaultDuration": 0.5,
  "mode": "mask",

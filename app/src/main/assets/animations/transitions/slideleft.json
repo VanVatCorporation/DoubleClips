@@ -2,6 +2,7 @@
  "schema": 1,
  "id": "slideleft",
  "name": "Slide Left",
+ "names": {"vi": "Trượt sang trái"},
  "description": "Both pictures move left together; B enters from the right.",
  "defaultDuration": 0.5,
  "mode": "layers",

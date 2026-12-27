@@ -2,6 +2,7 @@
   "schema": 1,
   "id": "dual-screens",
   "name": "Dual Screens",
+  "names": {"vi": "Hai màn hình"},
   "description": "Splits the frame into two equal side-by-side copies of the same clip.",
   "filters": [
     {

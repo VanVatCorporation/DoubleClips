@@ -793,7 +793,7 @@
             <com.vanvatcorporation.doubleclips.impl.SectionView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:sectionTitle="Animation">
+                app:sectionTitle="@string/section_title_animation">
 
                 <!-- In / Out: shared with the text screen -->
                 <include layout="@layout/view_clip_animation_rows" />
@@ -1299,7 +1299,7 @@
             <com.vanvatcorporation.doubleclips.impl.SectionView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:sectionTitle="AI Effects"
+                app:sectionTitle="@string/section_title_ai_effects"
                 app:isOpenAtStart="true">
 
                 <!-- Remove Background toggle -->
@@ -1429,7 +1429,7 @@
             <com.vanvatcorporation.doubleclips.impl.SectionView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:sectionTitle="Options">
+                app:sectionTitle="@string/section_title_options">
 
                 <!-- Addition FFmpeg Cmd row -->
                 <com.google.android.material.textfield.TextInputLayout

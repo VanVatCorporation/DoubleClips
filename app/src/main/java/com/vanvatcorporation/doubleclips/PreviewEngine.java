@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -253,7 +255,7 @@ public final class PreviewEngine {
                     int[] attribs = {EGL14.EGL_NONE};
                     windowSurface = EGL14.eglCreateWindowSurface(eglDisplay, eglConfig, surface, attribs, 0);
                     if (windowSurface == EGL14.EGL_NO_SURFACE) {
-                        fail("Could not create the preview surface (EGL 0x" + Integer.toHexString(EGL14.eglGetError()) + ")");
+                        fail(I18n.f("Could not create the preview surface (EGL 0x%s)", Integer.toHexString(EGL14.eglGetError())));
                         return;
                     }
                     if (lastRequest != null) renderRequest(lastRequest); // repaint what was on screen
@@ -434,7 +436,7 @@ public final class PreviewEngine {
         Handler h = glHandler;
         if (h != null && !closed) h.post(() -> {
             if (!closed) {
-                try { r.run(); } catch (RuntimeException e) { fail("Preview error: " + e); }
+                try { r.run(); } catch (RuntimeException e) { fail(I18n.f("Preview error: %s", e)); }
             }
         });
     }

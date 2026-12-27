@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.dynamiclibs.auth;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.content.Context;
 import android.os.Bundle;
 import android.util.Log;
@@ -70,7 +72,7 @@ public class LoginActivity extends AppCompatActivity {
                 // A saved session: the terms must be accepted too (they may have changed since).
                 OpenEditzTerms.ensureAccepted(LoginActivity.this, accepted -> {
                     if (!accepted) { showDeclined(); return; }
-                    Toast.makeText(LoginActivity.this, "Welcome back, " + user.getUsername(), Toast.LENGTH_LONG).show();
+                    Toast.makeText(LoginActivity.this, I18n.f("Welcome back, %s", user.getUsername()), Toast.LENGTH_LONG).show();
                     // Navigate to Main Activity...
                     finish();
                 });

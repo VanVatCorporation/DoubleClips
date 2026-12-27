@@ -2,6 +2,7 @@
  "schema": 1,
  "id": "slidedown",
  "name": "Slide Down",
+ "names": {"vi": "Trượt xuống"},
  "description": "Both pictures move down together; B enters from the top.",
  "defaultDuration": 0.5,
  "mode": "layers",

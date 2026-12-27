@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.activities;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import com.vanvatcorporation.doubleclips.KeyframeClipboard;
 import com.vanvatcorporation.doubleclips.KeyframeCut;
 import com.vanvatcorporation.doubleclips.AudioDuck;
@@ -173,6 +175,7 @@ import com.vanvatcorporation.doubleclips.commands.GroupClipsCommand;
 import com.vanvatcorporation.doubleclips.commands.PasteTrackCommand;
 import com.vanvatcorporation.doubleclips.ReverseWav;
 import com.vanvatcorporation.doubleclips.commands.ClipPropertyCommand;
+import com.vanvatcorporation.doubleclips.helper.AutoSave;
 import com.vanvatcorporation.doubleclips.helper.EdgeScrollSpeed;
 import com.vanvatcorporation.doubleclips.helper.ClipGroupMath;
 import com.vanvatcorporation.doubleclips.helper.ClipSplitMath;
@@ -473,8 +476,71 @@ public class EditingActivity extends AppCompatActivityImpl {
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
+        if (!timelineLoaded) return true;       // the project is still being read: nothing to edit yet
         if (live != null) live.touch(event);
+        autoSave.touch(event);
         return super.dispatchTouchEvent(event);
+    }
+
+    /** A dialog over the editor (crop, motion tracking...) takes the window's focus: what it does isn't finished yet. */
+    private final AutoSave autoSave = new AutoSave(this,
+            () -> !hasWindowFocus() || (this.voiceover != null && this.voiceover.isRecording()), this::saveIfChanged);
+    private String lastSaved;
+    private final com.vanvatcorporation.doubleclips.helper.FreezeWatch freezeWatch = new com.vanvatcorporation.doubleclips.helper.FreezeWatch(this);
+
+    /** The project's file was read into {@link #timeline}. Before that nothing may be written: an empty timeline would replace the real one. */
+    private boolean timelineLoaded;
+
+    /** The end of auto-save's wait: most touches change nothing, then nothing is written. The files are written in the background. */
+    private void saveIfChanged() {
+        if (!timelineLoaded || timeline == null || properties == null || settings == null) return;
+        if (live != null) { saveNow(); return; }
+        final Timeline.Snapshot now = Timeline.snapshot(timeline, properties, settings);
+        if (now.content().equals(lastSaved)) return;
+        final Context app = getApplicationContext();
+        Timeline.WRITER.execute(() -> {
+            final boolean worked = now.write(app);
+            runOnUiThread(() -> {
+                if (worked) lastSaved = now.content();
+                else if (!isDestroyed()) {
+                    LoggingManager.LogToToast(this, getString(R.string.auto_save_failed));
+                    autoSave.edited();      // tried again after the next wait
+                }
+            });
+        });
+    }
+
+    /** What there is to do once {@link #timeline} is there. */
+    private Runnable timelineLoadedActions;
+
+    /** Reads the project in the background: a long one took a moment in which the screen didn't answer. */
+    private void readTimeline() {
+        final Context app = getApplicationContext();
+        new Thread(() -> {
+            Timeline read = null;
+            RuntimeException problem = null;
+            try { read = Timeline.loadRawTimeline(app, properties); }
+            catch (RuntimeException e) { problem = e; }
+            final Timeline raw = read;
+            final RuntimeException failure = problem;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (failure != null) {          // left as it is: opening it empty would end in saving it empty
+                    LoggingManager.LogToPersistentDataPath(this, LoggingManager.getStackTraceFromException(failure));
+                    new AlertDialog.Builder(this).setTitle(R.string.error).setMessage(R.string.project_unreadable).setCancelable(false)
+                            .setPositiveButton(android.R.string.ok, (d, w) -> finish()).show();
+                    return;
+                }
+                timeline = Timeline.loadTimeline(this, this, raw);
+                timelineLoaded = true;
+                timelineLoadedActions.run();
+            });
+        }, "project-reader").start();
+    }
+
+    /** Writes the project now, if it was read at all. */
+    private void saveNow() {
+        if (timelineLoaded) Timeline.saveTimeline(this, timeline, properties, settings);
     }
 
     /**
@@ -1021,10 +1087,10 @@ public class EditingActivity extends AppCompatActivityImpl {
                     ClipAnimationPacks.InstallResult installed = ClipAnimationAssets.importPack(this, result.getData().getData());
                     refreshAnimationPickers();
                     String what = installed.replacedVersion > 0
-                            ? "Updated \"" + installed.pack.name + "\" (v" + installed.replacedVersion + " -> v" + installed.pack.version + ")."
-                            : "Installed \"" + installed.pack.name + "\".";
+                            ? I18n.f("Updated \"%s\" (v%d -> v%d).", installed.pack.name, installed.replacedVersion, installed.pack.version)
+                            : I18n.f("Installed \"%s\".", installed.pack.name);
                     new AlertDialog.Builder(this).setTitle(R.string.animation_pack).setMessage(what + "\n\n"
-                            + installed.pack.animationCount() + " animation(s) are now in the in / out pickers.").show();
+                            + I18n.f("%d animation(s) are now in the in / out pickers.", installed.pack.animationCount())).show();
                 } catch (ClipAnimationPacks.PackException | ClipAnimationLoader.FormatException e) {
                     new AlertDialog.Builder(this).setTitle(R.string.couldn_t_install_the_pack).setMessage(e.getMessage()).show();
                 }
@@ -1060,7 +1126,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"font/ttf", "font/otf", "font/collection", "application/x-font-ttf",
                 "application/x-font-otf", "application/vnd.ms-opentype", "application/octet-stream"});
         intent.addCategory(Intent.CATEGORY_OPENABLE);
-        fontImportLauncher.launch(Intent.createChooser(intent, "Select a font (.ttf, .otf)"));
+        fontImportLauncher.launch(Intent.createChooser(intent, I18n.t("Select a font (.ttf, .otf)")));
     }
     private ActivityResultLauncher<Intent> clipExportLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
@@ -1338,7 +1404,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         return true;
     }
 
-    /** "Import files to project": picks files and copies them into the project's Clips folder without touching the timeline. */
+    /** I18n.t("Import files to project"): picks files and copies them into the project's Clips folder without touching the timeline. */
     public void importFilesToProject()
     {
         Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
@@ -1346,7 +1412,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"video/*", "image/*", "audio/*"});
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-        projectFilesImportLauncher.launch(Intent.createChooser(intent, "Import files to project"));
+        projectFilesImportLauncher.launch(Intent.createChooser(intent, I18n.t("Import files to project")));
     }
 
     private final ActivityResultLauncher<Intent> projectFilesImportLauncher = registerForActivityResult(
@@ -1411,7 +1477,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             }
             final int total = copied;
             runOnUiThread(() -> {
-                LoggingManager.LogToToast(this, total == 1 ? "Imported 1 file" : "Imported " + total + " files");
+                LoggingManager.LogToToast(this, total == 1 ? I18n.t("Imported 1 file") : I18n.f("Imported %d files", total));
                 if (projectFilesEditSpecificAreaScreen != null) projectFilesEditSpecificAreaScreen.reloadingProject();
             });
         });
@@ -1483,7 +1549,7 @@ public class EditingActivity extends AppCompatActivityImpl {
                 File temporary = new File(folder, ".replace-" + System.nanoTime());
                 try (java.io.InputStream in = getContentResolver().openInputStream(uri);
                      java.io.OutputStream out = new java.io.FileOutputStream(temporary)) {
-                    if (in == null) throw new java.io.IOException("Couldn't open the picked file.");
+                    if (in == null) throw new java.io.IOException(I18n.t("Couldn't open the picked file."));
                     byte[] buffer = new byte[64 * 1024];
                     int n;
                     while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
@@ -1493,12 +1559,12 @@ public class EditingActivity extends AppCompatActivityImpl {
                 if (sameName && oldFile.exists() && !oldFile.delete()) {
                     //noinspection ResultOfMethodCallIgnored
                     temporary.delete();
-                    throw new java.io.IOException("Couldn't replace the file.");
+                    throw new java.io.IOException(I18n.t("Couldn't replace the file."));
                 }
                 if (!temporary.renameTo(target)) {
                     //noinspection ResultOfMethodCallIgnored
                     temporary.delete();
-                    throw new java.io.IOException("Couldn't replace the file.");
+                    throw new java.io.IOException(I18n.t("Couldn't replace the file."));
                 }
                 int cut = oldName.lastIndexOf('/');
                 final String newName = (cut >= 0 ? oldName.substring(0, cut + 1) : "") + target.getName();
@@ -1605,7 +1671,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         afterGroupEdit();
         if (previewMedia != null && !moved.isEmpty()) previewMedia.sync(moved, useProxy);
         if (!moved.isEmpty()) regeneratingTimelineRenderer();
-        Timeline.saveTimeline(this, timeline, properties, settings);
+        saveNow();
         if (projectFilesEditSpecificAreaScreen != null) projectFilesEditSpecificAreaScreen.reloadingProject();
 
         String leaf = oldName.substring(oldName.lastIndexOf('/') + 1);
@@ -1746,14 +1812,14 @@ public class EditingActivity extends AppCompatActivityImpl {
         intent.setType("application/json");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.putExtra(Intent.EXTRA_TITLE, "export_keyframes_data.json");
-        keyframesExportLauncher.launch(Intent.createChooser(intent, "Select Export Keyframes Json Data File"));
+        keyframesExportLauncher.launch(Intent.createChooser(intent, I18n.t("Select Export Keyframes Json Data File")));
     }
     public void importSingularKeyframesList()
     {
         Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
         intent.setType("application/json");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
-        keyframesImportLauncher.launch(Intent.createChooser(intent, "Select Import Keyframes Json Data File"));
+        keyframesImportLauncher.launch(Intent.createChooser(intent, I18n.t("Select Import Keyframes Json Data File")));
     }
     public void exportSingularClip(Clip data)
     {
@@ -1762,7 +1828,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         intent.setType("application/json");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.putExtra(Intent.EXTRA_TITLE, "export_clip_" + data.getClipName() + ".json");
-        clipExportLauncher.launch(Intent.createChooser(intent, "Select Export Clip Json Data File"));
+        clipExportLauncher.launch(Intent.createChooser(intent, I18n.t("Select Export Clip Json Data File")));
     }
     public void importAnimationPack()
     {
@@ -1771,7 +1837,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         // file managers disagree on the zip MIME type, so accept the usual ones
         intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/zip", "application/x-zip-compressed", "application/octet-stream"});
         intent.addCategory(Intent.CATEGORY_OPENABLE);
-        animationPackImportLauncher.launch(Intent.createChooser(intent, "Select Animation Pack (.zip)"));
+        animationPackImportLauncher.launch(Intent.createChooser(intent, I18n.t("Select Animation Pack (.zip)")));
     }
     /** The in / out pickers re-read the registry (after a pack was imported or removed). */
     private void refreshAnimationPickers()
@@ -1822,7 +1888,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
         intent.setType("application/json");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
-        clipImportLauncher.launch(Intent.createChooser(intent, "Select Import Clip Json Data File"));
+        clipImportLauncher.launch(Intent.createChooser(intent, I18n.t("Select Import Clip Json Data File")));
     }
 
 
@@ -1833,14 +1899,14 @@ public class EditingActivity extends AppCompatActivityImpl {
         intent.setType("application/json");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.putExtra(Intent.EXTRA_TITLE, "export_track_" + data.timelineIndex + ".json");
-        trackExportLauncher.launch(Intent.createChooser(intent, "Select Export Track Json Data File"));
+        trackExportLauncher.launch(Intent.createChooser(intent, I18n.t("Select Export Track Json Data File")));
     }
     public void importSingularTrack()
     {
         Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
         intent.setType("application/json");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
-        trackImportLauncher.launch(Intent.createChooser(intent, "Select Import Track Json Data File"));
+        trackImportLauncher.launch(Intent.createChooser(intent, I18n.t("Select Import Track Json Data File")));
     }
 
 
@@ -1915,7 +1981,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         intent.setType("*/*");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true); // Allow multiple
-        filePickerLauncher.launch(Intent.createChooser(intent, "Select Media"));
+        filePickerLauncher.launch(Intent.createChooser(intent, I18n.t("Select Media")));
     }
 
     @Override
@@ -2036,6 +2102,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         actionManager.setStateChangeListener((canUndo, canRedo) -> {
             undoButton.setEnabled(canUndo);
             redoButton.setEnabled(canRedo);
+            autoSave.edited();
             refreshJoinButton();   // a command may have changed what sits next to the selected clip
         });
         
@@ -2053,13 +2120,13 @@ public class EditingActivity extends AppCompatActivityImpl {
             @Override
             public void onCommandUndone(CommandUtils.Command command) {
                 if (reverseManager != null) reverseManager.syncAll();
-                showUndoRedoToast("Undo", command.toString(), R.drawable.baseline_undo_24);
+                showUndoRedoToast(I18n.t("Undo"), I18n.loose(command.toString()), R.drawable.baseline_undo_24);
             }
 
             @Override
             public void onCommandRedone(CommandUtils.Command command) {
                 if (reverseManager != null) reverseManager.syncAll();
-                showUndoRedoToast("Redo", command.toString(), R.drawable.baseline_redo_24);
+                showUndoRedoToast(I18n.t("Redo"), I18n.loose(command.toString()), R.drawable.baseline_redo_24);
             }
         });
 
@@ -2071,7 +2138,7 @@ public class EditingActivity extends AppCompatActivityImpl {
                 showLinkMediaIfNeeded();
                 return;
             }
-            Timeline.saveTimeline(this, timeline, properties, settings);
+            saveNow();
             Intent intent = new Intent(this, ExportActivity.class);
             intent.putExtra("ProjectProperties", properties);
             intent.putExtra("ProjectSettings", settings);
@@ -2110,8 +2177,9 @@ public class EditingActivity extends AppCompatActivityImpl {
 
 
 
-            timeline = Timeline.loadTimeline(this, this, properties);
-
+            readTimeline();
+        });
+        timelineLoadedActions = () -> {
 
             for (Clip clip : timeline.getAllClips())
             {
@@ -2122,7 +2190,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             reverseManager = new ReverseManager(() -> properties.getProjectPath(), () -> timeline.getAllClips(),
                     task -> runOnUiThread(task),
                     () -> {
-                        Timeline.saveTimeline(this, timeline, properties, settings);
+                        autoSave.edited();
                         regeneratingTimelineRenderer(); // the preview now plays the copy
                     },
                     this::onReverseFailed, ClipProcessingTracker.get());
@@ -2142,7 +2210,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             refreshProcessingLabels();
             showLinkMediaIfNeeded();
             live = LiveEditing.startIfJoined(this); // opened by "Join on this network"
-        });
+        };
         timelineScroll.getViewTreeObserver().addOnScrollChangedListener(() -> {
             rulerScroll.scrollTo(timelineScroll.getScrollX(), 0);
             updateVisualsWindow();   // clips coming near the screen get their thumbnails / waveform
@@ -2380,7 +2448,7 @@ public class EditingActivity extends AppCompatActivityImpl {
 
 
             Clip newClip = new Clip("TEXT", currentTime, duration, selectedTrack.timelineIndex, type, false, 0, 0);
-            newClip.textContent = "Simple text";
+            newClip.textContent = com.vanvatcorporation.doubleclips.i18n.I18n.t("Simple text");
             newClip.fontSize = 30;
             addClipToTrack(selectedTrack, newClip);
         });
@@ -3552,7 +3620,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         previewViewGroup.post(() -> {
             if (timelineRenderer != null) timelineRenderer.updateTime(currentTime, true);
         });
-        Timeline.saveTimeline(this, timeline, properties, settings);
+        autoSave.edited();
     }
 
     /** Scales the canvas view (laid out at the project resolution) to fit the available area, keeping the project's aspect ratio. */
@@ -3837,20 +3905,23 @@ public class EditingActivity extends AppCompatActivityImpl {
 
         releaseTimelineRenderer();
         if (live != null) live.editorClosing();
-        Timeline.saveTimeline(this, timeline, properties, settings);
+        saveNow();
     }
     @Override
     public void onPause() {
         super.onPause();
+        freezeWatch.stop();
 
         if (voiceover != null) voiceover.stopFromEditor();   // the app is leaving the screen: end the take and keep it
         stopPlayback(false);
         releaseTimelineRenderer();
-        Timeline.saveTimeline(this, timeline, properties, settings);
+        autoSave.stop();
+        saveNow();
     }
     @Override
     public void onResume() {
         super.onResume();
+        freezeWatch.start();
         if (live != null) live.wake();
         if (exportScreenOpened) {
             exportScreenOpened = false;
@@ -3978,7 +4049,7 @@ public class EditingActivity extends AppCompatActivityImpl {
                 clip.voiceCleanup = cleanup;
                 executeCommand(new AddClipCommand(EditingActivity.this, track, clip));   // "Add Clip: Voiceover1.wav"
                 selectingClip(clip, false);
-                Timeline.saveTimeline(EditingActivity.this, timeline, properties, settings);
+                autoSave.edited();
             }
 
             @Override public void showError(String message) {
@@ -4035,7 +4106,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         );
         trackInfoView.setLayoutParams(trackInfoParams);
         trackInfoView.setGravity(Gravity.CENTER);
-        trackInfoView.setText( "Track " + trackCount);
+        trackInfoView.setText(I18n.f("Track %d", trackCount));
 
 
         final TrackFrameLayout finalRow = track;
@@ -4701,7 +4772,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         String sourcePath = targetClip.getAbsolutePath(properties);
 
         if (!IOHelper.isFileExist(sourcePath)) {
-            LoggingManager.LogToToast(this, "Source file not found: " + sourcePath);
+            LoggingManager.LogToToast(this, I18n.f("Source file not found: %s", sourcePath));
             return;
         }
 
@@ -4720,7 +4791,7 @@ public class EditingActivity extends AppCompatActivityImpl {
                     // Log to note overlay if needed
                 });
 
-                LoggingManager.LogToToast(this, "Snapshot saved: " + snapshotName);
+                LoggingManager.LogToToast(this, I18n.f("Snapshot saved: %s", snapshotName));
             } else {
                 LoggingManager.LogToToast(this, this.getString(R.string.failed_to_capture_snapshot));
             }
@@ -4833,6 +4904,7 @@ public class EditingActivity extends AppCompatActivityImpl {
 
     @Override
     protected void onDestroy() {
+        autoSave.stop();
         if (live != null) live.editorClosing();
         if (properties != null) MediaLinks.close(properties.getProjectPath());
         if (reverseStatusListener != null) ClipProcessingTracker.get().removeListener(reverseStatusListener);
@@ -4854,7 +4926,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             // An audio clip reverses its sound only: no picture copy to make (the reversed sound is a twin of its preview WAV)
             executeCommand(new ClipPropertyCommand<Boolean>(this, clip, "Reverse", before, checked, (c, value) -> {
                 c.setReverse(value);
-                Timeline.saveTimeline(this, timeline, properties, settings);
+                autoSave.edited();
                 refreshClipWaveform(c);
                 regeneratingTimelineRenderer();
             }));
@@ -4870,7 +4942,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             c.setReverse(value);
             if (value) reverseManager.apply(c, true);
             else reverseManager.release(c);
-            Timeline.saveTimeline(this, timeline, properties, settings);
+            autoSave.edited();
             refreshReverseStatus();
             refreshClipWaveform(c);
             regeneratingTimelineRenderer(); // plays the copy when there is one, forward when there isn't
@@ -4886,7 +4958,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             clipEditSpecificAreaScreen.reverseCheckbox.setChecked(false);
             clipEditSpecificAreaScreen.reverseCheckbox.setOnCheckedChangeListener((button, c) -> onReverseSwitched(c));
         }
-        Timeline.saveTimeline(this, timeline, properties, settings);
+        autoSave.edited();
         android.widget.Toast.makeText(this, getString(R.string.reverse_failed, why), android.widget.Toast.LENGTH_LONG).show();
         refreshReverseStatus();
     }
@@ -5732,7 +5804,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         executeCommand(new TransformGestureCommand(name,
                 () -> { for (Clip c : clips) { after.get(c).restoreInto(c); keyframesRestored(c); } },
                 () -> { for (Clip c : clips) { before.get(c).restoreInto(c); keyframesRestored(c); } }));
-        Timeline.saveTimeline(this, timeline, properties, settings);
+        autoSave.edited();
     }
 
     private void showMirrorChoice() {
@@ -5772,7 +5844,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         }
         executeCommand(new FreezeFrameCommand(this, clip, currentTime, FreezeFrameCommand.DEFAULT_HOLD));
         scheduleGroupMarkRefresh();
-        Timeline.saveTimeline(this, timeline, properties, settings);
+        autoSave.edited();
     }
 
     /**
@@ -5787,7 +5859,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             @Override public void closed(boolean ok) {
                 if (ok) {
                     commitKeyframeEdit("Crop / Zoom / Pan", clip, before);
-                    Timeline.saveTimeline(EditingActivity.this, timeline, properties, settings);
+                    autoSave.edited();
                 } else {
                     before.restoreInto(clip);
                     keyframesRestored(clip);
@@ -5820,7 +5892,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             @Override public void closed(boolean ok) {
                 if (ok) {
                     commitKeyframeEdit("Motion tracking: " + clip.getClipName(), clip, before);
-                    Timeline.saveTimeline(EditingActivity.this, timeline, properties, settings);
+                    autoSave.edited();
                 } else {
                     before.restoreInto(clip);
                     keyframesRestored(clip);
@@ -6954,7 +7026,7 @@ public class EditingActivity extends AppCompatActivityImpl {
         if (!sel.isEmpty()) {
             cancelPendingCut(); // a new copy replaces the cut
             putOnClipboard(clipboardGson.toJson(sel.toArray(new Clip[0])));
-            LoggingManager.LogToToast(this, sel.size() == 1 ? "Clip copied" : sel.size() + " clips copied");
+            LoggingManager.LogToToast(this, sel.size() == 1 ? I18n.t("Clip copied") : I18n.f("%d clips copied", sel.size()));
         } else if (selectedTrack != null) {
             cancelPendingCut();
             putOnClipboard(clipboardGson.toJson(selectedTrack));
@@ -7124,7 +7196,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             else usable.add(c);
         }
         if (skipped > 0) {
-            LoggingManager.LogToToast(this, skipped + (skipped == 1 ? " clip" : " clips") + " skipped: media isn't in this project");
+            LoggingManager.LogToToast(this, skipped == 1 ? I18n.t("1 clip skipped: media isn't in this project") : I18n.f("%d clips skipped: media isn't in this project", skipped));
         }
         if (usable.isEmpty()) return;
 
@@ -7233,7 +7305,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             kept.add(c);
         }
         if (skipped > 0) {
-            LoggingManager.LogToToast(this, skipped + (skipped == 1 ? " clip" : " clips") + " skipped: media isn't in this project");
+            LoggingManager.LogToToast(this, skipped == 1 ? I18n.t("1 clip skipped: media isn't in this project") : I18n.f("%d clips skipped: media isn't in this project", skipped));
         }
         if (kept.isEmpty()) return;
         source.clips.clear();
@@ -7285,8 +7357,9 @@ public class EditingActivity extends AppCompatActivityImpl {
                         GroupDrag finished = drag[0];
                         drag[0] = null;
                         boolean commit = event.getAction() == MotionEvent.ACTION_UP;
-                        // Not inside the touch dispatch: the dragged view is about to be re-parented.
-                        v.post(() -> endGroupDrag(finished, commit));
+                        // Not inside the touch dispatch: the dragged view is about to be re-parented. Posted to the timeline, not to the
+                        // clip's own view: when that one was just taken out (a shared edit), it would never run and the ghosts stayed.
+                        timelineScroll.post(() -> endGroupDrag(finished, commit));
                     }
                     break;
             }
@@ -7507,6 +7580,7 @@ public class EditingActivity extends AppCompatActivityImpl {
             executeCommand(new MoveClipsCommand(this, moves));
         } else {
             for (Clip c : d.members) {
+                if (c.viewRef == null) continue;
                 c.viewRef.setVisibility(View.VISIBLE);
                 c.resetTransitionKnotPosition();
             }
@@ -8513,7 +8587,70 @@ public class EditingActivity extends AppCompatActivityImpl {
             });
         }
 
-        public static void saveTimeline(Context context, Timeline timeline, MainAreaScreen.ProjectData data, VideoSettings settings)
+        /** Writes projects in the background, one after the other. */
+        static final ExecutorService WRITER = Executors.newSingleThreadExecutor(r -> new Thread(r, "project-writer"));
+        private static final java.util.concurrent.atomic.AtomicLong SNAPSHOTS = new java.util.concurrent.atomic.AtomicLong();
+        /** The newest snapshot each project's files were written from; also the lock around writing them. */
+        private static final java.util.Map<String, Long> WRITTEN = new java.util.HashMap<>();
+
+        public static boolean saveTimeline(Context context, Timeline timeline, MainAreaScreen.ProjectData data, VideoSettings settings)
+        {
+            boolean worked = snapshot(timeline, data, settings).write(context);
+            LiveEditing.projectSaved(timeline);
+            return worked;
+        }
+
+        /** What a project's files will hold: taken on the main thread, where it is edited, and written on any. */
+        static final class Snapshot {
+            private final long number = SNAPSHOTS.incrementAndGet();
+            private final MainAreaScreen.ProjectData data;
+            private final String timeline, settings;
+            private final Clip first;
+
+            Snapshot(MainAreaScreen.ProjectData data, String timeline, String settings, Clip first) {
+                this.data = data;
+                this.timeline = timeline;
+                this.settings = settings;
+                this.first = first;
+            }
+
+            String content() { return timeline + settings; }
+
+            /** False: the files couldn't be written. */
+            boolean write(Context context) {
+                String folder = data.getProjectPath();
+                synchronized (WRITTEN) {
+                    Long newest = WRITTEN.get(folder);
+                    if (newest != null && newest > number) return true;     // something newer is in the files already
+                    if (!IOHelper.writeWholeFile(context, IOHelper.CombinePath(folder, Constants.DEFAULT_TIMELINE_FILENAME), timeline)) return false;
+                    if (!IOHelper.writeWholeFile(context, IOHelper.CombinePath(folder, Constants.DEFAULT_VIDEO_SETTINGS_FILENAME), settings)) return false;
+                    WRITTEN.put(folder, number);
+                    data.savePropertiesAtProject(context);
+                    if (first != null) writePreview(context, first);
+                }
+                // The folder size (a walk over every file of the project) is for the project list: worked out in the background,
+                // once for a burst of saves, then written to project.properties.
+                scheduleProjectSize(context.getApplicationContext(), data);
+                return true;
+            }
+
+            private void writePreview(Context context, Clip nearestClip) {
+                // Every save decoded a frame and wrote preview.png on the UI thread: now only when it would be a different picture.
+                String previewPath = IOHelper.CombinePath(data.getProjectPath(), "preview.png");
+                String sourcePath = nearestClip.getAbsolutePreviewPath(data, Constants.DEFAULT_PREVIEW_CLIP_VIDEO_EXTENSION);
+                String wanted = sourcePath + "@" + nearestClip.type + "@" + nearestClip.startClipTrim;
+                if (!wanted.equals(PREVIEW_MADE_FROM.get(data.getProjectPath())) || !new java.io.File(previewPath).exists()) {
+                    List<Bitmap> previewFrames = extractThumbnail(context, sourcePath, nearestClip, 1);
+                    // A clip whose frame can't be read (unsupported format) leaves the project's preview.png as it was.
+                    if (!previewFrames.isEmpty() && previewFrames.get(0) != null) {
+                        IOImageHelper.SaveFileAsPNGImage(context, previewPath, previewFrames.get(0), 25);
+                        PREVIEW_MADE_FROM.put(data.getProjectPath(), wanted);
+                    }
+                }
+            }
+        }
+
+        static Snapshot snapshot(Timeline timeline, MainAreaScreen.ProjectData data, VideoSettings settings)
         {
             float max = 0;
             for (Track trackCpn : timeline.tracks) {
@@ -8533,37 +8670,9 @@ public class EditingActivity extends AppCompatActivityImpl {
                 }
                 if(nearestClip != null) break;
             }
-            if(nearestClip != null)
-            {
-                // Every save decoded a frame and wrote preview.png on the UI thread: now only when it would be a different picture.
-                String previewPath = IOHelper.CombinePath(data.getProjectPath(), "preview.png");
-                String sourcePath = nearestClip.getAbsolutePreviewPath(data, Constants.DEFAULT_PREVIEW_CLIP_VIDEO_EXTENSION);
-                String wanted = sourcePath + "@" + nearestClip.type + "@" + nearestClip.startClipTrim;
-                if (!wanted.equals(PREVIEW_MADE_FROM.get(data.getProjectPath())) || !new java.io.File(previewPath).exists()) {
-                    List<Bitmap> previewFrames = extractThumbnail(context, sourcePath, nearestClip, 1);
-                    // A clip whose frame can't be read (unsupported format) leaves the project's preview.png as it was.
-                    if (!previewFrames.isEmpty() && previewFrames.get(0) != null) {
-                        IOImageHelper.SaveFileAsPNGImage(context, previewPath, previewFrames.get(0), 25);
-                        PREVIEW_MADE_FROM.put(data.getProjectPath(), wanted);
-                    }
-                }
-            }
-
             data.setProjectTimestamp(new Date().getTime());
             data.setProjectDuration((long) (timeline.duration * 1000));
-            // The folder size (a walk over every file of the project) is for the project list: worked out in the background,
-            // once for a burst of saves, then written to project.properties.
-            scheduleProjectSize(context.getApplicationContext(), data);
-
-
-            String jsonTimeline = GsonHelper.createExposeOnlyGson().toJson(timeline); // Save
-
-
-            data.savePropertiesAtProject(context);
-            settings.saveSettings(context, data);
-            IOHelper.writeToFile(context, IOHelper.CombinePath(data.getProjectPath(), Constants.DEFAULT_TIMELINE_FILENAME), jsonTimeline);
-            LiveEditing.projectSaved(timeline);
-
+            return new Snapshot(data, GsonHelper.createExposeOnlyGson().toJson(timeline), settings.toFile(), nearestClip);
         }
         public static Timeline loadRawTimeline(Context context, MainAreaScreen.ProjectData data)
         {
@@ -10601,8 +10710,10 @@ public class EditingActivity extends AppCompatActivityImpl {
 
 
         public void saveSettings(Context context, MainAreaScreen.ProjectData data) {
-            IOHelper.writeToFile(context, IOHelper.CombinePath(data.getProjectPath(), Constants.DEFAULT_VIDEO_SETTINGS_FILENAME), ProjectGson.forLoad().toJson(this)); // plain layout like before, plus the keys this build doesn't know
+            IOHelper.writeToFile(context, IOHelper.CombinePath(data.getProjectPath(), Constants.DEFAULT_VIDEO_SETTINGS_FILENAME), toFile());
         }
+        /** Plain layout like before, plus the keys this build doesn't know. */
+        String toFile() { return ProjectGson.forLoad().toJson(this); }
         public void loadSettingsFromProject(Context context, MainAreaScreen.ProjectData data)
         {
             VideoSettings loadSettings = loadSettings(context, data);
@@ -11275,12 +11386,12 @@ frameRate = 60;
 
         /** "All", or "Pos X, Scale Y": which properties this keyframe animates. */
         public String channelSummary() {
-            if (channels == null) return "All";
+            if (channels == null) return I18n.t("All");
             StringBuilder sb = new StringBuilder();
             for (String name : channels) {
                 if (sb.length() > 0) sb.append(", ");
                 VideoProperties.ValueType type = VideoProperties.ValueType.fromChannelName(name);
-                if (type != null) sb.append(type.displayName());
+                if (type != null) sb.append(I18n.t(type.displayName()));
                 else if (!name.isEmpty()) sb.append(Character.toUpperCase(name.charAt(0))).append(name.substring(1));
             }
             return sb.toString();
@@ -12755,7 +12866,7 @@ frameRate = 60;
                     clip.videoProperties.setValue(EditingActivity.previewToRenderConversionX(posX, settings.videoWidth), VideoProperties.ValueType.PosX);
                     clip.videoProperties.setValue(EditingActivity.previewToRenderConversionY(posY, settings.videoHeight), VideoProperties.ValueType.PosY);
 
-                    textCanvasControllerInfo.setText("Pos X: " + clip.videoProperties.getValue(VideoProperties.ValueType.PosX) + " | Pos Y: " + clip.videoProperties.getValue(VideoProperties.ValueType.PosY));
+                    textCanvasControllerInfo.setText(I18n.f("Pos X: %.0f | Pos Y: %.0f", clip.videoProperties.getValue(VideoProperties.ValueType.PosX), clip.videoProperties.getValue(VideoProperties.ValueType.PosY)));
                     return true;
                 }
                 @Override public boolean onSingleTapUp(MotionEvent e) {
@@ -12786,11 +12897,7 @@ frameRate = 60;
 
                     setPivot();
 
-                    textCanvasControllerInfo.setText(
-                                    "Scale X: " + clip.videoProperties.getValue(VideoProperties.ValueType.ScaleX) +
-                                    " | Scale Y: " + clip.videoProperties.getValue(VideoProperties.ValueType.ScaleY) +
-                                    "\n" + "Rot: " + clip.videoProperties.getValue(VideoProperties.ValueType.Rot)
-                    );
+                    textCanvasControllerInfo.setText(I18n.f("Scale X: %.2f | Scale Y: %.2f\nRot: %.1f", clip.videoProperties.getValue(VideoProperties.ValueType.ScaleX), clip.videoProperties.getValue(VideoProperties.ValueType.ScaleY), clip.videoProperties.getValue(VideoProperties.ValueType.Rot)));
 
                     return true;
                 }
@@ -12838,11 +12945,7 @@ frameRate = 60;
                                 applyTransformation();
                                 clip.videoProperties.setValue(rot, VideoProperties.ValueType.Rot);
 
-                                textCanvasControllerInfo.setText(
-                                        "Scale X: " + clip.videoProperties.getValue(VideoProperties.ValueType.ScaleX) +
-                                                " | Scale Y: " + clip.videoProperties.getValue(VideoProperties.ValueType.ScaleY) +
-                                                "\n" + "Rot: " + clip.videoProperties.getValue(VideoProperties.ValueType.Rot)
-                                );
+                                textCanvasControllerInfo.setText(I18n.f("Scale X: %.2f | Scale Y: %.2f\nRot: %.1f", clip.videoProperties.getValue(VideoProperties.ValueType.ScaleX), clip.videoProperties.getValue(VideoProperties.ValueType.ScaleY), clip.videoProperties.getValue(VideoProperties.ValueType.Rot)));
 
                                 lastAngle[0] = angle;
                             }
@@ -13629,7 +13732,7 @@ frameRate = 60;
             public void onFailure(Exception e) {
                 runOnUiThread(() -> {
                     clipEditSpecificAreaScreen.removeBackgroundProgress.setVisibility(View.GONE);
-                    LoggingManager.LogToToast(EditingActivity.this, "Failed to remove background: " + e.getMessage());
+                    LoggingManager.LogToToast(EditingActivity.this, I18n.f("Failed to remove background: %s", e.getMessage()));
                     clip.removeBackground = false;
                     if (selectedClip == clip) bindBackgroundEdgeControls(clip);
                     timelineRenderer.updateTime(currentTime, true);

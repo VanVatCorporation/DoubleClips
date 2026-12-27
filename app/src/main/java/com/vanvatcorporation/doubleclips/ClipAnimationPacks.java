@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -180,7 +182,7 @@ public final class ClipAnimationPacks {
         while ((n = in.read(buf)) > 0) {
             out.write(buf, 0, n);
             if (out.size() > MAX_ENTRY_BYTES) {
-                throw new PackException("'" + shown(what) + "' is larger than " + (MAX_ENTRY_BYTES / 1024) + " KB");
+                throw new PackException(I18n.f("'%s' is larger than %s KB", shown(what), MAX_ENTRY_BYTES / 1024));
             }
         }
         return out.toByteArray();
@@ -193,34 +195,33 @@ public final class ClipAnimationPacks {
         try (ZipInputStream zin = new ZipInputStream(new Limited(zipBytes, MAX_ZIP_BYTES), StandardCharsets.UTF_8)) {
             ZipEntry e;
             while ((e = zin.getNextEntry()) != null) {
-                if (++entries > MAX_ENTRIES) throw new PackException("The pack has too many files (limit " + MAX_ENTRIES + ").");
+                if (++entries > MAX_ENTRIES) throw new PackException(I18n.f("The pack has too many files (limit %s).", MAX_ENTRIES));
                 String name = e.getName();
                 if (e.isDirectory()) {
-                    if (!ALLOWED_DIRS.contains(name)) throw new PackException("Unexpected folder in the pack: '" + shown(name) + "'.");
+                    if (!ALLOWED_DIRS.contains(name)) throw new PackException(I18n.f("Unexpected folder in the pack: '%s'.", shown(name)));
                     continue;
                 }
                 boolean isManifest = MANIFEST.equals(name);
                 if (!isManifest && !ANIMATION_ENTRY.matcher(name).matches()) {
-                    throw new PackException("Unexpected file in the pack: '" + shown(name)
-                            + "'. A pack may only contain pack.json and animations/in|out/<id>.json.");
+                    throw new PackException(I18n.f("Unexpected file in the pack: '%s'. A pack may only contain pack.json and animations/in|out/<id>.json.", shown(name)));
                 }
                 if ((isManifest && raw.manifestText != null) || raw.animations.containsKey(name)) {
-                    throw new PackException("The pack lists '" + shown(name) + "' twice.");
+                    throw new PackException(I18n.f("The pack lists '%s' twice.", shown(name)));
                 }
                 byte[] data = readBounded(zin, name);
                 total += data.length;
-                if (total > MAX_TOTAL_BYTES) throw new PackException("The pack is larger than " + (MAX_TOTAL_BYTES / 1024 / 1024) + " MB when unpacked.");
+                if (total > MAX_TOTAL_BYTES) throw new PackException(I18n.f("The pack is larger than %s MB when unpacked.", MAX_TOTAL_BYTES / 1024 / 1024));
                 if (isManifest) raw.manifestText = decode(data);
                 else raw.animations.put(name, decode(data));
             }
         } catch (ZipException e) {
-            throw new PackException("That isn't a valid .zip file (" + e.getMessage() + ").");
+            throw new PackException(I18n.f("That isn't a valid .zip file (%s).", e.getMessage()));
         } catch (IOException e) {
-            throw new PackException("Couldn't read the pack: " + e.getMessage());
+            throw new PackException(I18n.f("Couldn't read the pack: %s", e.getMessage()));
         }
-        if (raw.manifestText == null) throw new PackException("pack.json is missing - is this an animation pack .zip?");
-        if (raw.animations.isEmpty()) throw new PackException("The pack contains no animations.");
-        if (raw.animations.size() > MAX_ANIMATIONS) throw new PackException("The pack has more than " + MAX_ANIMATIONS + " animations.");
+        if (raw.manifestText == null) throw new PackException(I18n.t("pack.json is missing - is this an animation pack .zip?"));
+        if (raw.animations.isEmpty()) throw new PackException(I18n.t("The pack contains no animations."));
+        if (raw.animations.size() > MAX_ANIMATIONS) throw new PackException(I18n.f("The pack has more than %s animations.", MAX_ANIMATIONS));
         return raw;
     }
 
@@ -251,7 +252,7 @@ public final class ClipAnimationPacks {
             mf.description = description == null ? "" : description;
             return mf;
         } catch (ClipAnimationLoader.FormatException e) {
-            throw new PackException("pack.json: " + e.getMessage());
+            throw new PackException(I18n.f("pack.json: %s", e.getMessage()));
         }
     }
 
@@ -281,9 +282,9 @@ public final class ClipAnimationPacks {
                 try {
                     ClipAnimation a = ClipAnimationLoader.parse(animations.get(path), path, staged, folderDirection(path));
                     if (!a.getId().equals(stem(path))) {
-                        throw new PackException(path + ": the file name must match the animation's id ('" + a.getId() + "').");
+                        throw new PackException(I18n.f("%s: the file name must match the animation's id ('%s').", path, a.getId()));
                     }
-                    if (staged.containsKey(a.getId())) throw new PackException("The pack defines the animation id '" + a.getId() + "' twice.");
+                    if (staged.containsKey(a.getId())) throw new PackException(I18n.f("The pack defines the animation id '%s' twice.", a.getId()));
                     staged.put(a.getId(), a);
                     progress = true;
                 } catch (ClipAnimationLoader.FormatException e) {
@@ -319,14 +320,14 @@ public final class ClipAnimationPacks {
         }
         for (String id : staged.keySet()) {
             if (ClipAnimationLoader.isBuiltIn(id)) {
-                throw new PackException("The animation id '" + id + "' is a built-in animation and can't be provided by a pack.");
+                throw new PackException(I18n.f("The animation id '%s' is a built-in animation and can't be provided by a pack.", id));
             }
             if (ClipAnimationLoader.get(id) != null && !own.contains(id)) {
-                throw new PackException("The animation id '" + id + "' is already used by another installed animation.");
+                throw new PackException(I18n.f("The animation id '%s' is already used by another installed animation.", id));
             }
         }
 
-        if (!packsDir.isDirectory() && !packsDir.mkdirs()) throw new PackException("Couldn't create the animation packs folder.");
+        if (!packsDir.isDirectory() && !packsDir.mkdirs()) throw new PackException(I18n.t("Couldn't create the animation packs folder."));
         long stamp = System.nanoTime();
         File staging = new File(packsDir, ".staging-" + stamp);
         File target = new File(packsDir, mf.id);
@@ -334,14 +335,14 @@ public final class ClipAnimationPacks {
         try {
             writePack(staging, raw);
             boolean hadOld = target.exists();
-            if (hadOld && !target.renameTo(old)) throw new PackException("Couldn't replace the installed pack (is it in use?).");
+            if (hadOld && !target.renameTo(old)) throw new PackException(I18n.t("Couldn't replace the installed pack (is it in use?)."));
             if (!staging.renameTo(target)) {
                 if (hadOld) old.renameTo(target); // put the previous version back
-                throw new PackException("Couldn't finish installing the pack.");
+                throw new PackException(I18n.t("Couldn't finish installing the pack."));
             }
             if (hadOld) deleteRecursively(old);
         } catch (IOException e) {
-            throw new PackException("Couldn't write the pack: " + e.getMessage());
+            throw new PackException(I18n.f("Couldn't write the pack: %s", e.getMessage()));
         } finally {
             if (staging.exists()) deleteRecursively(staging);
         }
@@ -358,14 +359,14 @@ public final class ClipAnimationPacks {
 
     /** Removes an installed pack and its animations (clips that used them keep their saved id and show "not installed"). */
     public static synchronized void uninstall(File packsDir, String packId) throws PackException {
-        if (packId == null || !ID.matcher(packId).matches()) throw new PackException("Not a valid pack id.");
+        if (packId == null || !ID.matcher(packId).matches()) throw new PackException(I18n.t("Not a valid pack id."));
         File dir = new File(packsDir, packId);
-        if (!dir.isDirectory()) throw new PackException("That pack isn't installed.");
+        if (!dir.isDirectory()) throw new PackException(I18n.t("That pack isn't installed."));
         PackInfo info = readInfo(dir, packId);
         for (String id : info.inIds) ClipAnimationLoader.unregister(id);
         for (String id : info.outIds) ClipAnimationLoader.unregister(id);
         deleteRecursively(dir);
-        if (dir.exists()) throw new PackException("Couldn't remove the pack's files.");
+        if (dir.exists()) throw new PackException(I18n.t("Couldn't remove the pack's files."));
     }
 
     /** The installed packs, sorted by id. Unreadable ones are included (marked damaged) so they can be removed. */
@@ -390,7 +391,7 @@ public final class ClipAnimationPacks {
         List<String> out = animationIds(new File(dir, "animations/out"));
         try {
             Manifest mf = parseManifest(readFile(new File(dir, MANIFEST)));
-            if (!mf.id.equals(id)) throw new PackException("folder name differs from pack id");
+            if (!mf.id.equals(id)) throw new PackException(I18n.t("folder name differs from pack id"));
             return new PackInfo(mf.id, mf.name, mf.version, mf.author, mf.description, in, out, false);
         } catch (PackException | IOException e) {
             return new PackInfo(id, id + " (damaged)", 0, "", "", in, out, true);
@@ -435,7 +436,7 @@ public final class ClipAnimationPacks {
         String pack = dir.getName();
         try {
             Manifest mf = parseManifest(readFile(new File(dir, MANIFEST)));
-            if (!mf.id.equals(pack)) throw new PackException("pack.json: id '" + mf.id + "' doesn't match the folder name");
+            if (!mf.id.equals(pack)) throw new PackException(I18n.f("pack.json: id '%s' doesn't match the folder name", mf.id));
         } catch (PackException | IOException e) {
             problems.add("Pack '" + pack + "' skipped: " + e.getMessage());
             return;

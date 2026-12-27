@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="section_title_ai_effects">Hiệu ứng AI</string>
+    <string name="section_title_advanced">Nâng cao</string>
+    <string name="section_title_animation">Hoạt ảnh</string>
+    <string name="section_title_background">Nền</string>
+    <string name="section_title_effect">Hiệu ứng</string>
+    <string name="section_title_manage">Quản lý</string>
+    <string name="section_title_options">Tùy chọn</string>
+    <string name="section_title_preview">Xem trước</string>
+    <string name="section_title_preview_playback">Phát bản xem trước</string>
+    <string name="section_title_shadow">Đổ bóng</string>
+    <string name="section_title_spacing">Giãn cách</string>
+    <string name="section_title_style">Kiểu</string>
+    <string name="section_title_template">Mẫu</string>
+    <string name="section_title_text">Văn bản</string>
+    <string name="section_title_thumbnail_preview">Xem trước hình thu nhỏ</string>
+    <string name="section_title_transition">Chuyển cảnh</string>
+    <string name="section_title_trim_video">Cắt video</string>
+    <string name="section_title_video_encoding">Mã hóa video</string>
+</resources>

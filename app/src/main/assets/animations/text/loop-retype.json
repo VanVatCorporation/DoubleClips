@@ -1,1 +1,1 @@
-{"schema":1,"id":"loop-retype","name":"Retype","unit":"character","stagger":0.4,"order":"forward","loop":"text-retype-loop"}
+{"schema":1,"id":"loop-retype","name":"Retype","names":{"vi":"Gõ lại"},"unit":"character","stagger":0.4,"order":"forward","loop":"text-retype-loop"}

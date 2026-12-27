@@ -1,6 +1,8 @@
 package com.vanvatcorporation.doubleclips.activities.editing;
 
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import com.vanvatcorporation.doubleclips.R;import android.app.Activity;
 import android.app.AlertDialog;
 import android.widget.Toast;
@@ -27,8 +29,7 @@ public final class AnimationPackDialog {
         List<ClipAnimationPacks.PackInfo> packs = ClipAnimationAssets.installedPacks(activity);
         AlertDialog.Builder b = new AlertDialog.Builder(activity).setTitle(R.string.animation_packs_2);
         if (packs.isEmpty()) {
-            b.setMessage("No animation packs installed.\n\nA pack is a .zip with a pack.json and animation .json files. "
-                    + "Import one to add more in / out animations to the pickers.");
+            b.setMessage(I18n.t("No animation packs installed.\n\nA pack is a .zip with a pack.json and animation .json files. Import one to add more in / out animations to the pickers."));
         } else {
             String[] labels = new String[packs.size()];
             for (int i = 0; i < labels.length; i++) labels[i] = describe(packs.get(i));
@@ -45,9 +46,9 @@ public final class AnimationPackDialog {
         if (!p.author.isEmpty()) sb.append("  \u00b7  ").append(p.author);
         sb.append("\n");
         if (p.damaged) {
-            sb.append("Unreadable - tap to remove");
+            sb.append(I18n.t("Unreadable - tap to remove"));
         } else {
-            sb.append(p.animationCount()).append(p.animationCount() == 1 ? " animation" : " animations");
+            sb.append(p.animationCount() == 1 ? I18n.t("1 animation") : I18n.f("%d animations", p.animationCount()));
             if (!p.inIds.isEmpty()) sb.append("  \u00b7  in: ").append(join(p.inIds));
             if (!p.outIds.isEmpty()) sb.append("  \u00b7  out: ").append(join(p.outIds));
         }
@@ -62,12 +63,12 @@ public final class AnimationPackDialog {
 
     private static void confirmRemove(Activity activity, ClipAnimationPacks.PackInfo pack, Runnable onChanged) {
         new AlertDialog.Builder(activity)
-                .setTitle("Remove \"" + pack.name + "\"?")
+                .setTitle(I18n.f("Remove \"%s\"?", pack.name))
                 .setMessage(R.string.clips_that_use_its_animations_keep)
                 .setPositiveButton(R.string.remove, (dialog, which) -> {
                     try {
                         ClipAnimationAssets.removePack(activity, pack.id);
-                        Toast.makeText(activity, "Removed " + pack.name, Toast.LENGTH_SHORT).show();
+                        Toast.makeText(activity, I18n.f("Removed %s", pack.name), Toast.LENGTH_SHORT).show();
                         onChanged.run();
                     } catch (ClipAnimationPacks.PackException e) {
                         new AlertDialog.Builder(activity).setTitle(R.string.couldn_t_remove_the_pack).setMessage(e.getMessage()).show();

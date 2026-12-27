@@ -1,5 +1,7 @@
 package com.vanvatcorporation.drivekit;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import java.util.Locale;
 
 /**
@@ -53,30 +55,26 @@ public final class Quota {
 
     // ── wording (same as the web Drive) ─────────────────────────────────────
 
-    public static String uploadWarnTitle() { return "Daily upload limit warning"; }
+    public static String uploadWarnTitle() { return I18n.t("Daily upload limit warning"); }
     public static String uploadWarnMessage(long size, long free) {
-        return "You might not have enough daily upload quota left to upload this file (" + bytes(size) + " selected, only "
-                + bytes(free) + " left today). The upload may stop once the limit is reached.";
+        return I18n.f("You might not have enough daily upload quota left to upload this file (%s selected, only %s left today). The upload may stop once the limit is reached.", bytes(size), bytes(free));
     }
 
-    public static String downloadWarnTitle() { return "Daily download limit warning"; }
+    public static String downloadWarnTitle() { return I18n.t("Daily download limit warning"); }
     public static String downloadWarnMessage(long size, long free) {
-        return "You might not have enough daily download quota left for this file (" + bytes(size) + " requested, only "
-                + bytes(free) + " left today). The download may be cut off once the limit is reached.";
+        return I18n.f("You might not have enough daily download quota left for this file (%s requested, only %s left today). The download may be cut off once the limit is reached.", bytes(size), bytes(free));
     }
     public static String previewWarnMessage(long size, long free) {
-        return "You might not have enough daily download quota left to preview this file (" + bytes(size) + " needed, only "
-                + bytes(free) + " left today). Previewing uses your daily download allowance.";
+        return I18n.f("You might not have enough daily download quota left to preview this file (%s needed, only %s left today). Previewing uses your daily download allowance.", bytes(size), bytes(free));
     }
 
-    public static String computeWarnTitle() { return "Daily compute limit warning"; }
+    public static String computeWarnTitle() { return I18n.t("Daily compute limit warning"); }
     public static String computeWarnMessage(double cost, double free) {
-        return "Zipping this selection needs about " + credits(cost) + " compute credits, but only " + credits(free)
-                + " are left today (the limit is shared across all Van Vat services). The download may be refused.";
+        return I18n.f("Zipping this selection needs about %s compute credits, but only %s are left today (the limit is shared across all Van Vat services). The download may be refused.", credits(cost), credits(free));
     }
 
     public static String notEnoughSpace(long free, long quota) {
-        return "Not enough space: you have " + bytes(free) + " left of " + bytes(quota) + ".";
+        return I18n.f("Not enough space: you have %s left of %s.", bytes(free), bytes(quota));
     }
 
     public static String bytes(long n) {

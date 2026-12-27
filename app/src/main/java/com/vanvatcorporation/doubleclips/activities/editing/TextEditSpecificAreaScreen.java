@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.activities.editing;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Bitmap;
@@ -155,8 +157,8 @@ public class TextEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     private static final String[] ORDER_LABELS = {"Forward", "Reverse", "From the centre", "Random"};
 
     private static String labelOf(String[] values, String[] labels, String value) {
-        for (int i = 0; i < values.length; i++) if (values[i].equals(value)) return labels[i];
-        return labels[0];
+        for (int i = 0; i < values.length; i++) if (values[i].equals(value)) return I18n.t(labels[i]);
+        return I18n.t(labels[0]);
     }
 
     private static final String[] ALIGNMENTS = {TextStyle.ALIGN_LEFT, TextStyle.ALIGN_CENTER, TextStyle.ALIGN_RIGHT};
@@ -165,7 +167,7 @@ public class TextEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     private void pickEmphasis() {
         final boolean[] checked = {bold, italic};
         new AlertDialog.Builder(getContext()).setTitle(R.string.bold_and_italic)
-                .setMultiChoiceItems(new String[]{"Bold", "Italic"}, checked, (d, which, isChecked) -> checked[which] = isChecked)
+                .setMultiChoiceItems(new String[]{I18n.t("Bold"), I18n.t("Italic")}, checked, (d, which, isChecked) -> checked[which] = isChecked)
                 .setPositiveButton(R.string.ok, (d, w) -> {
                     bold = checked[0];
                     italic = checked[1];
@@ -178,7 +180,7 @@ public class TextEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     }
 
     private void pickAlignment() {
-        new AlertDialog.Builder(getContext()).setTitle(R.string.align_lines_of_a_multi_line_text).setItems(ALIGNMENT_LABELS, (d, which) -> {
+        new AlertDialog.Builder(getContext()).setTitle(R.string.align_lines_of_a_multi_line_text).setItems(I18n.all(ALIGNMENT_LABELS), (d, which) -> {
             alignment = ALIGNMENTS[which];
             styleId = null;
             styleName = "Custom";
@@ -187,11 +189,11 @@ public class TextEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     }
 
     private static String emphasisLabel(boolean bold, boolean italic) {
-        return bold && italic ? "Bold italic" : bold ? "Bold" : italic ? "Italic" : "Regular";
+        return I18n.t(bold && italic ? "Bold italic" : bold ? "Bold" : italic ? "Italic" : "Regular");
     }
 
     private void pickUnitMode() {
-        new AlertDialog.Builder(getContext()).setTitle(R.string.animate_by).setItems(MODE_LABELS, (d, which) -> {
+        new AlertDialog.Builder(getContext()).setTitle(R.string.animate_by).setItems(I18n.all(MODE_LABELS), (d, which) -> {
             unitMode = MODES[which];
             styleId = null;
             styleName = "Custom";
@@ -200,7 +202,7 @@ public class TextEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     }
 
     private void pickUnitOrder() {
-        new AlertDialog.Builder(getContext()).setTitle(R.string.order).setItems(ORDER_LABELS, (d, which) -> {
+        new AlertDialog.Builder(getContext()).setTitle(R.string.order).setItems(I18n.all(ORDER_LABELS), (d, which) -> {
             unitOrder = ORDERS[which];
             styleId = null;
             styleName = "Custom";
@@ -485,7 +487,7 @@ public class TextEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     }
 
     private void refreshLabels() {
-        stylePresetValue.setText(styleName != null ? styleName : "Custom");
+        stylePresetValue.setText(I18n.t(styleName != null ? styleName : "Custom"));
         fontValue.setText(TextFonts.labelFor(projectPath, fontPath));
         emphasisValue.setText(emphasisLabel(bold, italic));
         alignValue.setText(labelOf(ALIGNMENTS, ALIGNMENT_LABELS, alignment));
@@ -523,7 +525,7 @@ public class TextEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
     private TileGridDialog.Tile tileFor(TextStyle style, boolean userOwned) {
         // The thumbnail uses the style's own look but the default font unless the style names one.
         String badge = style.supportsEngine(TextStyle.ENGINE_FFMPEG) ? null : "OpenGL";
-        return new TileGridDialog.Tile(style.id, style.name == null ? "Style" : style.name,
+        return new TileGridDialog.Tile(style.id, I18n.t(style.name == null ? "Style" : style.name),
                 style.author, badge, () -> thumbnail(style), userOwned);
     }
 
@@ -536,7 +538,7 @@ public class TextEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         List<TileGridDialog.Tile> tiles = new ArrayList<>();
         for (TextStyle s : all) tiles.add(tileFor(s, mine.contains(s)));
 
-        TileGridDialog.show(context, "Text styles", tiles, styleId, new TileGridDialog.Listener() {
+        TileGridDialog.show(context, I18n.t("Text styles"), tiles, styleId, new TileGridDialog.Listener() {
             @Override
             public void onPick(TileGridDialog.Tile tile) {
                 for (TextStyle s : all) {
@@ -556,7 +558,7 @@ public class TextEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
                 }
                 showStyleBrowser();
             }
-        }, "Save current look as a style", this::promptSaveStyle);
+        }, I18n.t("Save current look as a style"), this::promptSaveStyle);
     }
 
     /** Copies a style's values into the controls. A style with no font keeps the clip's current font. */
@@ -618,9 +620,9 @@ public class TextEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
         String[] labels = new String[choices.size() + 1];
         for (int i = 0; i < choices.size(); i++) {
             TextFonts.Choice c = choices.get(i);
-            labels[i] = c.group.equals("Default") ? c.label : c.label + "  (" + c.group.toLowerCase() + ")";
+            labels[i] = c.group.equals("Default") ? I18n.t(c.label) : c.label + "  (" + I18n.t(c.group).toLowerCase() + ")";
         }
-        labels[choices.size()] = "Import a font file...";
+        labels[choices.size()] = I18n.t("Import a font file...");
 
         new AlertDialog.Builder(getContext())
                 .setTitle(R.string.font)

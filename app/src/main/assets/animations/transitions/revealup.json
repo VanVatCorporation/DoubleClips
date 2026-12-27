@@ -2,6 +2,7 @@
  "schema": 1,
  "id": "revealup",
  "name": "Reveal Up",
+ "names": {"vi": "Hé lộ lên trên"},
  "description": "A slides up and away while B stays put underneath (mask: wipe following A's lower edge).",
  "defaultDuration": 0.5,
  "mode": "mask",

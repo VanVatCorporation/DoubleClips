@@ -1,5 +1,7 @@
 package com.vanvatcorporation.drivekit;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -166,7 +168,7 @@ public final class AssetsClient {
         File dest = cacheFileOf(asset);
         if (dest.isFile() && dest.length() > 0 && (asset.size <= 0 || dest.length() == asset.size)) return dest;
         File parent = dest.getParentFile();
-        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new DriveException("Couldn't create the download folder.", null);
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new DriveException(I18n.t("Couldn't create the download folder."), null);
         drive.downloadPath("/assets/" + asset.id + "/content", dest, progress, cancel);
         return dest;
     }
@@ -196,7 +198,7 @@ public final class AssetsClient {
     /** One asset, for a link that points at it (public). */
     public CommunityAsset open(String id) throws IOException {
         JsonObject o = drive.json("GET", "/public/assets/" + id, new LinkedHashMap<>(), null, false);
-        if (!o.has("asset") || !o.get("asset").isJsonObject()) throw new DriveException(0, "bad_answer", "The server's answer has no asset.");
+        if (!o.has("asset") || !o.get("asset").isJsonObject()) throw new DriveException(0, "bad_answer", I18n.t("The server's answer has no asset."));
         return CommunityAsset.fromJson(drive, o.getAsJsonObject("asset"));
     }
 
@@ -229,7 +231,7 @@ public final class AssetsClient {
         File dir = new File(new File(new File(new File(cacheRoot, "Assets"), safeSegment(asset.id)), "entries"), safeSegment(entry.id));
         File dest = new File(dir, DriveClient.safeName(leaf));
         if (dest.isFile() && dest.length() > 0 && (entry.size <= 0 || dest.length() == entry.size)) return dest;
-        if (!dir.isDirectory() && !dir.mkdirs()) throw new DriveException("Couldn't create the download folder.", null);
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new DriveException(I18n.t("Couldn't create the download folder."), null);
         drive.downloadPath("/assets/" + asset.id + "/entries/" + entry.id + "/content" + (countAsDownload ? "?count=1" : ""), dest, progress, cancel);
         return dest;
     }
@@ -394,7 +396,7 @@ public final class AssetsClient {
 
     private MyAsset mineShape(JsonObject answer) throws DriveException {
         JsonObject o = DriveJson.obj(answer, "asset");
-        if (o == null) throw new DriveException(0, "bad_answer", "The server's answer is not what was expected.");
+        if (o == null) throw new DriveException(0, "bad_answer", I18n.t("The server's answer is not what was expected."));
         return MyAsset.fromJson(drive, o);
     }
 
@@ -469,7 +471,7 @@ public final class AssetsClient {
     public CommunityPack pack(String id) throws IOException {
         JsonObject o = drive.json("GET", "/public/packs/" + id, null, null, false);
         JsonElement p = o.get("pack");
-        if (p == null || !p.isJsonObject()) throw new DriveException(0, "bad_answer", "The server's answer has no pack.");
+        if (p == null || !p.isJsonObject()) throw new DriveException(0, "bad_answer", I18n.t("The server's answer has no pack."));
         return CommunityPack.fromJson(drive, p.getAsJsonObject());
     }
 
@@ -487,7 +489,7 @@ public final class AssetsClient {
             throw e;
         }
         JsonElement p = o.get("pack");
-        if (p == null || !p.isJsonObject()) throw new DriveException(0, "bad_answer", "The server's answer has no pack.");
+        if (p == null || !p.isJsonObject()) throw new DriveException(0, "bad_answer", I18n.t("The server's answer has no pack."));
         JsonObject card = p.getAsJsonObject();
         if (o.has("mine")) card.add("mine", o.get("mine"));
         if (o.has("assetIds") && o.get("assetIds").isJsonArray()) card.add("assetIds", o.get("assetIds"));

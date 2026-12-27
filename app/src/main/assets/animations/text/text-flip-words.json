@@ -1,1 +1,1 @@
-{"schema":1,"id":"text-flip-words","name":"Flip Words","unit":"word","stagger":0.6,"order":"forward","in":"text-flip-x-in","out":"text-flip-x-out"}
+{"schema":1,"id":"text-flip-words","name":"Flip Words","names":{"vi":"Lật từ"},"unit":"word","stagger":0.6,"order":"forward","in":"text-flip-x-in","out":"text-flip-x-out"}

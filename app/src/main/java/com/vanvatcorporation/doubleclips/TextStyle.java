@@ -271,7 +271,7 @@ public class TextStyle implements Serializable, UnknownKeysHolder {
 
     /** The look of a package's text animation as a style (white when it has none). */
     public static TextStyle ofPackage(SharedPackage.TextAnimation t) {
-        TextStyle s = builtIn(t.id, t.name, parseHex(t.colorHex, 0xFFFFFFFF), parseHex(t.outlineColorHex, 0xFF000000), t.outlineWidth >= 0 ? t.outlineWidth : 0f);
+        TextStyle s = builtIn(t.id, t.title(), parseHex(t.colorHex, 0xFFFFFFFF), parseHex(t.outlineColorHex, 0xFF000000), t.outlineWidth >= 0 ? t.outlineWidth : 0f);
         s.author = t.author;
         return s;
     }

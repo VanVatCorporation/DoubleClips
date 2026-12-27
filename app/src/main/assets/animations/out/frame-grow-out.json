@@ -1,1 +1,1 @@
-{"schema":1,"id":"frame-grow-out","name":"Frame Shrink","description":"Frame Grow, played backwards.","direction":"out","defaultDuration":0.7,"mirrorOf":"frame-grow-in"}
+{"schema":1,"id":"frame-grow-out","name":"Frame Shrink","names":{"vi":"Thu nhỏ khung"},"description":"Frame Grow, played backwards.","direction":"out","defaultDuration":0.7,"mirrorOf":"frame-grow-in"}

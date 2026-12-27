@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.activities.editing;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.TypedArray;
@@ -31,7 +33,7 @@ import java.util.function.Consumer;
 /**
  * The "Effect" section of a clip's editor (view_clip_effect_section.xml, shared by the clip and the text screens): an effect that
  * touches THIS clip only (Clip.clipEffect), as opposed to an effect clip, which filters every layer below it. Same styles, same
- * live tile grid and same strength (with its keyframe diamond) as an effect clip; plus a "None" tile to take the effect off, and a
+ * live tile grid and same strength (with its keyframe diamond) as an effect clip; plus a I18n.t("None") tile to take the effect off, and a
  * start / duration for when it shows inside the clip.
  *
  * The picker only shows and edits what the user chose. What goes into the clip (the effect itself, the strength and its
@@ -51,7 +53,7 @@ public final class ClipEffectPicker {
     private final SeekBar strengthSeek;
     private ImageView strengthDiamond;
 
-    /** The user picked another style (or "None"): the owner writes it into the clip. */
+    /** The user picked another style (or I18n.t("None")): the owner writes it into the clip. */
     public Runnable onStyleChanged;
     /** The strength slider moved (the owner applies it live), and the strength diamond was tapped. */
     public Runnable onStrengthEdited, onStrengthDiamond;
@@ -188,7 +190,7 @@ public final class ClipEffectPicker {
         strengthDiamond.setScaleType(ImageView.ScaleType.FIT_CENTER);
         int pad = Math.round(5 * context.getResources().getDisplayMetrics().density);
         strengthDiamond.setPadding(pad, pad, pad, pad);
-        strengthDiamond.setContentDescription("Keyframe Strength");
+        strengthDiamond.setContentDescription(I18n.t("Keyframe Strength"));
         strengthDiamond.setOnClickListener(v -> { if (onStrengthDiamond != null) onStrengthDiamond.run(); });
         int size = Math.round(32 * context.getResources().getDisplayMetrics().density);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
@@ -217,7 +219,7 @@ public final class ClipEffectPicker {
 
     private void refresh() {
         EffectStyle style = styleId.isEmpty() ? null : EffectStyleLoader.get(EffectStyleLoader.canonical(styleId));
-        chooseText.setText(differ ? "-" : styleId.isEmpty() ? "None" : (style != null ? style.getName() : styleId + " (not installed)"));
+        chooseText.setText(differ ? "-" : styleId.isEmpty() ? I18n.t("None") : (style != null ? style.getName() : I18n.f("%s (not installed)", styleId)));
         timingGroup.setVisibility(styleId.isEmpty() ? View.GONE : View.VISIBLE);
         if (style != null && style.hasIntensity() && !differ) {   // (different effects have different ranges)
             // (A stored / keyframed value outside the slider's range only moves the thumb to its end; the value itself is kept.)
@@ -242,7 +244,7 @@ public final class ClipEffectPicker {
     private void openGrid() {
         final StyleTileRenderer renderer = StyleTileRenderer.get(context);
         List<TileGridDialog.Tile> tiles = new ArrayList<>();
-        tiles.add(new TileGridDialog.Tile(NONE, "None", null, null, () -> ImageHelper.createSolidColorBitmap(192, 192, 0xFF26262B), false));
+        tiles.add(new TileGridDialog.Tile(NONE, I18n.t("None"), null, null, () -> ImageHelper.createSolidColorBitmap(192, 192, 0xFF26262B), false));
         for (EffectStyle style : EffectStyleCatalog.ordered(EffectStyleLoader.list())) {
             final String id = style.getId();
             tiles.add(new TileGridDialog.Tile(id, style.getName(), style.getAuthor(), "OpenGL", new TileGridDialog.AsyncPreview() {
@@ -256,7 +258,7 @@ public final class ClipEffectPicker {
             }, false));
         }
         String selected = differ ? "" : styleId.isEmpty() ? NONE : EffectStyleLoader.canonical(styleId);
-        TileGridDialog.show(context, "Clip effect", tiles, selected, new TileGridDialog.Listener() {
+        TileGridDialog.show(context, I18n.t("Clip effect"), tiles, selected, new TileGridDialog.Listener() {
             @Override public void onPick(TileGridDialog.Tile tile) {
                 String picked = NONE.equals(tile.id) ? "" : tile.id;
                 if (differ || !picked.equals(styleId.isEmpty() ? "" : EffectStyleLoader.canonical(styleId))) {

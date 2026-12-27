@@ -2,6 +2,7 @@
  "schema": 1,
  "id": "circlecrop",
  "name": "Circle Crop",
+ "names": {"vi": "Cắt tròn"},
  "description": "A is seen through a circle that shrinks to nothing on black, then B through a circle that grows (like xfade circlecrop).",
  "defaultDuration": 0.9,
  "mode": "crop",

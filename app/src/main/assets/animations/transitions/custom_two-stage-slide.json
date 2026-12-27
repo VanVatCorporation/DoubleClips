@@ -2,6 +2,7 @@
  "schema": 1,
  "id": "custom_two-stage-slide",
  "name": "Two Stage Slide",
+ "names": {"vi": "Trượt hai giai đoạn"},
  "description": "Both pictures slide left in two stages with a pause in the middle; B enters from the right.",
  "defaultDuration": 1.0,
  "mode": "layers",

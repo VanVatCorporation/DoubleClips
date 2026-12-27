@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.activities.editing;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.content.Context;
 import android.view.MotionEvent;
 import android.view.View;
@@ -139,7 +141,7 @@ public final class AnimationPicker {
         strengthDiamond.setScaleType(ImageView.ScaleType.FIT_CENTER);
         int pad = Math.round(5 * d);
         strengthDiamond.setPadding(pad, pad, pad, pad);
-        strengthDiamond.setContentDescription("Keyframe animation strength");
+        strengthDiamond.setContentDescription(I18n.t("Keyframe animation strength"));
         strengthDiamond.setOnClickListener(v -> { if (onStrengthDiamond != null) onStrengthDiamond.run(); });
         int size = Math.round(32 * d);
         strengthRow.addView(label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -225,7 +227,7 @@ public final class AnimationPicker {
             }, false));
         }
         Choice current = (Choice) spinner.getSelectedItem();
-        TileGridDialog.show(context, direction == ClipAnimation.Direction.IN ? "In animation" : "Out animation", tiles,
+        TileGridDialog.show(context, I18n.t(direction == ClipAnimation.Direction.IN ? "In animation" : "Out animation"), tiles,
                 current == null ? "none" : current.id, new TileGridDialog.Listener() {
             @Override public void onPick(TileGridDialog.Tile tile) {
                 int idx = indexOf(tile.id);
@@ -241,14 +243,14 @@ public final class AnimationPicker {
 
     private void rebuildChoices() {
         adapter.clear();
-        adapter.add(new Choice("none", "None"));
+        adapter.add(new Choice("none", I18n.t("None")));
         for (ClipAnimation a : ClipAnimationLoader.listForClips(direction)) adapter.add(new Choice(a.getId(), a.getListName()));
     }
 
     /** A saved animation the list doesn't offer: one made for letters (it still plays), or one that isn't installed. */
     private static Choice missing(String id) {
         ClipAnimation a = ClipAnimationLoader.get(id);
-        return new Choice(id, a != null ? a.getListName() : id + " (not installed)");
+        return new Choice(id, a != null ? a.getListName() : I18n.f("%s (not installed)", id));
     }
 
     private int indexOf(String id) {

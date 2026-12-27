@@ -959,6 +959,9 @@
     <string name="plans_back">Back</string>
     <string name="plans_see">See plans</string>
     <string name="plans_loading">Checking your plan…</string>
+    <string name="plans_about_personal">For your own photos, documents and backups.</string>
+    <string name="plans_about_pro">For creators, video editors and shop owners.</string>
+    <string name="plans_about_business">For teams and large shops: many people, many files.</string>
     <string name="plans_state_failed">Couldn\'t check your plan. Check your connection and try again.</string>
     <string name="plans_retry">Try again</string>
     <string name="plans_none">No active subscription</string>

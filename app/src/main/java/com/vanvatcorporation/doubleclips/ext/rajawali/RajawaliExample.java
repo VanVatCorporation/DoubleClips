@@ -1,5 +1,6 @@
 package com.vanvatcorporation.doubleclips.ext.rajawali;
 
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -51,7 +52,7 @@ public class RajawaliExample extends AppCompatActivityImpl {
 
 
         button = new Button(this);
-        button.setText("Click Me");
+        button.setText(I18n.t("Click Me"));
         RelativeLayout.LayoutParams buttonParams = new RelativeLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT

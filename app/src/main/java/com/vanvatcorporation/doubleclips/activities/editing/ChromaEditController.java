@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.activities.editing;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.view.View;
 
 import com.vanvatcorporation.doubleclips.ChromaKey;
@@ -94,11 +96,11 @@ public class ChromaEditController {
     public void open() {
         EditingActivity.Clip clip = host.selectedClip();
         if (clip == null) {
-            host.message("You need to pick a clip first!");
+            host.message(I18n.t("You need to pick a clip first!"));
             return;
         }
         if (!supports(clip)) {
-            host.message("Chroma keys work on video and image clips.");
+            host.message(I18n.t("Chroma keys work on video and image clips."));
             return;
         }
         host.clips().forget();
@@ -158,7 +160,7 @@ public class ChromaEditController {
         EditingActivity.Clip clip = host.selectedClip();
         if (!supports(clip)) return;
         if (clip.chromaKeys != null && clip.chromaKeys.size() >= ChromaKey.MAX_KEYS) {
-            host.message("A clip can have up to " + ChromaKey.MAX_KEYS + " chroma keys.");
+            host.message(I18n.f("A clip can have up to %d chroma keys.", ChromaKey.MAX_KEYS));
             return;
         }
         gestureBefore = Snapshot.of(clip);
@@ -258,7 +260,7 @@ public class ChromaEditController {
         EditingActivity.Clip clip = host.selectedClip();
         if (!supports(clip) || !validKey(clip, index)) return;
         if (!insideClip(clip)) {
-            host.message("Move the playhead onto the clip to place a keyframe.");
+            host.message(I18n.t("Move the playhead onto the clip to place a keyframe."));
             return;
         }
         gestureBefore = Snapshot.of(clip);

@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.impl;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
@@ -126,7 +128,7 @@ public class ProcessingBadgeView extends LinearLayout {
 
     private static String clipName(ClipProcessingTracker.Job job) {
         return job.clip instanceof EditingActivity.Clip && ((EditingActivity.Clip) job.clip).getClipName() != null
-                ? ((EditingActivity.Clip) job.clip).getClipName() : "Clip";
+                ? ((EditingActivity.Clip) job.clip).getClipName() : I18n.t("Clip");
     }
 
     // ── texts shared with the timeline clip's label ───────────────────────

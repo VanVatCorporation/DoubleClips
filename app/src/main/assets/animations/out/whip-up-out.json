@@ -1,1 +1,1 @@
-{"schema":1,"id":"whip-up-out","name":"Whip Down","description":"Whip Up, played backwards.","direction":"out","defaultDuration":0.6,"mirrorOf":"whip-up-in"}
+{"schema":1,"id":"whip-up-out","name":"Whip Down","names":{"vi":"Quất xuống"},"description":"Whip Up, played backwards.","direction":"out","defaultDuration":0.6,"mirrorOf":"whip-up-in"}

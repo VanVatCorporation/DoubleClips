@@ -167,4 +167,10 @@
     <color name="ripple_light">#1F000000</color>
     <color name="ripple_dark">#1FFFFFFF</color>
     
+
+    <!-- The plans: iron, bronze, silver, gold -->
+    <color name="plan_free">#56585C</color>
+    <color name="plan_personal">#8C5426</color>
+    <color name="plan_pro">#475A73</color>
+    <color name="plan_business">#8A6200</color>
 </resources>

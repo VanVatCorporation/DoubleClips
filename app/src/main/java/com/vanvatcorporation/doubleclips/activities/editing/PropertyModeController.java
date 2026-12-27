@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.activities.editing;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.TypedArray;
@@ -147,7 +149,7 @@ public final class PropertyModeController {
         box.setGravity(Gravity.CENTER_VERTICAL);
         box.setPadding(dp(16), 0, dp(16), 0);
         TextView name = new TextView(context);
-        name.setText(label);
+        name.setText(I18n.t(label));
         name.setTextSize(13);
         name.setMinWidth(dp(84));
         SeekBar seek = new SeekBar(context);
@@ -237,7 +239,7 @@ public final class PropertyModeController {
         box.setGravity(Gravity.CENTER_VERTICAL);
         box.setPadding(dp(16), 0, dp(16), 0);
         TextView name = new TextView(context);
-        name.setText(label);
+        name.setText(I18n.t(label));
         name.setTextSize(13);
         name.setMinWidth(dp(84));
         EditText input = new EditText(context);

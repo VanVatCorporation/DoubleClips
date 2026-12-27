@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.activities.main;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
@@ -196,7 +198,7 @@ public class MainAreaScreen extends BaseAreaScreen {
                         ? projectTitleInput.getText().toString().trim()
                         : "";
                 if (title.isEmpty()) {
-                    projectTitleInput.setError("Please enter a project name");
+                    projectTitleInput.setError(I18n.t("Please enter a project name"));
                     return;
                 }
                 dialog.dismiss();
@@ -245,6 +247,7 @@ public class MainAreaScreen extends BaseAreaScreen {
             com.vanvatcorporation.doubleclips.MediaLinks.initNewProject(projectPath, com.vanvatcorporation.doubleclips.MediaLinks.globalCopyImports(getContext()));
             ProjectData data = new ProjectData(projectPath, title, new Date().getTime(), 31122007, 8032007);
             data.version = BuildConfig.VERSION_NAME;
+            data.savePropertiesAtProject(getContext());     // in the list from the start, not from the first save
             projectList.add(data);
             projectAdapter.notifyItemInserted(projectList.size() - 1);
 
@@ -439,7 +442,7 @@ public class MainAreaScreen extends BaseAreaScreen {
         Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
         intent.setType("application/zip");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
-        filePickerLauncher.launch(Intent.createChooser(intent, "Select Import Zip"));
+        filePickerLauncher.launch(Intent.createChooser(intent, I18n.t("Select Import Zip")));
     }
 
     public void zippingProject(ProjectData data) {
@@ -448,7 +451,7 @@ public class MainAreaScreen extends BaseAreaScreen {
         intent.setType("application/zip");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.putExtra(Intent.EXTRA_TITLE, "export_" + data.projectTitle + ".zip");
-        fileCreatorLauncher.launch(Intent.createChooser(intent, "Select Export"));
+        fileCreatorLauncher.launch(Intent.createChooser(intent, I18n.t("Select Export")));
     }
 
     public static class ProjectData implements Serializable {

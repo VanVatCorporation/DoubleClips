@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.activities;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import static com.vanvatcorporation.doubleclips.FFmpegEdit.runAnyCommand;
 
 import android.app.Activity;
@@ -203,12 +205,12 @@ public class TemplateExportActivity extends AppCompatActivityImpl {
         @Override
         public void run() {
             if (FFmpegEdit.queue.currentRenderQueue == null) return;
-            statusText.setText(FFmpegEdit.queue.currentRenderQueue.taskName);
+            statusText.setText(I18n.loose(FFmpegEdit.queue.currentRenderQueue.taskName));
 
             globalStatusBar.setMax(FFmpegEdit.queue.totalQueue);
             globalStatusBar.setProgress(FFmpegEdit.queue.queueDone);
 
-            globalStatusText.setText("Running tasks: " + "(" + FFmpegEdit.queue.queueDone + "/" + FFmpegEdit.queue.totalQueue + ")");
+            globalStatusText.setText(I18n.f("Running tasks: (%d/%d)", FFmpegEdit.queue.queueDone, FFmpegEdit.queue.totalQueue));
 
             if (!FFmpegEdit.queue.isRunning) {
                 isLogUpdateRunning = false;
@@ -399,7 +401,7 @@ public class TemplateExportActivity extends AppCompatActivityImpl {
         });
         templateExportPropertiesAreaScreen.onOpen.add(() -> {
             int clipIndex = clipReplacementList.indexOf(selectedClipReplacement);
-            templateExportPropertiesAreaScreen.titleText.setText("Clip " + (clipIndex + 1));
+            templateExportPropertiesAreaScreen.titleText.setText(I18n.f("Clip %d", clipIndex + 1));
             templateExportPropertiesAreaScreen.dataInfoText.setText(MimeHelper.getMimeTypeFromPath(selectedClipReplacement.clipPath).getFullName());
             templateExportPropertiesAreaScreen.previewImage.setImageBitmap(selectedClipReplacement.clipThumbnail);
             templateExportPropertiesAreaScreen.trimRangeSlider.setEnabled(data.getFfmpegCommand().contains(Constants.DEFAULT_TEMPLATE_TRIM_MARK(clipIndex)));
@@ -623,7 +625,7 @@ public class TemplateExportActivity extends AppCompatActivityImpl {
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("video/*");
         intent.putExtra(Intent.EXTRA_TITLE, "export");
-        filePickerLauncher.launch(Intent.createChooser(intent, "Select Export"));
+        filePickerLauncher.launch(Intent.createChooser(intent, I18n.t("Select Export")));
 
     }
 
@@ -754,7 +756,7 @@ public class TemplateExportActivity extends AppCompatActivityImpl {
                 intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { "image/*", "video/*" });
                 intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
-                clipChooser.launch(Intent.createChooser(intent, "Select Video #" + humanIndex));
+                clipChooser.launch(Intent.createChooser(intent, I18n.f("Select Video #%d", humanIndex)));
             });
             holder.wholeView.setOnLongClickListener(v -> {
 

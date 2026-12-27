@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.assets;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
@@ -906,7 +908,7 @@ public class AssetDetailSheet extends BottomSheetDialogFragment {
         final Context context = requireContext().getApplicationContext();
         IO.execute(() -> {
             try (InputStream in = new FileInputStream(file); OutputStream out = context.getContentResolver().openOutputStream(uri)) {
-                if (out == null) throw new java.io.IOException("Couldn't open the destination.");
+                if (out == null) throw new java.io.IOException(I18n.t("Couldn't open the destination."));
                 byte[] buffer = new byte[64 * 1024];
                 int n;
                 while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);

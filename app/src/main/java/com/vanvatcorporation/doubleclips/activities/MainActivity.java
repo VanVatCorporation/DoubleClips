@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.activities;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import static com.vanvatcorporation.doubleclips.FFmpegEdit.runAnyCommand;
 
 import android.Manifest;
@@ -87,7 +89,7 @@ public class MainActivity extends AppCompatActivityImpl {
             @Override
             public void onSuccess(User user) {
                 // Navigate to Main Activity...
-                LoggingManager.LogToToast(MainActivity.this, "Logged in as " + user.getUsername());
+                LoggingManager.LogToToast(MainActivity.this, I18n.f("Logged in as %s", user.getUsername()));
 
                 profileAreaScreen.reloadingPage();
                 // A restored session needs the current terms accepted too; declining signs the user out.
@@ -242,7 +244,7 @@ public class MainActivity extends AppCompatActivityImpl {
                     if (uri == null || project == null) return;
                     homeAreaScreen.currentExportingProject = null;
 
-                    runArchiveJob(getString(R.string.alert_processing_compression), "Compressing project...",
+                    runArchiveJob(getString(R.string.alert_processing_compression), I18n.t("Compressing project..."),
                             (listener, cancel) -> ProgressCompressionHelper.exportProject(
                                     this, new File(project.getProjectPath()), uri, listener, cancel),
                             () -> LoggingManager.LogToToast(this, this.getString(R.string.project_exported)));
@@ -295,12 +297,12 @@ public class MainActivity extends AppCompatActivityImpl {
     /** Imports a project ZIP (from the file picker, or opened / shared from another app) through the normal import. */
     public void importProjectArchive(Uri uri) {
         final int[] imported = {0};
-        runArchiveJob(getString(R.string.alert_processing_decompression), "Extracting project...",
+        runArchiveJob(getString(R.string.alert_processing_decompression), I18n.t("Extracting project..."),
                 (listener, cancel) -> imported[0] = ProgressCompressionHelper.importProject(
                         this, uri, new File(Constants.DEFAULT_PROJECT_DIRECTORY(this)), listener, cancel).size(),
                 () -> {
                     homeAreaScreen.reloadingProject();
-                    LoggingManager.LogToToast(this, imported[0] == 1 ? "Project imported" : imported[0] + " projects imported");
+                    LoggingManager.LogToToast(this, imported[0] == 1 ? I18n.t("Project imported") : I18n.f("%d projects imported", imported[0]));
                 });
     }
 
@@ -364,7 +366,7 @@ public class MainActivity extends AppCompatActivityImpl {
                     popup.dismissSafely();
                     new android.app.AlertDialog.Builder(this)
                             .setTitle(title.replace("…", ""))
-                            .setMessage("It didn't finish: " + ProgressCompressionHelper.describe(e))
+                            .setMessage(I18n.f("It didn't finish: %s", ProgressCompressionHelper.describe(e)))
                             .setPositiveButton(R.string.ok, null)
                             .show();
                     LoggingManager.LogExceptionToNoteOverlay(this, e);
@@ -445,14 +447,14 @@ public class MainActivity extends AppCompatActivityImpl {
 
                     String[] issues = new Gson().newBuilder().create().fromJson(response.toString(), String[].class);
                     if (issues == null || issues.length == 0) {
-                        issueBuilder.append("None");
+                        issueBuilder.append(I18n.t("None"));
                     } else {
                         for (String issue : issues) {
                             issueBuilder.append("• ").append(issue).append("\n");
                         }
                     }
                 } catch (Exception e) {
-                    issueBuilder.append("Failed to get issues from server.");
+                    issueBuilder.append(I18n.t("Failed to get issues from server."));
                 }
 
                 final String result = issueBuilder.toString().trim();

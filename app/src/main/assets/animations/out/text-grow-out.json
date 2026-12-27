@@ -1,1 +1,1 @@
-{"schema":1,"id":"text-grow-out","name":"Letter Shrink","description":"Letter Grow, played backwards.","direction":"out","defaultDuration":0.7,"mirrorOf":"text-grow-in"}
+{"schema":1,"id":"text-grow-out","name":"Letter Shrink","names":{"vi":"Chữ thu nhỏ"},"description":"Letter Grow, played backwards.","direction":"out","defaultDuration":0.7,"mirrorOf":"text-grow-in"}

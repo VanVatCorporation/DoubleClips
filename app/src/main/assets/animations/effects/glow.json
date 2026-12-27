@@ -2,8 +2,9 @@
  "schema": 1,
  "id": "glow",
  "name": "Dream Glow",
+ "names": {"vi": "Ánh mơ màng"},
  "description": "A soft bloom around the bright parts. Strength scales the radius and the intensity.",
- "intensity": {"label": "Strength", "min": 0.2, "max": 3},
+ "intensity": {"label": "Strength", "labels": {"vi": "Cường độ"}, "min": 0.2, "max": 3},
  "filters": [
   {
    "op": "bloom",

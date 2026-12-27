@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -184,12 +186,12 @@ public final class CreatorProject {
             if (o instanceof Map && ((Map<?, ?>) o).get("id") instanceof String) {
                 String other = (String) ((Map<?, ?>) o).get("id");
                 if (other.equals(oldId)) at = i;
-                else if (other.equals(id)) throw new ClipAnimationLoader.FormatException("There is already an item with the id '" + id + "'.");
+                else if (other.equals(id)) throw new ClipAnimationLoader.FormatException(I18n.f("There is already an item with the id '%s'.", id));
             }
         }
         if (at >= 0) list.set(at, item); else list.add(item);
         if (list.size() > SharedPackage.MAX_PER_SECTION) {
-            throw new ClipAnimationLoader.FormatException("A section holds at most " + SharedPackage.MAX_PER_SECTION + " items.");
+            throw new ClipAnimationLoader.FormatException(I18n.f("A section holds at most %s items.", SharedPackage.MAX_PER_SECTION));
         }
         top.put(section, list);
         return pretty(SharedPackage.toJson(top));
@@ -208,7 +210,7 @@ public final class CreatorProject {
             if (candidate.length() > 64) candidate = candidate.substring(candidate.length() - 64).replaceFirst("^[-_]+", "");
             if (find(top, section, candidate) == null && !takenByApp(section, candidate)) id = candidate;
         }
-        if (id == null) throw new ClipAnimationLoader.FormatException("Couldn't find a free id.");
+        if (id == null) throw new ClipAnimationLoader.FormatException(I18n.t("Couldn't find a free id."));
         return putItem(draft, section, null, SharedPackage.toJson(starterItem(section, id)));
     }
 
@@ -229,12 +231,12 @@ public final class CreatorProject {
             throws ClipAnimationLoader.FormatException {
         Map<String, Object> top = ClipAnimationLoader.parseObject(draft, SharedPackage.MAX_CHARS);
         if (id != null) {
-            if (!SharedPackage.isValidId(id)) throw new ClipAnimationLoader.FormatException("The package id: use a-z, 0-9, '-' and '_' (1 to 64 characters).");
+            if (!SharedPackage.isValidId(id)) throw new ClipAnimationLoader.FormatException(I18n.t("The package id: use a-z, 0-9, '-' and '_' (1 to 64 characters)."));
             top.put("id", id);
         }
-        if (name == null || name.trim().isEmpty()) throw new ClipAnimationLoader.FormatException("The package needs a name.");
+        if (name == null || name.trim().isEmpty()) throw new ClipAnimationLoader.FormatException(I18n.t("The package needs a name."));
         top.put("name", clip(name.trim(), 64));
-        if (version < 1) throw new ClipAnimationLoader.FormatException("The version is a whole number from 1.");
+        if (version < 1) throw new ClipAnimationLoader.FormatException(I18n.t("The version is a whole number from 1."));
         top.put("version", (double) version);
         if (author == null || author.trim().isEmpty()) top.remove("author"); else top.put("author", clip(author.trim(), 64));
         top.put("description", description == null ? "" : clip(description.trim(), 256));
@@ -272,7 +274,7 @@ public final class CreatorProject {
         man.put("package", "package.json");
         if (previewJpeg != null) man.put("preview", "preview.jpg");
         File parent = out.getAbsoluteFile().getParentFile();
-        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new ClipAnimationLoader.FormatException("Couldn't create the folder for the file.");
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new ClipAnimationLoader.FormatException(I18n.t("Couldn't create the folder for the file."));
         File part = new File(out.getPath() + ".part");
         try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(part))) {
             put(zip, "manifest.json", pretty(SharedPackage.toJson(man)).getBytes(StandardCharsets.UTF_8));
@@ -281,14 +283,14 @@ public final class CreatorProject {
         } catch (IOException e) {
             //noinspection ResultOfMethodCallIgnored
             part.delete();
-            throw new ClipAnimationLoader.FormatException("Couldn't write the file: " + e.getMessage());
+            throw new ClipAnimationLoader.FormatException(I18n.f("Couldn't write the file: %s", e.getMessage()));
         }
         try {
             Files.move(part.toPath(), out.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
             //noinspection ResultOfMethodCallIgnored
             part.delete();
-            throw new ClipAnimationLoader.FormatException("Couldn't write the file: " + e.getMessage());
+            throw new ClipAnimationLoader.FormatException(I18n.f("Couldn't write the file: %s", e.getMessage()));
         }
     }
 
@@ -302,12 +304,12 @@ public final class CreatorProject {
                 if (n.equals("manifest.json")) manifest = text(in, 100_000);
                 else if (n.equals("package.json")) pkg = text(in, SharedPackage.MAX_CHARS);
             }
-            if (manifest == null || pkg == null) throw new ClipAnimationLoader.FormatException("This is not an OpenEditz package bundle.");
+            if (manifest == null || pkg == null) throw new ClipAnimationLoader.FormatException(I18n.t("This is not an OpenEditz package bundle."));
             Map<String, Object> man = ClipAnimationLoader.parseObject(manifest, 100_000);
-            if (!BUNDLE_FORMAT.equals(man.get("format"))) throw new ClipAnimationLoader.FormatException("This is not an OpenEditz package bundle.");
+            if (!BUNDLE_FORMAT.equals(man.get("format"))) throw new ClipAnimationLoader.FormatException(I18n.t("This is not an OpenEditz package bundle."));
             return pkg;
         } catch (IOException e) {
-            throw new ClipAnimationLoader.FormatException("Couldn't read the file: " + e.getMessage());
+            throw new ClipAnimationLoader.FormatException(I18n.f("Couldn't read the file: %s", e.getMessage()));
         }
     }
 
@@ -333,7 +335,7 @@ public final class CreatorProject {
 
     private static void checkSection(String section) throws ClipAnimationLoader.FormatException {
         for (String s : SECTIONS) if (s.equals(section)) return;
-        throw new ClipAnimationLoader.FormatException("Unknown section: " + section);
+        throw new ClipAnimationLoader.FormatException(I18n.f("Unknown section: %s", section));
     }
 
     @SuppressWarnings("unchecked")
@@ -380,9 +382,9 @@ public final class CreatorProject {
         int n;
         while ((n = in.read(buf)) > 0) {
             out.write(buf, 0, n);
-            if (out.size() > max * 4) throw new ClipAnimationLoader.FormatException("The file is too large.");
+            if (out.size() > max * 4) throw new ClipAnimationLoader.FormatException(I18n.t("The file is too large."));
         }
-        if (out.size() > max * 4) throw new ClipAnimationLoader.FormatException("The file is too large.");
+        if (out.size() > max * 4) throw new ClipAnimationLoader.FormatException(I18n.t("The file is too large."));
         return out.toByteArray();
     }
 

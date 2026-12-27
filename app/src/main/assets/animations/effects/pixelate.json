@@ -2,8 +2,9 @@
  "schema": 1,
  "id": "pixelate",
  "name": "Pixelate",
+ "names": {"vi": "Điểm ảnh hóa"},
  "description": "Chunky pixels, sized from the canvas height. Strength scales the pixel size.",
- "intensity": {"label": "Strength", "min": 0.2, "max": 3},
+ "intensity": {"label": "Strength", "labels": {"vi": "Cường độ"}, "min": 0.2, "max": 3},
  "filters": [
   {
    "op": "pixellate",

@@ -1,1 +1,1 @@
-{"schema":1,"id":"text-dial-out","name":"Dial","direction":"out","defaultDuration":1,"mirrorOf":"text-dial-in"}
+{"schema":1,"id":"text-dial-out","name":"Dial","names":{"vi":"Mặt số"},"direction":"out","defaultDuration":1,"mirrorOf":"text-dial-in"}

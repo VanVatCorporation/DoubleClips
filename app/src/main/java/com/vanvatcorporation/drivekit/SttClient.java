@@ -1,5 +1,7 @@
 package com.vanvatcorporation.drivekit;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -248,7 +250,7 @@ public final class SttClient {
 
     private Request.Builder request(String path, String[] query) throws DriveException {
         String t = token.get();
-        if (t == null || t.isEmpty()) throw new DriveException(401, "no_session", "You are not signed in.");
+        if (t == null || t.isEmpty()) throw new DriveException(401, "no_session", I18n.t("You are not signed in."));
         HttpUrl.Builder url = HttpUrl.parse(base + path).newBuilder();
         if (query != null) for (int i = 0; i + 1 < query.length; i += 2) url.addQueryParameter(query[i], query[i + 1]);
         return new Request.Builder().url(url.build()).header("Authorization", "Bearer " + t);
@@ -264,9 +266,9 @@ public final class SttClient {
         }
         if (res.status >= 200 && res.status < 300) return res.body;
 
-        String message = res.status == 401 ? "Your session expired. Please sign in again."
-                : res.status == 429 ? "You do not have enough compute quota left for this."
-                : "The speech-to-text service answered HTTP " + res.status + ".";
+        String message = res.status == 401 ? I18n.t("Your session expired. Please sign in again.")
+                : res.status == 429 ? I18n.t("You do not have enough compute quota left for this.")
+                : I18n.f("The speech-to-text service answered HTTP %d.", res.status);
         JsonObject o = tryObject(res.body);
         String code = null;
         if (o != null) {
@@ -297,7 +299,7 @@ public final class SttClient {
         } catch (InterruptedIOException e) {
             throw e;
         } catch (IOException e) {
-            throw new DriveException("Network error: " + e.getMessage(), e);
+            throw new DriveException(I18n.f("Network error: %s", e.getMessage()), e);
         }
     }
 
@@ -317,7 +319,7 @@ public final class SttClient {
 
     private static JsonObject parse(String body) throws IOException {
         JsonObject o = tryObject(body);
-        if (o == null) throw new IOException("The service sent an answer that is not JSON.");
+        if (o == null) throw new IOException(I18n.t("The service sent an answer that is not JSON."));
         return o;
     }
 

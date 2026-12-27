@@ -2,8 +2,9 @@
  "schema": 1,
  "id": "vhs",
  "name": "VHS Tape",
+ "names": {"vi": "Băng VHS"},
  "description": "Worn tape: flat colour, soft picture, colour fringing, tracking tears, scanlines and grain. Strength scales it (up to 2).",
- "intensity": {"label": "Strength", "min": 0.2, "max": 2},
+ "intensity": {"label": "Strength", "labels": {"vi": "Cường độ"}, "min": 0.2, "max": 2},
  "filters": [
   {
    "op": "vhs",

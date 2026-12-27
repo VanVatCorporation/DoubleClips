@@ -93,7 +93,7 @@
             <com.vanvatcorporation.doubleclips.impl.SectionView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:sectionTitle="Transition">
+                app:sectionTitle="@string/section_title_transition">
 
                 <!-- Transition type row -->
                 <RelativeLayout

@@ -2,6 +2,7 @@
  "schema": 1,
  "id": "fade",
  "name": "Cross Fade",
+ "names": {"vi": "Mờ chồng"},
  "description": "B fades in over A. Both pictures are drawn (mode layers).",
  "defaultDuration": 0.5,
  "mode": "layers",

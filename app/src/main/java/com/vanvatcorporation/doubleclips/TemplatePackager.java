@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -83,11 +85,11 @@ public final class TemplatePackager {
         try {
             JsonElement root = JsonParser.parseString(timelineJson == null ? "" : timelineJson);
             if (!root.isJsonObject() || !root.getAsJsonObject().has("tracks") || !root.getAsJsonObject().get("tracks").isJsonArray()) {
-                throw new PackageException("The timeline is empty.");
+                throw new PackageException(I18n.t("The timeline is empty."));
             }
             timeline = root.getAsJsonObject();
         } catch (RuntimeException e) {
-            throw new PackageException("The timeline couldn't be read.");
+            throw new PackageException(I18n.t("The timeline couldn't be read."));
         }
 
         List<JsonObject> clips = clipsOf(timeline);
@@ -100,7 +102,7 @@ public final class TemplatePackager {
             }
         }
         if (replaceable == 0) {
-            throw new PackageException("Nothing in this project can be replaced. Turn off \"Lock media for template\" on at least one video or image clip.");
+            throw new PackageException(I18n.t("Nothing in this project can be replaced. Turn off \"Lock media for template\" on at least one video or image clip."));
         }
 
         List<PostFile> files = new ArrayList<>();
@@ -163,12 +165,12 @@ public final class TemplatePackager {
             return posted.isEmpty() ? null : posted;
         }
         if (!source.isFile()) {
-            warnings.add(originalName + " is missing, so it was left out.");
+            warnings.add(I18n.f("%s is missing, so it was left out.", originalName));
             postedBySource.put(key, "");
             return null;
         }
         String posted = TemplateTimelineJson.uniqueSafeName(originalName, usedNames);
-        if (!posted.equals(originalName)) warnings.add(originalName + " was renamed to " + posted + " for the upload.");
+        if (!posted.equals(originalName)) warnings.add(I18n.f("%s was renamed to %s for the upload.", originalName, posted));
         files.add(new PostFile(source, posted));
         postedBySource.put(key, posted);
         return posted;

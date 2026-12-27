@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.utils;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -65,7 +67,7 @@ public class VideoMaskGenerator {
             bounds.inJustDecodeBounds = true;
             BitmapFactory.decodeFile(firstFrame, bounds);
             int width = bounds.outWidth, height = bounds.outHeight;
-            if (width <= 0 || height <= 0) throw new Exception("Could not read the video");
+            if (width <= 0 || height <= 0) throw new Exception(I18n.t("Could not read the video"));
             new File(firstFrame).delete();
             double sourceFps = readFps(videoPath);
             double maskFps = Math.min(sourceFps, MASK_FPS);
@@ -77,7 +79,7 @@ public class VideoMaskGenerator {
             run("-y -i \"" + videoPath + "\" -vf \"fps=" + maskFps + ",scale=" + workW + ":" + workH + ":flags=area\" \""
                     + new File(work, "frame_%05d.png").getAbsolutePath() + "\"");
             File[] frames = work.listFiles((d, name) -> name.startsWith("frame_") && name.endsWith(".png"));
-            if (frames == null || frames.length == 0) throw new Exception("No frames extracted");
+            if (frames == null || frames.length == 0) throw new Exception(I18n.t("No frames extracted"));
             Arrays.sort(frames, Comparator.comparing(File::getName));
 
             File tmp = new File(rawDir.getPath() + "_tmp");
@@ -114,7 +116,7 @@ public class VideoMaskGenerator {
         int width = Integer.parseInt(info[0]), height = Integer.parseInt(info[1]);
         double sourceFps = Double.parseDouble(info[2]), maskFps = Double.parseDouble(info[3]);
         File[] frames = rawDir.listFiles((d, name) -> name.startsWith("frame_") && name.endsWith(".png"));
-        if (frames == null || frames.length == 0) throw new Exception("The raw mask has no frames");
+        if (frames == null || frames.length == 0) throw new Exception(I18n.t("The raw mask has no frames"));
         Arrays.sort(frames, Comparator.comparing(File::getName));
         File work = new File(rawDir.getParentFile(), rawDir.getName() + "_finish");
         IOHelper.deleteDir(work);
@@ -158,13 +160,13 @@ public class VideoMaskGenerator {
             bounds.inJustDecodeBounds = true;
             BitmapFactory.decodeFile(frame.getAbsolutePath(), bounds);
             int width = bounds.outWidth, height = bounds.outHeight;
-            if (width <= 0 || height <= 0) throw new Exception("Could not read the video");
+            if (width <= 0 || height <= 0) throw new Exception(I18n.t("Could not read the video"));
             double fps = readFps(videoPath);
             double duration = clip.originalDuration > 0 ? clip.originalDuration : readDuration(videoPath);
             if (duration <= 0) duration = 3600;
 
             Bitmap strokesBitmap = BitmapFactory.decodeFile(BackgroundRemover.strokesFile(clip, data).getAbsolutePath());
-            if (strokesBitmap == null) throw new Exception("The brush strokes are unreadable");
+            if (strokesBitmap == null) throw new Exception(I18n.t("The brush strokes are unreadable"));
             int sw = strokesBitmap.getWidth(), sh = strokesBitmap.getHeight();
             strokesBitmap.recycle();
             float[] mask = new float[sw * sh];

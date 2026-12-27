@@ -1,5 +1,7 @@
 package com.vanvatcorporation.drivekit;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
@@ -14,7 +16,7 @@ import com.google.android.material.progressindicator.BaseProgressIndicator;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
 import android.widget.TextView;
 
-/** Android bits of the quota UI: the "Continue anyway" warning and tone-coloured bars. */
+/** Android bits of the quota UI: the I18n.t("Continue anyway") warning and tone-coloured bars. */
 public final class QuotaUi {
     private QuotaUi() {}
 
@@ -24,7 +26,7 @@ public final class QuotaUi {
                 .setTitle(title)
                 .setMessage(message)
                 .setNegativeButton(android.R.string.cancel, (d, w) -> { if (onCancel != null) onCancel.run(); })
-                .setPositiveButton("Continue anyway", (d, w) -> onConfirm.run())
+                .setPositiveButton(I18n.t("Continue anyway"), (d, w) -> onConfirm.run())
                 .setOnCancelListener(d -> { if (onCancel != null) onCancel.run(); })
                 .show();
     }

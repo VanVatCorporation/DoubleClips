@@ -2,6 +2,7 @@
  "schema": 1,
  "id": "custom_massive-effect",
  "name": "Massive Effect",
+ "names": {"vi": "Hiệu ứng khổng lồ"},
  "description": "A is flung toward the viewer, blurred and blown out, cut at the middle; B lands from far away, spinning back to level.",
  "defaultDuration": 1.0,
  "cut": 0.5,

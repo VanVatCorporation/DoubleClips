@@ -1,1 +1,1 @@
-{"schema":1,"id":"text-big-small-out","name":"Small to Big","description":"Big to Small, played backwards.","direction":"out","defaultDuration":0.7,"mirrorOf":"text-big-small-in"}
+{"schema":1,"id":"text-big-small-out","name":"Small to Big","names":{"vi":"Nhỏ thành to"},"description":"Big to Small, played backwards.","direction":"out","defaultDuration":0.7,"mirrorOf":"text-big-small-in"}

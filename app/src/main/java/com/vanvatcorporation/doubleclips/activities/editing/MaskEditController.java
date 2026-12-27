@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.activities.editing;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.view.View;
 
 import com.google.gson.JsonObject;
@@ -172,11 +174,11 @@ public final class MaskEditController {
     public void open() {
         EditingActivity.Clip clip = host.selectedClip();
         if (clip == null) {
-            host.message("You need to pick a clip first!");
+            host.message(I18n.t("You need to pick a clip first!"));
             return;
         }
         if (!supports(clip)) {
-            host.message("Masks work on picture, text and effect clips.");
+            host.message(I18n.t("Masks work on picture, text and effect clips."));
             return;
         }
         host.clips().forget();
@@ -350,7 +352,7 @@ public final class MaskEditController {
         if (!supports(clip)) return;
         cur(clip);
         if (clip.hasMasks() && clip.masks.size() >= ClipMask.MAX_MASKS) {
-            host.message("A clip can have up to " + ClipMask.MAX_MASKS + " masks.");
+            host.message(I18n.f("A clip can have up to %d masks.", ClipMask.MAX_MASKS));
             return;
         }
         gestureBefore = Snapshot.of(clip);
@@ -397,7 +399,7 @@ public final class MaskEditController {
         ClipMask mask = supports(clip) ? cur(clip) : null;
         if (mask == null) return;
         if (!insideClip(clip)) {
-            host.message("Move the playhead onto the clip to place a keyframe.");
+            host.message(I18n.t("Move the playhead onto the clip to place a keyframe."));
             return;
         }
         gestureBefore = Snapshot.of(clip);

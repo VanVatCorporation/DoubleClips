@@ -1,1 +1,1 @@
-{"schema":1,"id":"tumble-3d-out","name":"Tumble","description":"Tumble, played backwards.","direction":"out","defaultDuration":1,"mirrorOf":"tumble-3d-in"}
+{"schema":1,"id":"tumble-3d-out","name":"Tumble","names":{"vi":"Nhào lộn"},"description":"Tumble, played backwards.","direction":"out","defaultDuration":1,"mirrorOf":"tumble-3d-in"}

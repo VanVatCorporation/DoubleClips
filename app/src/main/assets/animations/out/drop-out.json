@@ -2,6 +2,7 @@
   "schema": 1,
   "id": "drop-out",
   "name": "Lift",
+  "names": {"vi": "Nhấc lên"},
   "description": "Drop played backwards.",
   "direction": "out",
   "defaultDuration": 0.6,

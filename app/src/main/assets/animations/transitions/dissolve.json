@@ -2,6 +2,7 @@
  "schema": 1,
  "id": "dissolve",
  "name": "Dissolve",
+ "names": {"vi": "Tan biến"},
  "description": "Every pixel flips from A to B at its own moment (mask: noise).",
  "defaultDuration": 0.5,
  "mode": "mask",

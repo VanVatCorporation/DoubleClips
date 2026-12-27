@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.activities.editing;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
@@ -251,7 +253,7 @@ public class ChromaEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             header.setGravity(Gravity.CENTER_VERTICAL);
 
             enabledSwitch = new SwitchMaterial(context);
-            enabledSwitch.setText("Key " + (key + 1) + "  ");
+            enabledSwitch.setText(I18n.f("Key %d", key + 1) + "  ");
             enabledSwitch.setTextColor(primaryColor());
             enabledSwitch.setTextSize(16f);
             enabledSwitch.setOnCheckedChangeListener((button, checked) -> {
@@ -261,7 +263,7 @@ public class ChromaEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
 
             swatch = new View(context);
             swatch.setOnClickListener(v -> showColorDialog(KeyCard.this));
-            swatch.setContentDescription("Key colour");
+            swatch.setContentDescription(I18n.t("Key colour"));
             LinearLayout.LayoutParams swatchParams = new LinearLayout.LayoutParams(dp(30), dp(30));
             swatchParams.setMarginEnd(dp(6));
             header.addView(swatch, swatchParams);
@@ -269,7 +271,7 @@ public class ChromaEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             eyedropper = new ImageView(context);
             eyedropper.setImageResource(R.drawable.baseline_colorize_24);
             eyedropper.setPadding(dp(7), dp(7), dp(7), dp(7));
-            eyedropper.setContentDescription("Pick the colour from the preview");
+            eyedropper.setContentDescription(I18n.t("Pick the colour from the preview"));
             eyedropper.setOnClickListener(v -> {
                 if (listener != null) listener.onEyedropper(KeyCard.this.key);
             });
@@ -279,7 +281,7 @@ public class ChromaEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             delete.setImageResource(R.drawable.baseline_delete_24);
             delete.setImageTintList(ColorStateList.valueOf(secondaryColor()));
             delete.setPadding(dp(8), dp(8), dp(8), dp(8));
-            delete.setContentDescription("Remove key");
+            delete.setContentDescription(I18n.t("Remove key"));
             delete.setOnClickListener(v -> {
                 if (listener != null) listener.onRemoveKey(KeyCard.this.key);
             });
@@ -325,7 +327,7 @@ public class ChromaEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             view.setGravity(Gravity.CENTER_VERTICAL);
 
             TextView label = new TextView(context);
-            label.setText(PARAM_LABELS[param]);
+            label.setText(I18n.t(PARAM_LABELS[param]));
             label.setTextSize(14f);
             label.setTextColor(primaryColor());
             view.addView(label, new LinearLayout.LayoutParams(dp(96), ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -372,7 +374,7 @@ public class ChromaEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             diamond = new ImageView(context);
             diamond.setScaleType(ImageView.ScaleType.FIT_CENTER);
             diamond.setPadding(dp(5), dp(5), dp(5), dp(5));
-            diamond.setContentDescription("Keyframe " + PARAM_LABELS[param]);
+            diamond.setContentDescription(I18n.f("Keyframe %s", I18n.t(PARAM_LABELS[param])));
             diamond.setOnClickListener(v -> {
                 if (listener != null) listener.onDiamond(ParamRow.this.key, ParamRow.this.param);
             });
@@ -496,7 +498,7 @@ public class ChromaEditSpecificAreaScreen extends BaseEditSpecificAreaScreen {
             @Override public void onStartTrackingTouch(SeekBar bar) { }
             @Override public void onStopTrackingTouch(SeekBar bar) { }
         };
-        String[] names = {"Hue", "Saturation", "Brightness"};
+        String[] names = {I18n.t("Hue"), I18n.t("Saturation"), I18n.t("Brightness")};
         SeekBar[] bars = {hue, sat, val};
         for (int i = 0; i < 3; i++) {
             TextView name = new TextView(context);

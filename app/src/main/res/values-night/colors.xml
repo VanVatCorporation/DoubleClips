@@ -7,4 +7,10 @@
     <color name="colorPalette1_2">#FFDA78</color>
     <color name="colorPalette1_3">#003285</color>
     <color name="colorPalette1_4">#2A629A</color>
+
+    <!-- The plans: iron, bronze, silver, gold -->
+    <color name="plan_free">#8A8C90</color>
+    <color name="plan_personal">#DDA06B</color>
+    <color name="plan_pro">#D5DEEA</color>
+    <color name="plan_business">#F2C94C</color>
 </resources>

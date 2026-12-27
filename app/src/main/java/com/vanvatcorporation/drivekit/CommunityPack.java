@@ -1,5 +1,7 @@
 package com.vanvatcorporation.drivekit;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -44,7 +46,7 @@ public final class CommunityPack {
     private CommunityPack(DriveClient drive, JsonObject o) {
         id = DriveJson.str(o, "id");
         String t = DriveJson.str(o, "title");
-        title = t == null || t.trim().isEmpty() ? "Untitled" : t.trim();
+        title = t == null || t.trim().isEmpty() ? I18n.t("Untitled") : t.trim();
         description = DriveJson.str(o, "description");
         tags = Collections.unmodifiableList(DriveJson.strings(o, "tags"));
         ownerName = DriveJson.str(o, "ownerName");
@@ -83,7 +85,7 @@ public final class CommunityPack {
 
     static CommunityPack fromJson(DriveClient drive, JsonObject o) throws DriveException {
         CommunityPack p = new CommunityPack(drive, o);
-        if (p.id == null || p.id.isEmpty()) throw new DriveException(0, "bad_answer", "The server's answer has no pack id.");
+        if (p.id == null || p.id.isEmpty()) throw new DriveException(0, "bad_answer", I18n.t("The server's answer has no pack id."));
         return p;
     }
 

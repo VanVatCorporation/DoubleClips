@@ -2,6 +2,7 @@
  "schema": 1,
  "id": "fadegrays",
  "name": "Fade Gray",
+ "names": {"vi": "Mờ dần sang xám"},
  "description": "Both pictures lose their colour toward the middle while B cross fades in over A.",
  "defaultDuration": 0.5,
  "mode": "layers",

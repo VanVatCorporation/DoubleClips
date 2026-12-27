@@ -2,6 +2,7 @@
   "schema": 1,
   "id": "rise-out",
   "name": "Sink",
+  "names": {"vi": "Chìm xuống"},
   "description": "Rise played backwards: slides down while fading out.",
   "direction": "out",
   "defaultDuration": 0.5,

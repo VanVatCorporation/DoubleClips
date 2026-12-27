@@ -1,5 +1,7 @@
 package com.vanvatcorporation.doubleclips.activities.main;
 
+
+import com.vanvatcorporation.doubleclips.i18n.I18n;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
@@ -88,7 +90,8 @@ public class StorageAreaScreen extends BaseAreaScreen {
 
     private SwipeRefreshLayout swipe;
     private RecyclerView recycler;
-    private TextView quotaText, pathText, emptyText, planText;
+    private TextView quotaText, pathText, emptyText;
+    private com.vanvatcorporation.doubleclips.billing.PlanLogo planLogo;
     private ProgressBar quotaBar;
     private android.widget.LinearLayout usageBars;
     private Adapter adapter;
@@ -104,7 +107,7 @@ public class StorageAreaScreen extends BaseAreaScreen {
         quotaText = findViewById(R.id.storageQuotaText);
         quotaBar = findViewById(R.id.storageQuotaBar);
         usageBars = findViewById(R.id.storageUsageBars);
-        planText = findViewById(R.id.storagePlanText);
+        planLogo = findViewById(R.id.storagePlanLogo);
         QuotaUi.bindCollapse(findViewById(R.id.storageQuotaCard), findViewById(R.id.storageQuotaHeader),
                 findViewById(R.id.storageQuotaDetails), findViewById(R.id.storageQuotaArrow));
         findViewById(R.id.storagePlansButton).setOnClickListener(v -> com.vanvatcorporation.doubleclips.activities.PlansActivity.open(getContext()));
@@ -118,7 +121,7 @@ public class StorageAreaScreen extends BaseAreaScreen {
 
         findViewById(R.id.storageBackupButton).setOnClickListener(v -> chooseProjectToBackUp());
         findViewById(R.id.storageUploadButton).setOnClickListener(v -> pickFiles());
-        findViewById(R.id.storageFolderButton).setOnClickListener(v -> askText("New folder", "Folder name", "", "Create", this::createFolder));
+        findViewById(R.id.storageFolderButton).setOnClickListener(v -> askText(I18n.t("New folder"), I18n.t("Folder name"), "", I18n.t("Create"), this::createFolder));
         pathText.setOnClickListener(v -> { if (!trail.isEmpty()) { trail.remove(trail.size() - 1); reload(); } });
         renderHeader();
     }
@@ -148,7 +151,7 @@ public class StorageAreaScreen extends BaseAreaScreen {
             drive = new DriveClient(DriveClient.DEFAULT_BASE, new DriveClient.Auth() {
                 @Override public String token() { return RetrofitClient.getInstance(getContext()).getAuthToken(); }
                 @Override public void onRefreshed(String token) { /* the cookie jar stays the source of truth */ }
-                @Override public void onUnauthorized() { ui.post(() -> toast("Your session expired. Please sign in again from the Profile tab.")); }
+                @Override public void onUnauthorized() { ui.post(() -> toast(I18n.t("Your session expired. Please sign in again from the Profile tab."))); }
                 // New terms were published while the app was open: reloading reads /me, whose `legal` shows the popup.
                 @Override public void onTosRequired() { ui.post(StorageAreaScreen.this::reload); }
             });
@@ -167,8 +170,8 @@ public class StorageAreaScreen extends BaseAreaScreen {
             } catch (Exception e) {
                 ui.post(() -> {
                     swipe.setRefreshing(false);
-                    if (Quota.isQuotaLimit(e)) QuotaUi.blocked(getContext(), "Limit reached", e.getMessage());
-                    else toast(e instanceof DriveException ? e.getMessage() : "Storage: " + e.getMessage());
+                    if (Quota.isQuotaLimit(e)) QuotaUi.blocked(getContext(), I18n.t("Limit reached"), e.getMessage());
+                    else toast(e instanceof DriveException ? e.getMessage() : I18n.f("Storage: %s", e.getMessage()));
                 });
             }
         });
@@ -206,7 +209,7 @@ public class StorageAreaScreen extends BaseAreaScreen {
             swipe.setRefreshing(false);
             items.clear();
             adapter.notifyDataSetChanged();
-            showEmpty("Sign in from the Profile tab to back up your projects to OpenEditz.");
+            showEmpty(I18n.t("Sign in from the Profile tab to back up your projects to OpenEditz."));
             return;
         }
         swipe.setRefreshing(true);
@@ -233,7 +236,7 @@ public class StorageAreaScreen extends BaseAreaScreen {
             me = (Models.Me) r[1];
             adapter.notifyDataSetChanged();
             renderHeader();
-            if (items.isEmpty()) showEmpty("Nothing here yet.\nBack up a project or upload files.");
+            if (items.isEmpty()) showEmpty(I18n.t("Nothing here yet.\nBack up a project or upload files."));
             else emptyText.setVisibility(View.GONE);
         });
     }
@@ -246,7 +249,7 @@ public class StorageAreaScreen extends BaseAreaScreen {
     private void renderHeader() {
         StringBuilder path = new StringBuilder("OpenEditz");
         for (Models.Node n : trail) path.append("  ›  ").append(n.name);
-        pathText.setText(trail.isEmpty() ? path : "‹  " + path + "   (tap to go back)");
+        pathText.setText(trail.isEmpty() ? path : "‹  " + path + "   (" + I18n.t("tap to go back") + ")");
 
         usageBars.removeAllViews();
         findViewById(R.id.storagePlansButton).setVisibility(com.vanvatcorporation.doubleclips.billing.PlanStore.ENABLED && me != null ? VISIBLE : GONE);
@@ -255,21 +258,21 @@ public class StorageAreaScreen extends BaseAreaScreen {
             quotaBar.setProgress(0);
             return;
         }
-        quotaText.setText(bytes(me.usedBytes) + " of " + bytes(me.quotaBytes) + " used");
+        quotaText.setText(I18n.f("%s of %s used", bytes(me.usedBytes), bytes(me.quotaBytes)));
         boolean hasPlan = me.plan != null && me.plan.name != null;
-        planText.setVisibility(hasPlan ? VISIBLE : GONE);
-        if (hasPlan) planText.setText("Plan: " + me.plan.name);
+        planLogo.setVisibility(hasPlan ? VISIBLE : GONE);
+        if (hasPlan) planLogo.set(me.plan.key, me.plan.name, 20);
         QuotaUi.apply(quotaBar, me.usedBytes, me.quotaBytes);
 
         if (me.usage != null) {
             QuotaUi.addBar(usageBars, me.usage.uploadedBytes, me.usage.uploadLimit,
-                    "Today: ↑ " + bytes(me.usage.uploadedBytes) + " / " + bytes(me.usage.uploadLimit));
+                    I18n.f("Today: ↑ %s / %s", bytes(me.usage.uploadedBytes), bytes(me.usage.uploadLimit)));
             QuotaUi.addBar(usageBars, me.usage.downloadedBytes, me.usage.downloadLimit,
-                    "Today: ↓ " + bytes(me.usage.downloadedBytes) + " / " + bytes(me.usage.downloadLimit));
+                    I18n.f("Today: ↓ %s / %s", bytes(me.usage.downloadedBytes), bytes(me.usage.downloadLimit)));
             if (me.usage.computeLimit != null) {
                 double used = me.usage.computeUsed == null ? 0 : me.usage.computeUsed;
                 QuotaUi.addBar(usageBars, used, me.usage.computeLimit,
-                        "Today: compute " + Quota.credits(used) + " / " + Quota.credits(me.usage.computeLimit) + " credits");
+                        I18n.f("Today: compute %s / %s credits", Quota.credits(used), Quota.credits(me.usage.computeLimit)));
             }
         }
     }
@@ -288,7 +291,7 @@ public class StorageAreaScreen extends BaseAreaScreen {
 
     private void confirmDelete(Models.Node node) {
         new AlertDialog.Builder(getContext())
-                .setTitle("Delete “" + node.name + "” for good?")
+                .setTitle(I18n.f("Delete “%s” for good?", node.name))
                 .setMessage(R.string.this_frees_the_space_right_away_an)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.delete, (d, w) -> async(() -> { openEditz().delete(node); return Boolean.TRUE; }, ok -> reload()))
@@ -299,19 +302,19 @@ public class StorageAreaScreen extends BaseAreaScreen {
         ArrayList<String> labels = new ArrayList<>();
         ArrayList<Runnable> actions = new ArrayList<>();
         if (node.isFolder) {
-            labels.add("Open");
+            labels.add(I18n.t("Open"));
             actions.add(() -> { trail.add(node); reload(); });
         } else {
             if (node.name.toLowerCase(Locale.ROOT).endsWith(".zip")) {
-                labels.add("Restore into DoubleClips");
+                labels.add(I18n.t("Restore into DoubleClips"));
                 actions.add(() -> restore(node));
             }
-            labels.add("Save to Downloads");
+            labels.add(I18n.t("Save to Downloads"));
             actions.add(() -> saveToDownloads(node));
         }
-        labels.add("Rename");
-        actions.add(() -> askText("Rename", "Name", node.name, "Save", name -> rename(node, name)));
-        labels.add("Delete");
+        labels.add(I18n.t("Rename"));
+        actions.add(() -> askText(I18n.t("Rename"), I18n.t("Name"), node.name, I18n.t("Save"), name -> rename(node, name)));
+        labels.add(I18n.t("Delete"));
         actions.add(() -> confirmDelete(node));
 
         new AlertDialog.Builder(getContext())
@@ -351,7 +354,7 @@ public class StorageAreaScreen extends BaseAreaScreen {
     // ── upload files ────────────────────────────────────────────────────────
 
     private void pickFiles() {
-        if (!hasSession()) { toast("Sign in from the Profile tab first."); return; }
+        if (!hasSession()) { toast(I18n.t("Sign in from the Profile tab first.")); return; }
         if (filePickerLauncher == null) return;
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -373,7 +376,7 @@ public class StorageAreaScreen extends BaseAreaScreen {
         for (Uri u : uris) total += sizeOf(u);
         // Not enough storage cannot work: stop. The daily cap only warns, like the web Drive.
         if (me != null && total > Quota.storageFree(me)) {
-            QuotaUi.blocked(getContext(), "Not enough space", Quota.notEnoughSpace(Quota.storageFree(me), me.quotaBytes));
+            QuotaUi.blocked(getContext(), I18n.t("Not enough space"), Quota.notEnoughSpace(Quota.storageFree(me), me.quotaBytes));
             return;
         }
         final long finalTotal = total;
@@ -391,7 +394,7 @@ public class StorageAreaScreen extends BaseAreaScreen {
         final Models.Node target = currentFolder();
         MainActivity act = activity();
         if (act == null) return;
-        act.runArchiveJob("Uploading…", "to OpenEditz", (listener, cancel) -> {
+        act.runArchiveJob(I18n.t("Uploading…"), I18n.t("to OpenEditz"), (listener, cancel) -> {
             long before = 0;
             for (Uri uri : uris) {
                 final String name = displayName(uri);
@@ -434,7 +437,7 @@ public class StorageAreaScreen extends BaseAreaScreen {
         dir.mkdirs();
         File out = new File(dir, sanitize(name));
         try (InputStream in = getContext().getContentResolver().openInputStream(uri); OutputStream os = new FileOutputStream(out)) {
-            if (in == null) throw new IOException("Can't read " + name);
+            if (in == null) throw new IOException(I18n.f("Can't read %s", name));
             byte[] buf = new byte[64 * 1024];
             int n;
             while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
@@ -445,7 +448,7 @@ public class StorageAreaScreen extends BaseAreaScreen {
     // ── back up a project / restore it ──────────────────────────────────────
 
     private void chooseProjectToBackUp() {
-        if (!hasSession()) { toast("Sign in from the Profile tab first."); return; }
+        if (!hasSession()) { toast(I18n.t("Sign in from the Profile tab first.")); return; }
         final ArrayList<MainAreaScreen.ProjectData> projects = new ArrayList<>();
         File[] dirs = new File(Constants.DEFAULT_PROJECT_DIRECTORY(getContext())).listFiles();
         if (dirs != null) {
@@ -455,7 +458,7 @@ public class StorageAreaScreen extends BaseAreaScreen {
                 if (data != null) projects.add(data);
             }
         }
-        if (projects.isEmpty()) { toast("No projects to back up yet."); return; }
+        if (projects.isEmpty()) { toast(I18n.t("No projects to back up yet.")); return; }
         Collections.sort(projects, (a, b) -> Long.compare(b.getProjectTimestamp(), a.getProjectTimestamp()));
 
         String[] titles = new String[projects.size()];
@@ -468,7 +471,7 @@ public class StorageAreaScreen extends BaseAreaScreen {
 
     /** Packs the project (the same ZIP as "Export project") and uploads it to OpenEditz/Projects. */
     public void backUp(MainAreaScreen.ProjectData project) {
-        if (!hasSession()) { toast("Sign in from the Profile tab first."); return; }
+        if (!hasSession()) { toast(I18n.t("Sign in from the Profile tab first.")); return; }
         if (termsPending()) { showTerms(); return; }
         // The ZIP is never bigger than the project folder, so that is the size to warn about before packing.
         // If me is null (Storage tab not yet loaded) skip the pre-check; doBackUp fetches a fresh /me anyway.
@@ -495,19 +498,19 @@ public class StorageAreaScreen extends BaseAreaScreen {
     private void doBackUp(MainAreaScreen.ProjectData project) {
         MainActivity act = activity();
         if (act == null) return;
-        act.runArchiveJob("Backing up…", project.getProjectTitle(), (listener, cancel) -> {
+        act.runArchiveJob(I18n.t("Backing up…"), project.getProjectTitle(), (listener, cancel) -> {
             File tmp = new File(getContext().getCacheDir(), "openeditz-backup.zip");
             try {
-                listener.onProgress(0, "Packing…");
+                listener.onProgress(0, I18n.t("Packing…"));
                 ProjectZip.Plan plan = ProjectZip.plan(new File(project.getProjectPath()), true, cancel);
                 try (OutputStream out = new FileOutputStream(tmp)) {
-                    ProjectZip.write(plan, out, (fraction, name) -> listener.onProgress(fraction * 0.4, "Packing…"), cancel);
+                    ProjectZip.write(plan, out, (fraction, name) -> listener.onProgress(fraction * 0.4, I18n.t("Packing…")), cancel);
                 }
 
                 long size = tmp.length();
                 Models.Me fresh = openEditz().client().me();
                 if (size > Math.max(0, fresh.quotaBytes - fresh.usedBytes)) {
-                    throw new IOException("The backup is " + bytes(size) + " but only " + bytes(Math.max(0, fresh.quotaBytes - fresh.usedBytes)) + " of storage is left.");
+                    throw new IOException(I18n.f("The backup is %s but only %s of storage is left.", bytes(size), bytes(Math.max(0, fresh.quotaBytes - fresh.usedBytes))));
                 }
                 Models.Node folder = openEditz().ensureFolder("Projects");
                 String stamp = new SimpleDateFormat("yyyy-MM-dd HH.mm", Locale.US).format(new Date());
@@ -515,7 +518,7 @@ public class StorageAreaScreen extends BaseAreaScreen {
                 uc.check = cancel::isCancelled;
                 try {
                     openEditz().upload(tmp, folder, sanitize(project.getProjectTitle()) + " " + stamp + ".zip", "application/zip",
-                            (done, total) -> listener.onProgress(0.4 + 0.6 * done / (double) Math.max(1, total), "Uploading…"), uc);
+                            (done, total) -> listener.onProgress(0.4 + 0.6 * done / (double) Math.max(1, total), I18n.t("Uploading…")), uc);
                 } catch (ResumableUpload.CancelledException e) {
                     throw new ProjectZip.CancelledException();
                 }
@@ -523,7 +526,7 @@ public class StorageAreaScreen extends BaseAreaScreen {
                 //noinspection ResultOfMethodCallIgnored
                 tmp.delete();
             }
-        }, () -> { toast("Backed up to OpenEditz/Projects"); reload(); });
+        }, () -> { toast(I18n.t("Backed up to OpenEditz/Projects")); reload(); });
     }
 
     /** Downloads a project ZIP from OpenEditz and hands it to the normal import. */
@@ -541,7 +544,7 @@ public class StorageAreaScreen extends BaseAreaScreen {
         MainActivity act = activity();
         if (act == null) return;
         final File[] saved = new File[1];
-        act.runArchiveJob("Downloading…", node.name, (listener, cancel) -> {
+        act.runArchiveJob(I18n.t("Downloading…"), node.name, (listener, cancel) -> {
             File dir = new File(getContext().getCacheDir(), "openeditz-download");
             saved[0] = openEditz().download(node, dir, (done, total) -> {
                 if (total > 0) listener.onProgress(done / (double) total, node.name);
@@ -565,14 +568,14 @@ public class StorageAreaScreen extends BaseAreaScreen {
     }
 
     private void doSaveToDownloads(Models.Node node) {
-        toast("Downloading…");
+        toast(I18n.t("Downloading…"));
         async(() -> {
             File f = openEditz().download(node, new File(getContext().getCacheDir(), "openeditz-download"), null);
             copyToDownloads(f, node.name, node.mimeType == null ? "application/octet-stream" : node.mimeType);
             //noinspection ResultOfMethodCallIgnored
             f.delete();
             return Boolean.TRUE;
-        }, ok -> { toast("Saved to Downloads/OpenEditz"); reload(); });
+        }, ok -> { toast(I18n.t("Saved to Downloads/OpenEditz")); reload(); });
     }
 
     private void copyToDownloads(File src, String name, String mime) throws IOException {
@@ -584,7 +587,7 @@ public class StorageAreaScreen extends BaseAreaScreen {
             v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
             v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/OpenEditz");
             Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
-            if (uri == null) throw new IOException("Couldn't create the file in Downloads.");
+            if (uri == null) throw new IOException(I18n.t("Couldn't create the file in Downloads."));
             out = resolver.openOutputStream(uri);
         } else {
             File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "OpenEditz");
@@ -592,7 +595,7 @@ public class StorageAreaScreen extends BaseAreaScreen {
             dir.mkdirs();
             out = new FileOutputStream(new File(dir, name));
         }
-        if (out == null) throw new IOException("Couldn't open the destination.");
+        if (out == null) throw new IOException(I18n.t("Couldn't open the destination."));
         try (InputStream in = new java.io.FileInputStream(src); OutputStream os = out) {
             byte[] buf = new byte[64 * 1024];
             int n;

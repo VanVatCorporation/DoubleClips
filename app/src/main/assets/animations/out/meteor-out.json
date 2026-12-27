@@ -1,1 +1,1 @@
-{"schema":1,"id":"meteor-out","name":"Meteor","description":"Meteor, played backwards.","direction":"out","defaultDuration":0.7,"mirrorOf":"meteor-in"}
+{"schema":1,"id":"meteor-out","name":"Meteor","names":{"vi":"Sao băng"},"description":"Meteor, played backwards.","direction":"out","defaultDuration":0.7,"mirrorOf":"meteor-in"}

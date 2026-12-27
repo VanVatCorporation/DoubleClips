@@ -1,0 +1,8 @@
+• Presets: save clips with their look, keyframes, effects and text, then reuse them anywhere
+• Motion tracking, speed curves, color grading and Smooth slow-mo
+• Hundreds of new effects, transitions, clip and text animations, now with search
+• 30 voice filters, plus voice cleanup for videos
+• Export to MP4, MOV, MKV, AVI, GIF, MP3, M4A or WAV
+• Use a template and change its texts and sounds
+• Auto-save, faster editing and smoother dragging
+• Vietnamese now covers the whole app
