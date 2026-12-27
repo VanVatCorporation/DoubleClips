@@ -245,6 +245,7 @@ public class TemplateSearchActivity extends AppCompatActivityImpl {
                 ? View.VISIBLE : View.GONE);
     }
 
+    @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
     private void openPreview(List<TemplateData> items, int position) {
         Intent intent = new Intent(this, TemplatePreviewActivity.class);
         int end = Math.min(items.size(), position + HANDOFF_MAX);

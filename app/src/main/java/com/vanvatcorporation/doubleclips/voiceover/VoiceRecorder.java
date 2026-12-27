@@ -109,6 +109,7 @@ public final class VoiceRecorder {
      * Opens the device and starts capturing. Throws when it cannot be opened (no permission, in use, none).
      * The RECORD_AUDIO permission must have been granted already.
      */
+    @android.annotation.SuppressLint("MissingPermission")   // the caller asks; without it this throws, see above
     public void start(Context context, Device device, boolean systemEchoReduction, Listener listener) {
         if (running) throw new IllegalStateException("already recording");
         int source = systemEchoReduction ? MediaRecorder.AudioSource.VOICE_COMMUNICATION : MediaRecorder.AudioSource.MIC;

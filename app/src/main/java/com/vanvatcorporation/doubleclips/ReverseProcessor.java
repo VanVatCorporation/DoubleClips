@@ -365,22 +365,26 @@ public final class ReverseProcessor {
 
         // -- encoder --
 
-        void openEncoder() throws IOException {
+        /** A new one each time: MediaFormat's copying constructor needs Android 10. */
+        private MediaFormat encoderFormat() {
             MediaFormat fmt = MediaFormat.createVideoFormat(AVC, w, h);
             fmt.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
             fmt.setInteger(MediaFormat.KEY_BIT_RATE, bitrate);
             fmt.setInteger(MediaFormat.KEY_FRAME_RATE, Math.max(1, (int) Math.round(scan.fps())));
             fmt.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
+            return fmt;
+        }
 
+        void openEncoder() throws IOException {
             encoder = MediaCodec.createByCodecName(encoderName);
             try {
-                MediaFormat high = new MediaFormat(fmt);
+                MediaFormat high = encoderFormat();
                 high.setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileHigh);
                 encoder.configure(high, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
             } catch (RuntimeException profileRejected) {
                 encoder.release();
                 encoder = MediaCodec.createByCodecName(encoderName);
-                encoder.configure(fmt, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+                encoder.configure(encoderFormat(), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
             }
             encoderSurface = encoder.createInputSurface();
             encoder.start();
@@ -918,10 +922,19 @@ public final class ReverseProcessor {
                 if (vt < 0 && at < 0) break;
                 boolean useVideo = vt >= 0 && (at < 0 || vt <= at);
                 MediaExtractor src = useVideo ? vEx : aEx;
-                long size = src.getSampleSize();
-                if (size > buf.capacity()) buf = ByteBuffer.allocateDirect((int) size + 1024);
+                if (android.os.Build.VERSION.SDK_INT >= 28) {
+                    long size = src.getSampleSize();
+                    if (size > buf.capacity()) buf = ByteBuffer.allocateDirect((int) size + 1024);
+                }
                 buf.clear();
-                int n = src.readSampleData(buf, 0);
+                int n;
+                while (true) {
+                    try { n = src.readSampleData(buf, 0); break; }
+                    catch (IllegalArgumentException tooSmall) {      // before Android 9 the size of a sample can't be asked
+                        if (buf.capacity() >= 1 << 26) throw tooSmall;
+                        buf = ByteBuffer.allocateDirect(buf.capacity() * 2);
+                    }
+                }
                 if (n < 0) break;
                 info.set(0, n, src.getSampleTime(), (src.getSampleFlags() & MediaExtractor.SAMPLE_FLAG_SYNC) != 0 ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0);
                 muxer.writeSampleData(useVideo ? vTrack : aTrack, buf, info);

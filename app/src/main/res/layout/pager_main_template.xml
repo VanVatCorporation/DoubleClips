@@ -58,7 +58,7 @@
                     android:layout_height="20dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/baseline_search_24"
-                    android:tint="?android:attr/textColorSecondary" />
+                    app:tint="?android:attr/textColorSecondary" />
 
                 <com.vanvatcorporation.doubleclips.impl.TrendingTickerView
                     android:id="@+id/searchTicker"

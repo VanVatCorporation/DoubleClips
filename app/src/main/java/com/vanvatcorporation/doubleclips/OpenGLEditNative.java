@@ -370,7 +370,7 @@ public class OpenGLEditNative {
             decoder = MediaCodec.createDecoderByType(mime);
             try {
                 // Exporting is not playback: let the codec run as fast as it can instead of pacing itself.
-                MediaFormat hinted = new MediaFormat(format);
+                MediaFormat hinted = extractor.getTrackFormat(trackIndex);   // a second copy; MediaFormat's copying constructor needs Android 10
                 applyThroughputHints(hinted);
                 decoder.configure(hinted, decoderSurface, null, 0);
             } catch (RuntimeException hintsRejected) {
@@ -829,17 +829,23 @@ public class OpenGLEditNative {
 
         private final MediaCodec.BufferInfo bufferInfo = new MediaCodec.BufferInfo();
 
-        /** Must be called on the GL thread. outputPath is the video-only mp4 this stage produces. */
-        public void open(int width, int height, int bitrate, int frameRate, int iFrameIntervalSeconds, String outputPath) throws IOException {
+        /** A new one each time: MediaFormat's copying constructor needs Android 10. */
+        private MediaFormat plainFormat(int width, int height, int bitrate, int frameRate, int iFrameIntervalSeconds) {
             MediaFormat format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height);
             format.setInteger(MediaFormat.KEY_COLOR_FORMAT, android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
             format.setInteger(MediaFormat.KEY_BIT_RATE, bitrate);
             format.setInteger(MediaFormat.KEY_FRAME_RATE, frameRate);
             format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, iFrameIntervalSeconds);
+            return format;
+        }
+
+        /** Must be called on the GL thread. outputPath is the video-only mp4 this stage produces. */
+        public void open(int width, int height, int bitrate, int frameRate, int iFrameIntervalSeconds, String outputPath) throws IOException {
+            MediaFormat format = plainFormat(width, height, bitrate, frameRate, iFrameIntervalSeconds);
 
             encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
             try {
-                MediaFormat hinted = new MediaFormat(format);
+                MediaFormat hinted = plainFormat(width, height, bitrate, frameRate, iFrameIntervalSeconds);
                 applyThroughputHints(hinted);
                 encoder.configure(hinted, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
             } catch (RuntimeException hintsRejected) {

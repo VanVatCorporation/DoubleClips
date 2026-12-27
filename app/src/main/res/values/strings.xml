@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">DoubleClips</string>
+    <string name="app_name" translatable="false">DoubleClips</string>
     <string name="title">Title</string>
     <string name="welcome">Welcome!</string>
     <string name="add_project">Add new project!</string>
