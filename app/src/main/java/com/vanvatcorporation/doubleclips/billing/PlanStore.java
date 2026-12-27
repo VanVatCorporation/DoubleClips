@@ -15,7 +15,6 @@ import com.android.billingclient.api.ProductDetails;
 import com.android.billingclient.api.Purchase;
 import com.android.billingclient.api.QueryProductDetailsParams;
 import com.android.billingclient.api.QueryPurchasesParams;
-import com.vanvatcorporation.doubleclips.BuildConfig;
 import com.vanvatcorporation.doubleclips.R;
 import com.vanvatcorporation.doubleclips.dynamiclibs.auth.AuthRepository;
 import com.vanvatcorporation.doubleclips.dynamiclibs.auth.RetrofitClient;
@@ -38,11 +37,8 @@ import java.util.concurrent.Executors;
  * its last answer. Everything public is called, and every listener runs, on the main thread.
  */
 public class PlanStore {
-    /**
-     * Whether the app shows plans to buy. Debug builds only, until the pay server that accepts OpenEditz purchases is live and the
-     * products exist in the Play Console: before that a purchase would be refused after the customer paid.
-     */
-    public static final boolean ENABLED = BuildConfig.DEBUG;
+    /** Whether the app shows plans to buy. False hides every way to them: for a release that must not sell. */
+    public static final boolean ENABLED = true;
 
     /** One price of one tier. */
     public static class Offer {
